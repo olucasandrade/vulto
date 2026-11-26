@@ -17,7 +17,7 @@ Raio renders its terminal with Ghostty and loads your Ghostty configuration. The
 | Autocomplete | Inline zsh suggestions from history and bundled command specs. Model suggestions are opt-in. |
 | Settings | ⌘, opens the OpenCode override, model preference reset, autocomplete controls, and Ghostty config location. |
 | Homebrew | The cask is defined. It needs the first published arm64 archive and checksum. |
-| Command blocks and AI commit drafts | Tracked in [M6](docs/milestones/M6.md). |
+| Command blocks and AI commit drafts | Inspect, copy, or attach redacted command output. Draft a subject from staged changes and confirm before inserting the commit command. |
 
 ## Mac quickstart
 

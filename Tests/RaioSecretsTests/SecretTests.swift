@@ -38,4 +38,12 @@ final class SecretTests: XCTestCase {
         let redactor = SecretRedactor(extraLiterals: ["short"])
         XCTAssertEqual(redactor.redact("short story"), "short story")
     }
+
+    func testExplicitExportIsAvailableForOutputRedaction() {
+        let command = #"export FOO="a private string" && echo "$FOO""#
+        let literals = SecretRedactor.exportedLiterals(in: command)
+        XCTAssertEqual(literals, ["a private string"])
+        XCTAssertEqual(SecretRedactor(extraLiterals: literals).redact("echoed a private string"), "echoed [REDACTED]")
+    }
+
 }

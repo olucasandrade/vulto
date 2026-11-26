@@ -12,7 +12,7 @@ The view is `PaletteView`. `PaletteIndex` builds a snapshot when it opens. `Pale
 | `directory` | A recent directory | Run `cd` at an empty zsh prompt. |
 | `branch` | A git branch in the current repo | `git checkout <name>` at an empty zsh prompt. A dirty tree leaves Quick Open open and shows the Git status. |
 | `command` | A saved snippet | Insert the snippet. |
-| `action` | A Raio command | Run it. Actions include toggling the agent panel, opening a terminal tab, and drafting an inline question. |
+| `action` | A Raio command | Run it. Actions include toggling the agent panel, opening a terminal tab, drafting an inline question, and drafting a commit subject from staged changes. |
 
 Empty query lists recent directories, then recent files, then actions. `FuzzyMatcher.score` returns 0 for an empty query, so `PaletteSearch` keeps that input order.
 

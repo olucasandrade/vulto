@@ -107,6 +107,12 @@ public final class PaletteIndex: @unchecked Sendable {
         }
     }
 
+    public func stagedDiff(cwd: String) throws -> String {
+        let privatePaths = [".env", ".env.*", ".zsh_history", ".bash_history", "fish_history"]
+        let exclusions = privatePaths.map { ":(top,exclude,glob)**/" + $0 }
+        return try run(["diff", "--cached", "--no-color", "--no-ext-diff", "--no-textconv", "--"] + exclusions, cwd: cwd)
+    }
+
     public func cleanForCheckout(cwd: String) throws {
         let status = try run(["status", "--porcelain"], cwd: cwd)
         if !status.isEmpty { throw PaletteIndexError.dirty(status.trimmingCharacters(in: .newlines)) }

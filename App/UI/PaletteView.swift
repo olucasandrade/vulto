@@ -21,6 +21,7 @@ struct PaletteView: View {
     private static let actions = [
         PaletteItem(id: "action:panel", title: "Toggle Agent Panel", subtitle: "⌘L", kind: .action, payload: "panel"),
         PaletteItem(id: "action:tab", title: "New Tab", subtitle: "Terminal", kind: .action, payload: "tab"),
+        PaletteItem(id: "action:commit", title: "Draft Commit Message", subtitle: "Staged changes", kind: .action, payload: "commit"),
         PaletteItem(id: "action:ask", title: "Inline Ask", subtitle: "⌘K", kind: .action, payload: "ask"),
     ]
 
@@ -193,6 +194,9 @@ struct PaletteView: View {
             case "ask":
                 session.closePalette(restoreFocus: false)
                 session.inlineAskVisible = true
+            case "commit":
+                session.closePalette(restoreFocus: false)
+                session.commitRequest = CommitDraftRequest(cwd: session.workingDirectory)
             default:
                 break
             }

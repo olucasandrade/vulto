@@ -37,6 +37,11 @@ final class IndexTests: XCTestCase {
             }
             XCTAssertTrue(status.contains("README.md"))
         }
+        try "never share this".write(to: root.appendingPathComponent(".env.local"), atomically: true, encoding: .utf8)
+        try runGit(git, cwd: root, arguments: ["add", "README.md", ".env.local"])
+        let staged = try index.stagedDiff(cwd: nested.path)
+        XCTAssertTrue(staged.contains("README.md"))
+        XCTAssertFalse(staged.contains("never share this"))
     }
 
     func testFilesystemFallbackHonorsIgnoreRules() throws {

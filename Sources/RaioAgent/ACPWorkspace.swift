@@ -53,11 +53,8 @@ struct ACPWorkspace {
         guard file.pathComponents.starts(with: root.pathComponents), !relative.isEmpty else {
             throw Access.outsideWorkspace
         }
-        guard !(requested.pathComponents + relative).contains(where: { name in
-            let lower = name.lowercased()
-            return lower == ".env" || lower.hasPrefix(".env.") ||
-                [".zsh_history", ".bash_history", "fish_history", ".ssh", ".aws"].contains(lower)
-        }) else { throw Access.protectedFile }
+        guard !(requested.pathComponents + relative).contains(where: SecretRedactor.isProtectedFileName)
+        else { throw Access.protectedFile }
         return file
     }
 

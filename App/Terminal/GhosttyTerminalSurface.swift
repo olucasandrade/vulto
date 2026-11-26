@@ -11,7 +11,12 @@ final class GhosttyTerminalSurface: NSView, TerminalSurface, @MainActor NSTextIn
     var openTab: (() -> Void)?
     var onWindowAttached: ((NSWindow) -> Void)?
     var onPrompt: ((String) -> Void)?
+    var onScreenAtPrompt: ((String) -> Void)?
+    var onCommandStart: ((String, String) -> Void)?
+    var onCommandFinish: ((Int?, String) -> Void)?
     private var promptDetector: PromptDetector?
+    private var blockFlush: Task<Void, Never>?
+    private var pendingBlockEnd: Int?
     private let autocomplete = TerminalAutocomplete()
     private let ghostText = GhostTextOverlay()
 
@@ -125,6 +130,8 @@ final class GhosttyTerminalSurface: NSView, TerminalSurface, @MainActor NSTextIn
     func destroySurface() {
         guard let surface else { return }
         self.surface = nil
+        blockFlush?.cancel()
+        pendingBlockEnd = nil
         autocomplete.invalidate()
         ghostty_surface_free(surface)
         promptDetector?.stop()
@@ -160,8 +167,15 @@ final class GhosttyTerminalSurface: NSView, TerminalSurface, @MainActor NSTextIn
                 guard let self else { return }
                 workingDirectory = cwd
                 onPrompt?(cwd)
+                if let onScreenAtPrompt { onScreenAtPrompt(readScreen()) }
                 autocomplete.prepare()
             }
+            detector.onCommand = { [weak self] command in
+                guard let self else { return }
+                flushBlock()
+                onCommandStart?(command, workingDirectory)
+            }
+            detector.onCommandEnd = { [weak self] in self?.commandFinished(status: $0) }
             detector.onInput = { [weak self] input in
                 guard let self else { return }
                 autocomplete.update(input, cwd: workingDirectory)
@@ -193,6 +207,39 @@ final class GhosttyTerminalSurface: NSView, TerminalSurface, @MainActor NSTextIn
             ghostty_surface_set_display_id(surface, display.uint32Value)
         }
         renderSuggestion()
+    }
+
+    private func commandFinished(status: Int) {
+        pendingBlockEnd = status
+        blockFlush?.cancel()
+        blockFlush = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(25))
+            if !Task.isCancelled { self?.flushBlock() }
+        }
+    }
+
+    private func flushBlock() {
+        guard let end = pendingBlockEnd else { return }
+        pendingBlockEnd = nil
+        guard let onCommandFinish else { return }
+        var screen = readScreen().trimmingCharacters(in: .newlines)
+        if isAtPrompt, let lastLine = screen.lastIndex(of: "\n") {
+            screen = String(screen[..<lastLine])
+        }
+        onCommandFinish(end, screen)
+    }
+
+    private func readScreen() -> String {
+        guard let surface else { return "" }
+        let selection = ghostty_selection_s(
+            top_left: ghostty_point_s(tag: GHOSTTY_POINT_SCREEN, coord: GHOSTTY_POINT_COORD_TOP_LEFT, x: 0, y: 0),
+            bottom_right: ghostty_point_s(tag: GHOSTTY_POINT_SCREEN, coord: GHOSTTY_POINT_COORD_BOTTOM_RIGHT, x: 0, y: 0),
+            rectangle: false
+        )
+        var value = ghostty_text_s()
+        guard ghostty_surface_read_text(surface, selection, &value) else { return "" }
+        defer { ghostty_surface_free_text(surface, &value) }
+        return value.text.map { String(cString: $0) } ?? ""
     }
 
     private func renderSuggestion() {

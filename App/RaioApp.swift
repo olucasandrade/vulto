@@ -25,6 +25,8 @@ final class WindowSession {
     }
 
     let agent = AgentSession()
+    let blocks = CommandBlockCapture()
+    var commitRequest: CommitDraftRequest?
     var panelVisible = false
     var paletteVisible = false
     var inlineAskVisible = false

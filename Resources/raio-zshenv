@@ -14,12 +14,20 @@ fi
 if [[ -o interactive && -p "$_raio_fifo" ]]; then
     'builtin' 'exec' {_raio_prompt_fd}>"$_raio_fifo"
 
+    'builtin' 'typeset' '-gi' _raio_command_running=0
+
     _raio_prompt_start() {
+        'builtin' 'local' _raio_exit=$?
+        if (( _raio_command_running )); then
+            _raio_command_running=0
+            'builtin' 'print' '-rn' '-u' "$_raio_prompt_fd" '--' $'\e]133;D;'"$_raio_exit"$'\a\0'
+        fi
         'builtin' 'print' '-rn' '-u' "$_raio_prompt_fd" '--' $'\e]133;B\a'"$PWD"$'\0'
     }
 
     _raio_command_start() {
-        'builtin' 'print' '-rn' '-u' "$_raio_prompt_fd" '--' $'\e]133;C\a\0'
+        _raio_command_running=1
+        'builtin' 'print' '-rn' '-u' "$_raio_prompt_fd" '--' $'\e]133;C\a'"${1[1,3072]}"$'\0'
     }
 
     _raio_prompt_buffer() {

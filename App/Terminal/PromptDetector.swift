@@ -15,6 +15,8 @@ final class PromptDetector {
     private(set) var isInputEmpty = false
     var onPrompt: ((String) -> Void)?
     var onInput: ((String?) -> Void)?
+    var onCommand: ((String) -> Void)?
+    var onCommandEnd: ((Int) -> Void)?
 
     init?() {
         guard let script = Bundle.main.url(forResource: "raio-zshenv", withExtension: nil) else { return nil }
@@ -108,8 +110,13 @@ final class PromptDetector {
         } else if record == "input:hidden" {
             isInputEmpty = false
             onInput?(nil)
-        } else if record == "\u{1b}]133;C\u{7}" {
+        } else if record.hasPrefix("\u{1b}]133;C\u{7}") {
             commandStarted()
+            let command = String(record.dropFirst("\u{1b}]133;C\u{7}".count))
+            if !command.isEmpty { onCommand?(command) }
+        } else if record.hasPrefix("\u{1b}]133;D;"), record.hasSuffix("\u{7}") {
+            let status = record.dropFirst("\u{1b}]133;D;".count).dropLast()
+            if let code = Int(status) { onCommandEnd?(code) }
         } else if record.hasPrefix(prompt) {
             let cwd = String(record.dropFirst(prompt.count))
             guard cwd.hasPrefix("/") else { return }

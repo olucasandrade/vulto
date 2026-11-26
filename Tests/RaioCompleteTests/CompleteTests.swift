@@ -125,7 +125,7 @@ final class CompleteTests: XCTestCase {
 
     func testDecodesMetafiedZshHistory() {
         var bytes = Data("echo caf".utf8)
-        bytes.append(contentsOf: [0xC3, 0x83, 0xA9 ^ 32, 10])
+        bytes.append(contentsOf: [0xC3, 0x83, UInt8(0xA9) ^ 32, 10])
         XCTAssertEqual(HistoryParser.parseZsh(bytes).map(\.command), ["echo café"])
     }
 

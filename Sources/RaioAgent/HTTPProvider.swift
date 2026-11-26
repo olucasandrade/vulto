@@ -149,7 +149,10 @@ public struct HTTPProvider: Sendable {
         self.secrets = secrets
     }
 
-    public func makeRequest(body: ChatCompletionBody) throws -> URLRequest {
+    public func makeRequest(
+        body: ChatCompletionBody,
+        redactor: SecretRedactor = SecretRedactor()
+    ) throws -> URLRequest {
         try Self.validateEndpoint(preset.baseURL)
         let model = body.model.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         if Self.isFreeOpenCodeModel(model) {
@@ -172,8 +175,8 @@ public struct HTTPProvider: Sendable {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         var safeBody = body
-        let redactor = SecretRedactor(extraLiterals: [key])
-        safeBody.messages = body.messages.map { ChatMessage(role: $0.role, content: redactor.redact($0.content)) }
+        let secrets = SecretRedactor(extraLiterals: redactor.extraLiterals + [key])
+        safeBody.messages = RedactingPrompt.make(messages: body.messages, redactor: secrets).messages
         request.httpBody = try encoder.encode(safeBody)
         return request
     }
@@ -211,8 +214,7 @@ public struct HTTPProvider: Sendable {
                 do {
                     var payload = body
                     payload.stream = true
-                    payload.messages = body.messages.map { ChatMessage(role: $0.role, content: redactor.redact($0.content)) }
-                    let request = try makeRequest(body: payload)
+                    let request = try makeRequest(body: payload, redactor: redactor)
                     let (bytes, response) = try await session.bytes(for: request, delegate: RejectRedirects())
                     guard let response = response as? HTTPURLResponse else { throw HTTPProviderError.invalidStream }
                     guard (200..<300).contains(response.statusCode) else {

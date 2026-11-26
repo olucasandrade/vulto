@@ -24,6 +24,7 @@ final class AgentSession {
     struct Turn: Identifiable {
         let id: UUID
         let prompt: String
+        var attachmentCount = 0
         var reply = ""
         var thoughts = ""
         var tools: [Tool] = []
@@ -31,6 +32,13 @@ final class AgentSession {
         var status: String?
     }
 
+    struct Attachment: Identifiable {
+        let id = UUID()
+        let title: String
+        let text: String
+    }
+
+    private(set) var attachments: [Attachment] = []
     private(set) var connection = Connection.idle
     private(set) var turns: [Turn] = []
     private(set) var permissions: [ACPPermissionRequest] = []
@@ -92,6 +100,7 @@ final class AgentSession {
     @ObservationIgnored private var transport: ProcessTransport?
     @ObservationIgnored private var client: ACPClient?
     @ObservationIgnored private var sessionID: String?
+    @ObservationIgnored private var draftReply: (id: UUID, continuation: CheckedContinuation<String, any Error>)?
     @ObservationIgnored private var replyBuffer = ""
     @ObservationIgnored private var thoughtsBuffer = ""
     @ObservationIgnored private var redactor = SecretRedactor()
@@ -122,31 +131,82 @@ final class AgentSession {
         directory = nil
     }
 
-    func send(_ draft: String) {
+    @discardableResult
+    func send(_ draft: String, display: String? = nil, includeAttachments: Bool = true) -> UUID? {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard maySend, !text.isEmpty else { return }
+        guard maySend, !text.isEmpty else { return nil }
         let id = UUID()
         let token = generation
-        redactor = OneShotCompletion.redactor(secrets: secrets, customAccount: oneShot.custom?.keychainAccount)
-        let prompt = redactor.redact(text)
+        redactor = promptRedactor()
+        let context = includeAttachments ? attachments.map(\.text) : []
+        let body = RedactingPrompt.make(text: text, attachments: context, redactor: redactor)
+        guard let prompt = body.messages.first?.content else { return nil }
+        let outgoingContext = body.messages.dropFirst().map(\.content)
+        if includeAttachments { attachments = [] }
+        if body.didRedact || body.messages.contains(where: { $0.content.contains(SecretRedactor.placeholder) }) {
+            RaioLog.debug("Prepared model prompt with [REDACTED] replacements", category: "agent")
+        }
         activeTurn = id
         replyBuffer = ""
         thoughtsBuffer = ""
-        turns.append(Turn(id: id, prompt: prompt))
+        turns.append(Turn(id: id, prompt: display ?? prompt, attachmentCount: outgoingContext.count))
         if let model = selectedModel, model.backend == .http {
-            sendHTTP(model, prompt: prompt, generation: token)
-            return
+            sendHTTP(model, messages: body.messages, generation: token)
+            return id
         }
         guard let client, let sessionID else {
             finishTurn("OpenCode is unavailable.")
-            return
+            return nil
         }
         Task { [weak self] in
             do {
-                _ = try await client.prompt(sessionID: sessionID, text: prompt, turnID: id)
+                _ = try await client.prompt(sessionID: sessionID, text: prompt, attachments: outgoingContext, turnID: id)
             } catch {
                 guard let self, generation == token else { return }
                 fail(error)
+            }
+        }
+        return id
+    }
+
+    func promptRedactor() -> SecretRedactor {
+        OneShotCompletion.redactor(secrets: secrets, customAccount: oneShot.custom?.keychainAccount)
+    }
+
+    func attachOutput(_ output: String, command: String) {
+        let redactor = promptRedactor()
+        let title = String(redactor.redact(command).prefix(80))
+        let text = redactor.redact(output)
+        attachments.append(Attachment(title: title, text: "Terminal output for \(title):\n\(text)"))
+    }
+
+    func removeAttachment(_ id: UUID) {
+        attachments.removeAll { $0.id == id }
+    }
+
+    func commitReply(for prompt: String, cwd: String) async throws -> String {
+        if connection == .idle { connect(cwd: cwd) }
+        for _ in 0..<60 {
+            if isHTTP || connection == .ready { break }
+            if case .failed(let message) = connection { throw SessionError.disconnected(message) }
+            try await Task.sleep(for: .milliseconds(250))
+        }
+        try Task.checkCancellation()
+        if isHTTP, let preset = selectedPreset, missingKey {
+            throw HTTPProviderError.missingKey(account: preset.keychainAccount)
+        }
+        if !isHTTP, selectedModel?.badge != .free {
+            throw SessionError.commitModelRequired
+        }
+        guard let id = send(prompt, display: "Draft a commit message from the staged diff", includeAttachments: false) else {
+            throw SessionError.busy
+        }
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { draftReply = (id, $0) }
+        } onCancel: {
+            Task { @MainActor [weak self] in
+                guard let self, activeTurn == id else { return }
+                stop()
             }
         }
     }
@@ -300,13 +360,13 @@ final class AgentSession {
         missingKey = (try? secrets.load(account: account))?.isEmpty != false
     }
 
-    private func sendHTTP(_ model: ModelDescriptor, prompt: String, generation token: UUID) {
+    private func sendHTTP(_ model: ModelDescriptor, messages: [ChatMessage], generation token: UUID) {
         let service = oneShot
         let turn = activeTurn
         httpTurn = Task { [weak self] in
             guard let self else { return }
             do {
-                try await service.complete(model: model, messages: [ChatMessage(role: "user", content: prompt)]) { delta in
+                try await service.complete(model: model, messages: messages) { delta in
                     guard generation == token, activeTurn == turn, let index = turns.indices.last else { return }
                     replyBuffer.append(delta)
                     turns[index].reply = redactor.redact(replyBuffer)
@@ -488,6 +548,11 @@ final class AgentSession {
 
     private func finishTurn(_ status: String?) {
         if activeTurn != nil, let index = turns.indices.last { turns[index].status = status }
+        if let pending = draftReply, pending.id == activeTurn {
+            draftReply = nil
+            if let status { pending.continuation.resume(throwing: SessionError.disconnected(status)) }
+            else { pending.continuation.resume(returning: turns.last?.reply ?? "") }
+        }
         activeTurn = nil
         replyBuffer = ""
         thoughtsBuffer = ""
@@ -513,7 +578,7 @@ final class AgentSession {
         httpTurn?.cancel()
         httpTurn = nil
         releaseACP()
-        finishTurn(nil)
+        finishTurn("Interrupted")
     }
 
     private func releaseACP() {
@@ -540,12 +605,16 @@ final class AgentSession {
         case disconnected(String)
         case stopTimeout
         case modelRequired
+        case commitModelRequired
+        case busy
 
         var errorDescription: String? {
             switch self {
             case .version(let version): "OpenCode offered unsupported ACP version \(version)."
             case .disconnected(let message): message
             case .modelRequired: "Enter the provider’s model ID."
+            case .commitModelRequired: "Choose a free OpenCode model or an HTTP model in the Agent panel."
+            case .busy: "Wait for the current agent turn to finish and try again."
             case .stopTimeout: "OpenCode did not stop. Restart to open a new session."
             }
         }

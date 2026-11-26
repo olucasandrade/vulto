@@ -29,6 +29,7 @@ Streaming events `HTTPProvider.parseSSE` understands:
 - Keychain account: `provider.openrouter`.
 - Extra headers, optional: `X-OpenRouter-Title: Raio`, `HTTP-Referer: https://raio.sh`.
 - Model ids are `author/model`. A model whose id ends in `:free` gets badge `free`.
+- The chat route returned HTTP 401 for a dummy key. An authenticated OpenRouter completion requires a user-provided key.
 - Rate limit: HTTP 429. `ModelRegistry.fallback` hops once to the next id in `fallbackIDs`.
 
 ### Groq

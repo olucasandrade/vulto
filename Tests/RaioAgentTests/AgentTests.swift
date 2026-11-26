@@ -277,6 +277,42 @@ final class AgentTests: XCTestCase {
         )
     }
 
+    func testCommitPromptRedactsDiffBeforeTruncation() throws {
+        let token = "sk-12345678901234567890123456"
+        let diff = "+AWS_SECRET_ACCESS_KEY=example-aws-secret-987654321\n+print(\"" + token + "\")\n"
+        let full = diff + String(repeating: "x", count: CommitMessage.diffLimit + 1)
+        let request = try XCTUnwrap(CommitMessage.make(stagedDiff: full))
+        XCTAssertTrue(request.truncated)
+        XCTAssertTrue(request.text.contains(SecretRedactor.placeholder))
+        XCTAssertTrue(request.text.contains("truncated"))
+        XCTAssertFalse(request.text.contains(token))
+        XCTAssertFalse(request.text.contains("example-aws-secret-987654321"))
+        XCTAssertNil(CommitMessage.make(stagedDiff: "   "))
+        XCTAssertEqual(CommitMessage.subject(from: "```\nFix the build\n```"), "Fix the build")
+    }
+
+    func testACPWireRedactsAttachedOutput() async throws {
+        let transport = MemoryTransport()
+        let client = ACPClient(transport: transport, redactor: SecretRedactor(extraLiterals: ["example-exported-value"]))
+        let pending = Task {
+            try await client.prompt(sessionID: "test", text: "Explain", attachments: ["Output: example-exported-value"])
+        }
+        let sent = await transport.nextSent()
+        XCTAssertEqual(sent.params?["prompt"]?.array?.map { $0["text"]?.string }, ["Explain", "Output: [REDACTED]"])
+        await transport.enqueue(JSONRPCMessage(id: sent.id, result: .object(["stopReason": .string("end_turn")])))
+        _ = try await pending.value
+        await client.stop()
+    }
+
+    func testRedactingPromptExtractsSensitiveEnvironmentValues() {
+        let body = RedactingPrompt.make(
+            text: "some-secret-value stays hidden; ordinary-value stays",
+            environment: ["AWS_SECRET_ACCESS_KEY": "some-secret-value", "EDITOR": "ordinary-value"]
+        )
+        XCTAssertEqual(body.messages.first?.content, "[REDACTED] stays hidden; ordinary-value stays")
+        XCTAssertTrue(body.didRedact)
+    }
+
     func testVerifiedProviderRoutesAndHTTPModelGuard() throws {
         let gemini = try XCTUnwrap(HTTPPresets.named("gemini"))
         let deepSeek = try XCTUnwrap(HTTPPresets.named("deepseek"))

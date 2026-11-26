@@ -28,6 +28,24 @@ struct AgentPanelView: View {
                 Button("Add \(preset.displayName) Key") { editingKey = preset }
                     .padding(.top, 10)
             }
+            if !agent.attachments.isEmpty {
+                ScrollView(.horizontal) {
+                    HStack {
+                        ForEach(agent.attachments) { attachment in
+                            Button {
+                                agent.removeAttachment(attachment.id)
+                            } label: {
+                                Label(attachment.title, systemImage: "xmark.circle")
+                                    .lineLimit(1)
+                            }
+                            .buttonStyle(.bordered)
+                            .help("Remove attached output")
+                        }
+                    }
+                    .padding(.horizontal, 14)
+                }
+                .padding(.top, 9)
+            }
             composer
         }
         .background(Color(nsColor: .windowBackgroundColor))
@@ -115,6 +133,11 @@ struct AgentPanelView: View {
                 .padding(9)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(.quaternary, in: RoundedRectangle(cornerRadius: 7))
+            if turn.attachmentCount > 0 {
+                Label("Attached output (\(turn.attachmentCount))", systemImage: "paperclip")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
             if !turn.thoughts.isEmpty {
                 DisclosureGroup("Reasoning") {
                     Text(turn.thoughts)

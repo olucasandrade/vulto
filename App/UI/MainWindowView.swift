@@ -5,7 +5,9 @@ struct MainWindowView: View {
     @Environment(WindowSession.self) private var session
 
     var body: some View {
-        HStack(spacing: 0) {
+        @Bindable var session = session
+        return HStack(spacing: 0) {
+            BlockOverlay()
             TerminalHostView()
             if session.panelVisible {
                 Divider()
@@ -21,6 +23,9 @@ struct MainWindowView: View {
         }
         .sheet(isPresented: sheetBinding) {
             InlineAskView()
+        }
+        .sheet(item: $session.commitRequest) { request in
+            CommitDraftView(request: request)
         }
     }
 
@@ -53,6 +58,14 @@ struct TerminalHostView: NSViewRepresentable {
         nsView.openTab = { newTab() }
         nsView.onWindowAttached = { WindowSession.attachPendingTab($0) }
         nsView.onPrompt = { [weak current] in current?.recordDirectory($0) }
+        nsView.onScreenAtPrompt = { [weak current] in current?.blocks.promptAppeared(screen: $0) }
+        nsView.onCommandStart = { [weak current] command, cwd in
+            guard let current else { return }
+            current.blocks.started(command, cwd: cwd, redactor: current.agent.promptRedactor())
+        }
+        nsView.onCommandFinish = { [weak current] status, screen in
+            current?.blocks.completed(status: status, screen: screen)
+        }
         nsView.modelCompletion = { [weak current] prefix, cwd in
             await current?.agent.suggestCommand(prefix: prefix, cwd: cwd)
         }

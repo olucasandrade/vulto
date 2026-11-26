@@ -28,6 +28,15 @@ final class CoreTests: XCTestCase {
         XCTAssertTrue(loaded.appearanceFollowsGhostty)
     }
 
+    func testCommandBlockOutputSkipsPromptAndKeepsRenderedText() {
+        let before = "previous output\nrepo % \n"
+        let after = "previous output\nrepo % echo done\ndone\n"
+        let output = CommandBlock.output(after: before, through: after, command: "echo done")
+        XCTAssertEqual(output, "done")
+        let block = CommandBlock(command: "echo done", cwd: "/repo", result: .init(exitStatus: 0, output: output))
+        XCTAssertEqual(block.result?.exitStatus, 0)
+    }
+
     func testPartialSettingsAndOpenCodeOverrideRoundTrip() throws {
         let legacy = Data(#"{"autocompleteEnabled":false}"#.utf8)
         var settings = try JSONDecoder().decode(RaioSettings.self, from: legacy)

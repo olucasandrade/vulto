@@ -129,7 +129,7 @@ public actor ProcessTransport: JSONRPCTransport {
         self.environment = environment
         self.workingDirectory = workingDirectory
         self.inheritEnvironment = inheritEnvironment
-        self.redactor = redactor
+        self.redactor = redactor.includingEnvironment()
     }
 
     public func start() throws {

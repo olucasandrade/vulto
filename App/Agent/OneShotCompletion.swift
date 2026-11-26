@@ -48,7 +48,7 @@ struct OneShotCompletion {
     static func redactor(secrets: any SecretStore, customAccount: String? = nil) -> SecretRedactor {
         let accounts = HTTPPresets.all.map(\.keychainAccount) + [customAccount ?? KeychainAccount.custom]
         let literals = accounts.compactMap { try? secrets.load(account: $0) }
-        return SecretRedactor(extraLiterals: literals)
+        return SecretRedactor(extraLiterals: literals).includingEnvironment()
     }
 
     static let defaults: [ModelDescriptor] = [

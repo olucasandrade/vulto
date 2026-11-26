@@ -41,7 +41,7 @@ public actor ACPClient {
 
     public init(transport: any JSONRPCTransport, redactor: SecretRedactor = SecretRedactor()) {
         self.transport = transport
-        self.redactor = redactor
+        self.redactor = redactor.includingEnvironment()
         (events, eventsContinuation) = AsyncStream.makeStream()
     }
 
@@ -84,7 +84,9 @@ public actor ACPClient {
         return ACPMessages.configOptionResult(from: result)
     }
 
-    public func prompt(sessionID: String, text: String, turnID: UUID = UUID()) async throws -> ACPPromptResult {
+    public func prompt(
+        sessionID: String, text: String, attachments: [String] = [], turnID: UUID = UUID()
+    ) async throws -> ACPPromptResult {
         if let terminalError { throw terminalError }
         guard activeTurn == nil else { throw ACPDecodeError.malformed("An agent turn is already running.") }
         let turn = Turn(id: turnID, sessionID: sessionID)
@@ -93,11 +95,15 @@ public actor ACPClient {
         defer {
             if activeTurn == turn { activeTurn = nil }
         }
+        let body = RedactingPrompt.make(text: text, attachments: attachments, redactor: redactor)
+        let content = body.messages.map { message in
+            JSONValue.object(["type": .string("text"), "text": .string(message.content)])
+        }
         let result = try await request(
             method: "session/prompt",
             params: .object([
                 "sessionId": .string(sessionID),
-                "prompt": .array([.object(["type": .string("text"), "text": .string(redactor.redact(text))])]),
+                "prompt": .array(content),
             ]),
             turn: turn
         )

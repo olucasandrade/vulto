@@ -13,7 +13,7 @@ flowchart TB
   Window --> Panel
   Window --> Ask
   Window --> Quick
-  Surface -. M0 .-> Ghostty[GhosttySurface]
+  Surface --> Ghostty[GhosttySurface]
   Ghostty --> CAPI["ghostty.h"]
   Panel --> Session[AgentSession]
   Session --> Client[ACPClient]
@@ -58,7 +58,7 @@ JSON-RPC, ACP, the process transport, the HTTP request builder, and the model li
 - `NewlineFramer` is newline-delimited JSON, not LSP `Content-Length` framing. ACP and OpenCode both use newlines. A chunk may contain a partial line. The framer keeps the tail.
 - `JSONRPCTransport` is `send` plus `receiveNext`. `MemoryTransport` is the test double. `ProcessTransport` is the child process. Stderr is drained separately and redacted before logging.
 - `ACPClient` is an actor. It assigns numeric ids, writes requests, and demuxes responses. It delivers updates, permissions, turn completion, and disconnection in a single ordered event stream. The panel owns user decisions. The actor bounds client-side file reads and writes to the session directory.
-- `HTTPProvider.makeRequest` builds a POST to `<base>/chat/completions` with `Authorization: Bearer` from the Keychain. It throws `missingKey` rather than sending an empty header. `parseSSE` reads OpenAI-style `data:` lines. The scaffold does not open the socket. M2 does.
+- `HTTPProvider.makeRequest` builds a POST to `<base>/chat/completions` with `Authorization: Bearer` from the Keychain. It throws `missingKey` rather than sending an empty header. `parseSSE` reads OpenAI-style `data:` lines. The macOS transport streams SSE with URLSession.
 - `ModelRegistry` remembers the last model id per project directory and walks `fallbackIDs` after HTTP 429 or any status >= 500.
 - `AgentCatalog.builtins` is the static command list. Codex is `codexAppServer`, not ACP.
 
@@ -72,7 +72,7 @@ JSON-RPC, ACP, the process transport, the HTTP request builder, and the model li
 
 - `FuzzyMatcher.score` is a subsequence score. Nil means the query is not a subsequence. Empty query scores 0.
 - `PaletteItem` is a file, directory, branch, command, or Raio action.
-- `PaletteSearch` ranks by title. M3 fills the item list. The view already calls `PaletteSearch` on two placeholder actions.
+- `PaletteSearch` ranks by title. `PaletteIndex` supplies repository paths, branches, recent directories, and snippets.
 
 ### App
 
@@ -99,7 +99,7 @@ Used for short calls: an autocomplete ghost-text suggestion, natural language to
 1. `ModelRegistry` resolves the model. An `http` model names a preset id.
 2. `SecretRedactor` runs on the messages.
 3. `HTTPProvider.makeRequest` loads the Keychain account and builds the POST. Missing key is an error the UI shows as "add a key", not a crash.
-4. M2 reads the response as SSE via `HTTPProvider.parseSSE`. Status 429 or 5xx calls `ModelRegistry.fallback(after:status:)`. One hop, then surface the error. Do not loop.
+4. The transport parses SSE as response lines arrive. Status 429 or 5xx calls `ModelRegistry.fallback(after:status:)`. One hop, then surface the error. Do not loop.
 5. The free OpenCode models are not in this path.
 
 ## Data flow: autocomplete
@@ -125,3 +125,14 @@ Used for short calls: an autocomplete ghost-text suggestion, natural language to
 - JSON that is not a line of JSON-RPC fails the framer and the client surfaces "the agent spoke garbage", then stops the child. Do not retry forever.
 - ACP error objects become `ACPDecodeError.agentError`. Code `-32601` on `session/set_config_option` means that OpenCode build is too old. Tell the user to upgrade. Do not write `opencode.json` to switch models.
 - A dead child is `ProcessTransportError.processExited`. The panel offers Restart. It does not respawn in a loop.
+
+
+## Command blocks and commit drafting
+
+The zsh hook reports command start and exit status over the local prompt pipe. The terminal host reads rendered text through `ghostty_surface_read_text` and records a short, redacted output snapshot. The gutter presents the latest blocks and can copy or attach their output. Ghostty continues to render the terminal cell grid.
+
+`RedactingPrompt.make` prepares app-owned ACP text blocks and HTTP messages immediately before serialization. It replaces known Keychain and sensitive environment values. Block capture also learns literal values from explicit shell exports. The Git staged-diff query excludes dotenv and shell history files.
+
+Draft Commit Message is available from Quick Open and the block gutter. It reads the staged diff, redacts before truncating, and asks the selected model for a one-line subject. The confirmation inserts a shell-quoted command at an empty prompt in the same directory. The user runs it with Return.
+
+OpenCode runs its own tools and model calls inside the external process. Permissions cover those actions. Raio redacts the prompts, attachments, workspace file responses, and process logs that it handles.
