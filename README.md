@@ -2,17 +2,15 @@
 
 A personal, non-commercial macOS terminal. Ghostty's look and rendering, plus the few Warp-style pieces Ghostty does not have: a built-in agent panel, prompt autocomplete, and a ⌘P quick-open palette.
 
-This repository is the scaffold. The window is a placeholder. The Swift packages below it compile and test. The next step is [docs/milestones/M0.md](docs/milestones/M0.md), which links Ghostty and replaces the placeholder with a real surface.
-
-![Placeholder for the first window capture](docs/assets/screenshot.svg)
+Raio renders its terminal with Ghostty and loads your Ghostty configuration. The remaining features are tracked in the [milestone prompts](docs/milestones/).
 
 ## Status
 
 | Piece | State |
 | --- | --- |
 | `RaioCore`, `RaioAgent`, `RaioComplete`, `RaioPalette`, `RaioSecrets` | Compile. `swift test` covers JSON-RPC framing, ACP message shapes, history ranking, fuzzy match, redaction, and the HTTP request builder. |
-| `Raio.app` | SwiftUI shell with ⌘L / ⌘K / ⌘P wired to placeholder views. Not built on Linux. |
-| GhosttyKit | Not vendored. `scripts/build-ghosttykit.sh` builds it on an arm64 Mac from the pinned submodule. |
+| `Raio.app` | arm64 macOS app with a Ghostty terminal. ⌘L, ⌘K, and ⌘P open placeholder views. |
+| GhosttyKit | `scripts/build-ghosttykit.sh` builds the static library and resources on arm64 from the pinned submodule. |
 | Agent, autocomplete, palette data, settings, cask | Specified in [docs/ROADMAP.md](docs/ROADMAP.md). Not implemented. |
 
 ## Mac quickstart
@@ -51,7 +49,7 @@ Packages only, from Linux or from a Mac, without the app:
 swift test
 ```
 
-The scaffold was verified with Swift 6.2.3 on Ubuntu 24.04 x86_64 (`swift test`, 28 tests). The macOS app was not compiled here. This environment is Linux and cannot link GhosttyKit or run AppKit.
+Run `RAIO_SKIP_GHOSTTY=1 bash scripts/dev.sh` to build the placeholder window without GhosttyKit on a Mac.
 
 ## Docs
 

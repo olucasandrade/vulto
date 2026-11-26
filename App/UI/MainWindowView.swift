@@ -33,9 +33,28 @@ struct MainWindowView: View {
 }
 
 struct TerminalHostView: NSViewRepresentable {
+    #if !RAIO_SKIP_GHOSTTY
+    @Environment(\.openWindow) private var openWindow
+
+    func makeNSView(context: Context) -> GhosttyTerminalSurface {
+        let view = GhosttyTerminalSurface(frame: NSRect(x: 0, y: 0, width: 800, height: 500))
+        updateNSView(view, context: context)
+        return view
+    }
+
+    func updateNSView(_ nsView: GhosttyTerminalSurface, context: Context) {
+        let action = openWindow
+        nsView.openWindow = { action(id: "terminal") }
+    }
+
+    static func dismantleNSView(_ nsView: GhosttyTerminalSurface, coordinator: ()) {
+        nsView.destroySurface()
+    }
+    #else
     func makeNSView(context: Context) -> PlaceholderTerminalSurface {
         PlaceholderTerminalSurface(frame: NSRect(x: 0, y: 0, width: 800, height: 500))
     }
 
     func updateNSView(_ nsView: PlaceholderTerminalSurface, context: Context) {}
+    #endif
 }

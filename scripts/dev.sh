@@ -23,5 +23,6 @@ xcodebuild \
   -scheme Raio \
   -destination 'platform=macOS,arch=arm64' \
   -configuration Debug \
+  RAIO_SKIP_GHOSTTY="${RAIO_SKIP_GHOSTTY:-0}" \
   build
 swift test

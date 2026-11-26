@@ -10,7 +10,7 @@ Only between OSC 133 `B` (input area) and `C` (command start), or after `A` when
 
 Ghostty's shell integration emits the marks when `GHOSTTY_RESOURCES_DIR` is set and the shell startup files load the integration. M0 has to get that far or M4 has nothing to hook.
 
-How to read the marks: libghostty consumes OSC sequences inside the surface. `TODO(verify)` in `include/ghostty.h` and the Swift `action` callback whether prompt marks are delivered to the embedder as an action. Search the pin for `133` and `prompt` in `macos/Sources/Ghostty/` and `include/ghostty.h`. If the embedder never sees them, parse the same bytes from a Ghostty callback that reports PTY output, or from the shell-integration file's documented escape, and record the function you used in this doc. Do not scrape the screen with OCR.
+The pinned `include/ghostty.h` exposes `GHOSTTY_ACTION_COMMAND_FINISHED`, which `src/Surface.zig` emits with exit status and duration after OSC 133 command completion. The action callback provides no prompt-start mark, command-start mark, or raw PTY output. M4 needs a shell-integration signal for prompt entry and exit. The command-finished action alone cannot identify a safe time to suggest text.
 
 ## Sources, in order
 

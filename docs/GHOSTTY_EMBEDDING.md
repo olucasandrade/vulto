@@ -58,7 +58,7 @@ Why each flag, from `src/build/Config.zig` at the pin:
 
 gettext: `brew install gettext` if the build asks for it. A Rosetta `zig` binary silently targets x86_64. `file $(which zig)` must say arm64. `xcode-select -p` must be `.../Xcode.app/Contents/Developer`, not Command Line Tools.
 
-`TODO(verify)` on the Mac: a git checkout of the tag builds GhosttyKit without fetching `https://release.files.ghostty.org/1.4.0/ghostty-1.4.0.tar.gz`. Ghostty's docs say a git tree can lack preprocessed files. If the git build fails for that reason, unpack the release tarball (not GitHub's generated source zip) over the submodule and re-run. Record which path worked in this file.
+The pinned Git checkout built on arm64 with Zig 0.17.0 and Xcode 26.6. Use the [release tarball](https://release.files.ghostty.org/1.4.0/ghostty-1.4.0.tar.gz) if a clean Git checkout fails because a generated file is missing.
 
 ## Resources
 
@@ -67,18 +67,15 @@ gettext: `brew install gettext` if the build asks for it. A Rosetta `zig` binary
 - `share/terminfo`
 - `share/ghostty/shell-integration`
 
-`src/os/resourcesdir.zig` looks, in a release build, at `GHOSTTY_RESOURCES_DIR` first. On macOS it also walks up from the executable for `Contents/Resources/ghostty/terminfo/78/xterm-ghostty`.
-
-M0 copies both trees into the app:
+`src/os/resourcesdir.zig` checks `GHOSTTY_RESOURCES_DIR` first in release builds. On macOS it also searches parent directories for `terminfo/78/xterm-ghostty`. The pinned build emitted both resource trees under `zig-out/share`. Raio copies them into the app alongside each other.
 
 ```
-Raio.app/Contents/Resources/ghostty/terminfo/...
-Raio.app/Contents/Resources/ghostty/shell-integration/...
+raio.app/Contents/Resources/terminfo/78/xterm-ghostty
+raio.app/Contents/Resources/ghostty/shell-integration/
+raio.app/Contents/Resources/ghostty/themes/
 ```
 
-And sets `GHOSTTY_RESOURCES_DIR` to that `ghostty` directory before `ghostty_app_new`. Without terminfo, programs see the wrong `TERM`. Without shell integration, OSC 133 never arrives and M4 cannot see the prompt.
-
-`TODO(verify)` the exact layout inside `zig-out/share` after a real build. The script copies `zig-out/share` to `Vendor/ghostty-share` when it exists. Confirm `terminfo/78/xterm-ghostty` and `ghostty/shell-integration` are in there before writing the copy phase in the Xcode build.
+Raio sets `GHOSTTY_RESOURCES_DIR` to `Contents/Resources/ghostty` before initializing the library. In `src/termio/Exec.zig`, Ghostty sets `TERMINFO` to the sibling `terminfo` directory.
 
 Shell integration auto-loads when the resources dir is set:
 
@@ -96,26 +93,17 @@ OSC 133 letters in `src/shell-integration/zsh/ghostty-integration`:
 
 | Mark | Meaning |
 | --- | --- |
-| A | Prompt start. Property `cl` carries the line. |
+| A | Prompt start. The zsh script emits `cl=line`. |
 | B | Start of the input area. |
-| C | Command start. The line is the command. |
+| C | Command start. |
 | D | Command finished. Optional status. |
 | P | Progress / extra marks. Do not treat P as a prompt boundary. |
 
 ## Linking
 
-The scaffold's `project.yml` does not link GhosttyKit, so the package tests and a generate-and-build of the placeholder app do not need the framework. M0 adds the link. Suggested shape:
+The verified arm64 slice exports the Clang module `GhosttyKit` from `Headers/module.modulemap` and ships `libghostty-internal.a`. The app links that archive and copies the resources during the Xcode build. The archive is static.
 
-```yaml
-settings:
-  base:
-    FRAMEWORK_SEARCH_PATHS: $(SRCROOT)/Vendor
-    OTHER_LDFLAGS: $(inherited) -framework GhosttyKit
-```
-
-Also add a build phase that copies `Vendor/GhosttyKit.xcframework` into the app if Xcode does not embed it automatically, and a phase that copies terminfo and shell-integration into `Contents/Resources/ghostty`.
-
-`import GhosttyKit` works when the module map is inside the xcframework. `TODO(verify)` the module name by listing `Vendor/GhosttyKit.xcframework` after the build. Ghostty's Swift app imports the module that the xcframework exports. Match that import. If the module is a clang module named `ghostty`, use that name. Do not invent a Swift overlay.
+Set `RAIO_SKIP_GHOSTTY=1` when running `scripts/dev.sh` to build the placeholder for UI development without the archive or resources.
 
 ## Creating a surface
 
@@ -145,14 +133,14 @@ Sequence, matching `macos/Sources/Ghostty/Ghostty.App.swift`, `Ghostty.Config.sw
    - mouse down, drag, up, scroll → the mouse functions in the header
 7. On close, `ghostty_surface_free`, then later `ghostty_app_free`.
 
-The user's config files, from https://ghostty.org/docs/config, loaded by the library in this order. Later files override.
+The pinned `src/config/Config.zig` loads the user's files in this order. Later files override earlier ones.
 
-1. `$XDG_CONFIG_HOME/ghostty/config.ghostty` or `~/.config/ghostty/config.ghostty`
-2. `$XDG_CONFIG_HOME/ghostty/config` or `~/.config/ghostty/config` (legacy)
-3. `~/Library/Application Support/com.mitchellh.ghostty/config.ghostty`
-4. `~/Library/Application Support/com.mitchellh.ghostty/config` (legacy)
+1. `$XDG_CONFIG_HOME/ghostty/config` or `~/.config/ghostty/config` (legacy)
+2. `$XDG_CONFIG_HOME/ghostty/config.ghostty` or `~/.config/ghostty/config.ghostty`
+3. `~/Library/Application Support/com.mitchellh.ghostty/config` (legacy)
+4. `~/Library/Application Support/com.mitchellh.ghostty/config.ghostty`
 
-macOS files win over XDG because they load later. `RaioPaths.ghosttyConfigCandidates` documents the same order for the settings screen. It does not replace `ghostty_config_load_default_files`.
+`RaioPaths.ghosttyConfigCandidates` lists these paths for the settings screen. The renderer loads them through `ghostty_config_load_default_files`.
 
 ## Input and focus
 

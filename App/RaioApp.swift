@@ -17,7 +17,7 @@ struct RaioApp: App {
     @State private var session = WindowSession()
 
     var body: some Scene {
-        WindowGroup {
+        WindowGroup("Raio", id: "terminal") {
             MainWindowView()
                 .environment(session)
         }

@@ -32,6 +32,14 @@ targets:
         product: RaioSecrets
     settings:
       base:
+        ARCHS: arm64
+        RAIO_SKIP_GHOSTTY: "0"
+        GHOSTTY_SLICE: $(SRCROOT)/Vendor/GhosttyKit.xcframework/macos-arm64
+        RAIO_SWIFT_FLAGS_0: '-I "$(GHOSTTY_SLICE)/Headers"'
+        RAIO_SWIFT_FLAGS_1: -D RAIO_SKIP_GHOSTTY
+        RAIO_LINK_FLAGS_0: '"$(GHOSTTY_SLICE)/libghostty-internal.a" -lc++ -framework Carbon -framework Metal -framework CoreText -framework CoreGraphics -framework QuartzCore -framework IOSurface -framework IOKit'
+        OTHER_SWIFT_FLAGS: $(inherited) $(RAIO_SWIFT_FLAGS_$(RAIO_SKIP_GHOSTTY))
+        OTHER_LDFLAGS: $(inherited) $(RAIO_LINK_FLAGS_$(RAIO_SKIP_GHOSTTY))
         PRODUCT_BUNDLE_IDENTIFIER: sh.raio.app
         PRODUCT_NAME: raio
         MARKETING_VERSION: "0.0.1"
@@ -44,6 +52,20 @@ targets:
         CODE_SIGN_IDENTITY: "-"
         ENABLE_HARDENED_RUNTIME: YES
         ENABLE_USER_SCRIPT_SANDBOXING: NO
+    postCompileScripts:
+      - name: Bundle Ghostty Resources
+        basedOnDependencyAnalysis: false
+        script: |
+          set -eu
+          if [ "$RAIO_SKIP_GHOSTTY" = 1 ]; then exit 0; fi
+          source="$SRCROOT/Vendor/ghostty-share"
+          destination="$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH"
+          if [ ! -f "$source/terminfo/78/xterm-ghostty" ] || [ ! -d "$source/ghostty/shell-integration" ]; then
+            echo "error: Run scripts/build-ghosttykit.sh to generate Ghostty resources."
+            exit 1
+          fi
+          ditto "$source/ghostty" "$destination/ghostty"
+          ditto "$source/terminfo" "$destination/terminfo"
 schemes:
   Raio:
     build:

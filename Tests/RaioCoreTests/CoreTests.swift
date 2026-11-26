@@ -9,10 +9,10 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(
             paths,
             [
-                "/Users/lucas/.config/ghostty/config.ghostty",
                 "/Users/lucas/.config/ghostty/config",
-                "/Users/lucas/Library/Application Support/com.mitchellh.ghostty/config.ghostty",
+                "/Users/lucas/.config/ghostty/config.ghostty",
                 "/Users/lucas/Library/Application Support/com.mitchellh.ghostty/config",
+                "/Users/lucas/Library/Application Support/com.mitchellh.ghostty/config.ghostty",
             ]
         )
     }

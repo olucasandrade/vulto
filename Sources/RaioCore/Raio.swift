@@ -40,10 +40,10 @@ public enum RaioPaths {
             isDirectory: true
         )
         return [
-            xdg.appendingPathComponent("config.ghostty"),
             xdg.appendingPathComponent("config"),
-            mac.appendingPathComponent("config.ghostty"),
+            xdg.appendingPathComponent("config.ghostty"),
             mac.appendingPathComponent("config"),
+            mac.appendingPathComponent("config.ghostty"),
         ]
     }
 
