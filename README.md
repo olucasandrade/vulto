@@ -1,2 +1,81 @@
-# raio
-Raio (raio.sh): a light macOS terminal with Ghostty's look plus AI agent, autocomplete and quick open
+# Raio
+
+A personal, non-commercial macOS terminal. Ghostty's look and rendering, plus the few Warp-style pieces Ghostty does not have: a built-in agent panel, prompt autocomplete, and a ⌘P quick-open palette.
+
+This repository is the scaffold. The window is a placeholder. The Swift packages below it compile and test. The next step is [docs/milestones/M0.md](docs/milestones/M0.md), which links Ghostty and replaces the placeholder with a real surface.
+
+![Placeholder for the first window capture](docs/assets/screenshot.svg)
+
+## Status
+
+| Piece | State |
+| --- | --- |
+| `RaioCore`, `RaioAgent`, `RaioComplete`, `RaioPalette`, `RaioSecrets` | Compile. `swift test` covers JSON-RPC framing, ACP message shapes, history ranking, fuzzy match, redaction, and the HTTP request builder. |
+| `Raio.app` | SwiftUI shell with ⌘L / ⌘K / ⌘P wired to placeholder views. Not built on Linux. |
+| GhosttyKit | Not vendored. `scripts/build-ghosttykit.sh` builds it on an arm64 Mac from the pinned submodule. |
+| Agent, autocomplete, palette data, settings, cask | Specified in [docs/ROADMAP.md](docs/ROADMAP.md). Not implemented. |
+
+## Mac quickstart
+
+Lucas's machine: M2 MacBook Air, 16 GB, macOS arm64. The app targets macOS 14 or newer, arm64 first.
+
+```sh
+git clone --recurse-submodules https://github.com/olucasandrade/raio.git
+cd raio
+# If the submodule directory is empty:
+git submodule update --init --depth 1 third_party/ghostty
+
+bash scripts/bootstrap.sh
+bash scripts/build-ghosttykit.sh
+bash scripts/dev.sh
+open Raio.xcodeproj
+```
+
+`bootstrap.sh` prints the exact install command for anything missing (Xcode, Zig **0.17.0**, XcodeGen, optional SwiftFormat / SwiftLint / OpenCode). Ghostty v1.4.0 does not build with Zig 0.15.2. The table on https://ghostty.org/docs/install/build still says tip wants 0.15.2; `third_party/ghostty/build.zig.zon` at the pin says `minimum_zig_version = "0.17.0"`. Trust the pin.
+
+Zig 0.17.0 for Apple silicon:
+
+```sh
+curl -fL -o /tmp/zig.tar.xz https://ziglang.org/download/0.17.0/zig-aarch64-macos-0.17.0.tar.xz
+mkdir -p "$HOME/Developer/zig-0.17.0"
+tar -xJf /tmp/zig.tar.xz -C "$HOME/Developer/zig-0.17.0" --strip-components=1
+export PATH="$HOME/Developer/zig-0.17.0:$PATH"
+zig version   # 0.17.0
+```
+
+XcodeGen: `brew install xcodegen`. There is no committed `.xcodeproj`. `scripts/dev.sh` runs `xcodegen generate` and then `xcodebuild`.
+
+Packages only, from Linux or from a Mac, without the app:
+
+```sh
+swift test
+```
+
+The scaffold was verified with Swift 6.2.3 on Ubuntu 24.04 x86_64 (`swift test`, 28 tests). The macOS app was not compiled here. This environment is Linux and cannot link GhosttyKit or run AppKit.
+
+## Docs
+
+| Doc | What it decides |
+| --- | --- |
+| [AGENTS.md](AGENTS.md) | Rules for the next coding agent. Read this first. |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Modules, types, and the four data flows. |
+| [docs/GHOSTTY_EMBEDDING.md](docs/GHOSTTY_EMBEDDING.md) | How to build and host libghostty. |
+| [docs/ACP.md](docs/ACP.md) | Agent Client Protocol messages and `opencode acp`. |
+| [docs/PROVIDERS.md](docs/PROVIDERS.md) | Key-based HTTP presets and the model registry. |
+| [docs/AUTOCOMPLETE.md](docs/AUTOCOMPLETE.md) | History, Fig specs, ghost text. |
+| [docs/PALETTE.md](docs/PALETTE.md) | ⌘P. |
+| [docs/ROADMAP.md](docs/ROADMAP.md) | M0–M6. |
+| [docs/milestones/](docs/milestones/) | One paste-ready prompt per milestone. |
+
+## What Raio is not
+
+No accounts, no cloud sync, no Warp Drive, no teams, no telemetry. No Windows or Linux build of the app. It should start fast and stay a thin window around Ghostty's renderer.
+
+## Credits
+
+- [Ghostty](https://ghostty.org) by Mitchell Hashimoto and contributors, MIT. The renderer and the config format.
+- Warp, for the product ideas Raio is borrowing: an agent beside the terminal, completions at the prompt, a quick-open palette. Warp's code is not in this repo.
+- [OpenBot](https://openbot.run) for the shape of a local agent with free models and bring-your-own-key providers. Its source is not in this repo. See [docs/PROVIDERS.md](docs/PROVIDERS.md).
+- [Agent Client Protocol](https://agentclientprotocol.com).
+- [OpenCode](https://opencode.ai), the first agent, spawned as `opencode acp`.
+- [Fig completion specs](https://github.com/withfig/autocomplete), MIT, consumed later as data.

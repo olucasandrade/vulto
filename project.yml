@@ -1,0 +1,53 @@
+name: Raio
+options:
+  bundleIdPrefix: sh.raio
+  deploymentTarget:
+    macOS: "14.0"
+  createIntermediateGroups: true
+  groupSortPosition: top
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MACOSX_DEPLOYMENT_TARGET: "14.0"
+    SWIFT_STRICT_CONCURRENCY: complete
+packages:
+  Raio:
+    path: .
+targets:
+  Raio:
+    type: application
+    platform: macOS
+    sources:
+      - path: App
+    dependencies:
+      - package: Raio
+        product: RaioCore
+      - package: Raio
+        product: RaioAgent
+      - package: Raio
+        product: RaioComplete
+      - package: Raio
+        product: RaioPalette
+      - package: Raio
+        product: RaioSecrets
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: sh.raio.app
+        PRODUCT_NAME: raio
+        MARKETING_VERSION: "0.0.1"
+        CURRENT_PROJECT_VERSION: "1"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Raio
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.developer-tools
+        INFOPLIST_KEY_NSHumanReadableCopyright: "Copyright © 2026 Lucas Andrade. MIT License."
+        CODE_SIGN_STYLE: Automatic
+        CODE_SIGN_IDENTITY: "-"
+        ENABLE_HARDENED_RUNTIME: YES
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
+schemes:
+  Raio:
+    build:
+      targets:
+        Raio: all
+    run:
+      config: Debug

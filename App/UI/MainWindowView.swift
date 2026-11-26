@@ -1,0 +1,41 @@
+import AppKit
+import SwiftUI
+
+struct MainWindowView: View {
+    @Environment(WindowSession.self) private var session
+
+    var body: some View {
+        HStack(spacing: 0) {
+            TerminalHostView()
+            if session.panelVisible {
+                Divider()
+                AgentPanelView()
+                    .frame(width: 360)
+            }
+        }
+        .frame(minWidth: 840, minHeight: 520)
+        .overlay {
+            if session.paletteVisible {
+                PaletteView()
+            }
+        }
+        .sheet(isPresented: sheetBinding) {
+            InlineAskView()
+        }
+    }
+
+    private var sheetBinding: Binding<Bool> {
+        Binding(
+            get: { session.inlineAskVisible },
+            set: { session.inlineAskVisible = $0 }
+        )
+    }
+}
+
+struct TerminalHostView: NSViewRepresentable {
+    func makeNSView(context: Context) -> PlaceholderTerminalSurface {
+        PlaceholderTerminalSurface(frame: NSRect(x: 0, y: 0, width: 800, height: 500))
+    }
+
+    func updateNSView(_ nsView: PlaceholderTerminalSurface, context: Context) {}
+}

@@ -1,0 +1,127 @@
+# Architecture
+
+Raio is a macOS app plus five Swift packages. The app is the only target that can see AppKit, SwiftUI, and GhosttyKit. The packages are what `swift test` runs on Linux.
+
+```mermaid
+flowchart TB
+  Window[MainWindowView]
+  Surface[TerminalSurface]
+  Panel[AgentPanelView]
+  Ask[InlineAskView]
+  Quick[PaletteView]
+  Window --> Surface
+  Window --> Panel
+  Window --> Ask
+  Window --> Quick
+  Surface -. M0 .-> Ghostty[GhosttySurface]
+  Ghostty --> CAPI["ghostty.h"]
+  Panel --> Client[ACPClient]
+  Ask --> Client
+  Client --> Transport[ProcessTransport]
+  Transport --> OpenCode["opencode acp"]
+  Panel --> Registry[ModelRegistry]
+  Registry --> HTTP[HTTPProvider]
+  HTTP --> Secrets[SecretStore]
+  Quick --> Fuzzy[FuzzyMatcher]
+  Surface --> History[HistoryRanker]
+  History --> Redactor[SecretRedactor]
+```
+
+## Modules
+
+### RaioCore
+
+Paths, settings, logging, and where the OpenCode binary lives.
+
+- `Raio.bundleIdentifier` is `sh.raio.app`. `Raio.version` is the scaffold version.
+- `RaioSettings` is the JSON file at `~/Library/Application Support/Raio/settings.json`. `SettingsStore.load` returns defaults when the file is missing.
+- `RaioPaths.ghosttyConfigCandidates(home:xdgConfigHome:)` lists the four files Ghostty documents, XDG first, then `~/Library/Application Support/com.mitchellh.ghostty/`. The current name is `config.ghostty`. `config` is the pre-1.2.3 name. The list is for the UI. The library loads config itself through `ghostty_config_load_default_files`. Do not parse the file in Swift to theme the terminal.
+- `RaioPaths.applicationSupport(home:)` and `agentsDirectory(home:)` are under `~/Library/Application Support/Raio/`.
+- `OpenCodeLocator.locate(pathHit:home:fileExists:)` checks a PATH hit, then `~/.opencode/bin/opencode`, then `Application Support/Raio/agents/opencode-<version>/opencode`.
+- `PinnedBinary` holds the fallback zip URL and sha256.
+- `RaioLog.debug/info/error` is the package logger.
+
+### RaioSecrets
+
+- `SecretStore` with `save`, `load`, `delete`.
+- `InMemorySecretStore` for tests and for the Linux build.
+- `KeychainSecretStore` only when `os(macOS)` and `Security` import. Service `sh.raio.app`. Accessible after first unlock. `load` returns nil for a missing item.
+- `KeychainAccount` names: `provider.openrouter`, `provider.groq`, `provider.gemini`, `provider.deepseek`, `provider.opencode`, `provider.custom`, plus `provider.custom.<id>`.
+- `SecretRedactor.redact(_:)` replaces assignment-style secrets, PEM blocks, and a few well-known token shapes with `[REDACTED]`. Extra literals must be at least 8 characters.
+
+### RaioAgent
+
+JSON-RPC, ACP, the process transport, the HTTP request builder, and the model list.
+
+- `JSONValue` is a small JSON tree. Integers stay integers so request ids do not become `1.0`.
+- `JSONRPCMessage` is one JSON-RPC object. `jsonrpc` is optional because Codex app-server omits it. `isRequest`, `isResponse`, and `isNotification` follow the spec: a response has an id and no method.
+- `NewlineFramer` is newline-delimited JSON, not LSP `Content-Length` framing. ACP and OpenCode both use newlines. A chunk may contain a partial line. The framer keeps the tail.
+- `JSONRPCTransport` is `send` plus `receiveNext`. `MemoryTransport` is the test double. `ProcessTransport` is the child process. Stderr is drained and logged. It is not parsed.
+- `ACPClient` is an actor. It assigns numeric ids, writes requests, and demuxes responses. `session/update` becomes `updates`. `session/request_permission` becomes `permissionRequests`. The client does not answer a permission by itself.
+- `HTTPProvider.makeRequest` builds a POST to `<base>/chat/completions` with `Authorization: Bearer` from the Keychain. It throws `missingKey` rather than sending an empty header. `parseSSE` reads OpenAI-style `data:` lines. The scaffold does not open the socket. M2 does.
+- `ModelRegistry` remembers the last model id per project directory and walks `fallbackIDs` after HTTP 429 or any status >= 500.
+- `AgentCatalog.builtins` is the static command list. Codex is `codexAppServer`, not ACP.
+
+### RaioComplete
+
+- `HistoryParser` reads zsh extended history (`: <unix>:0;<command>`), bash history with `#<unix>` timestamps, and fish's YAML-like history (`- cmd:`, `when:`, `paths:`).
+- `HistoryRanker.rank` groups by command string. See [AUTOCOMPLETE.md](AUTOCOMPLETE.md) for the formula. It is the formula in `History.swift`.
+- `CompletionSpec` is the JSON shape M4 generates from Fig specs. `CompletionSpecStore` loads one spec by command name. `CommandLineTokens.suggestions` is a whitespace split. It does not understand quotes yet. M4 replaces the splitter before relying on it.
+
+### RaioPalette
+
+- `FuzzyMatcher.score` is a subsequence score. Nil means the query is not a subsequence. Empty query scores 0.
+- `PaletteItem` is a file, directory, branch, command, or Raio action.
+- `PaletteSearch` ranks by title. M3 fills the item list. The view already calls `PaletteSearch` on two placeholder actions.
+
+### App
+
+- `RaioApp` plus `AppDelegate`. `WindowSession` holds panel, palette, and inline-ask visibility.
+- Shortcuts live in a `CommandMenu`: ⌘L panel, ⌘K inline ask, ⌘P palette.
+- `TerminalSurface` is the protocol. `PlaceholderTerminalSurface` is the black view. M0 adds a second type that owns a `ghostty_surface_t` and does not delete the protocol.
+
+## Data flow: a prompt through ACP to OpenCode
+
+1. The panel calls `OpenCodeLocator`. If it returns nil, M1 downloads the pinned zip, checks the sha256, unzips into the agents directory, and locates again. It does not fall through to HTTP.
+2. `ProcessTransport(executable:arguments: ["acp"])` then `start()`. The child is not in the terminal view.
+3. `ACPClient.initialize(clientName: "Raio", clientVersion:)`. Capabilities advertise `fs.readTextFile` and `fs.writeTextFile`. `terminal` stays false until a milestone implements `terminal/create`.
+4. `newSession(cwd:)` with an absolute path. OpenCode rejects a relative cwd. The result's `configOptions` entry `model` is the catalog.
+5. `setModel(sessionID:model:)` with `opencode/big-pickle` or whichever free id the user picked. This is `session/set_config_option`, not a CLI flag. `opencode acp` has no `--model` flag.
+6. `prompt(sessionID:text:)`. The text has already been through `SecretRedactor`. Context the user attached (cwd, last command output, selection) is extra `text` blocks, or a `resource` block when the bytes are already in memory. Do not attach files the user did not name.
+7. While the prompt request is outstanding, `updates` yields chunks, thoughts, tool calls, and plans. `permissionRequests` yields Approve / Deny. The UI calls `respond(to:optionID:)` with `once` or `always`, or `deny` which sends outcome `cancelled`.
+8. The prompt method returns when OpenCode sends the response, including `stopReason`. Updates can arrive late (OpenCode issue 17505). Keep accepting `session/update` until the response, and ignore a late chunk that belongs to a finished turn rather than crashing.
+9. `cancel(sessionID:)` sends `session/cancel` with no id. Also answer any pending permission with `permissionCancelled()`.
+
+## Data flow: a key-based HTTP completion
+
+Used for short calls: an autocomplete ghost-text suggestion, natural language to a command. Not used for the side-panel agent when an ACP backend is selected.
+
+1. `ModelRegistry` resolves the model. An `http` model names a preset id.
+2. `SecretRedactor` runs on the messages.
+3. `HTTPProvider.makeRequest` loads the Keychain account and builds the POST. Missing key is an error the UI shows as "add a key", not a crash.
+4. M2 reads the response as SSE via `HTTPProvider.parseSSE`. Status 429 or 5xx calls `ModelRegistry.fallback(after:status:)`. One hop, then surface the error. Do not loop.
+5. The free OpenCode models are not in this path.
+
+## Data flow: autocomplete
+
+1. Shell integration (OSC 133) tells the surface whether the cursor is in the prompt and what the prompt line is. Until that signal exists, do not draw ghost text. M4 documents the hook.
+2. `HistoryRanker` over zsh, then bash, then fish. Budget: the local list is ready in under 30 ms on the M2.
+3. If the first token is a known command, `CommandLineTokens.suggestions` offers subcommands and flags from the JSON spec.
+4. Optional AI suggestion: 300 ms after the last keystroke, one short HTTP call to a cheap model, redacted prefix only. Accept with Right Arrow or Tab. Dismiss with Escape or another keystroke.
+
+## Data flow: ⌘P
+
+1. ⌘P sets `WindowSession.paletteVisible`.
+2. The query goes to `PaletteSearch`.
+3. Enter on a file inserts a path or opens it (M3 decides and writes it down). Enter on a directory sends `cd` to the surface. Enter on a branch checks it out. Enter on an action runs the action.
+4. File listing respects `.gitignore`. Ranking stays on the main actor only for the rows on screen. The walk of the repo happens off the main actor.
+
+## Concurrency
+
+`ACPClient` and `ProcessTransport` are actors. Views subscribe to `AsyncStream`s and hop to `MainActor` before touching `WindowSession`. Do not call `ghostty_*` off the main thread. Ghostty's own `wakeup` callback schedules `ghostty_app_tick` with `DispatchQueue.main.async`. Match that.
+
+## Error handling
+
+- JSON that is not a line of JSON-RPC fails the framer and the client surfaces "the agent spoke garbage", then stops the child. Do not retry forever.
+- ACP error objects become `ACPDecodeError.agentError`. Code `-32601` on `session/set_config_option` means that OpenCode build is too old. Tell the user to upgrade. Do not write `opencode.json` to switch models.
+- A dead child is `ProcessTransportError.processExited`. The panel offers Restart. It does not respawn in a loop.

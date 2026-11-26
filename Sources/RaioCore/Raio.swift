@@ -1,0 +1,83 @@
+import Foundation
+
+public enum Raio {
+    public static let version = "0.0.1"
+    public static let bundleIdentifier = "sh.raio.app"
+    public static let productName = "raio"
+    public static let displayName = "Raio"
+}
+
+public struct RaioSettings: Codable, Equatable, Sendable {
+    public var appearanceFollowsGhostty: Bool
+    public var agentPanelVisible: Bool
+    public var autocompleteEnabled: Bool
+    public var aiAutocompleteEnabled: Bool
+
+    public init(
+        appearanceFollowsGhostty: Bool = true,
+        agentPanelVisible: Bool = false,
+        autocompleteEnabled: Bool = true,
+        aiAutocompleteEnabled: Bool = false
+    ) {
+        self.appearanceFollowsGhostty = appearanceFollowsGhostty
+        self.agentPanelVisible = agentPanelVisible
+        self.autocompleteEnabled = autocompleteEnabled
+        self.aiAutocompleteEnabled = aiAutocompleteEnabled
+    }
+}
+
+public enum RaioPaths {
+    /// Files Ghostty itself loads, in the order documented at
+    /// https://ghostty.org/docs/config (XDG first, then the macOS Application
+    /// Support files, which are loaded afterwards and therefore win).
+    /// The current filename is `config.ghostty`. `config` is the pre-1.2.3 name
+    /// and is still read. Do not hard-load only `~/.config/ghostty/config`.
+    public static func ghosttyConfigCandidates(home: URL, xdgConfigHome: URL? = nil) -> [URL] {
+        let xdgRoot = xdgConfigHome ?? home.appendingPathComponent(".config", isDirectory: true)
+        let xdg = xdgRoot.appendingPathComponent("ghostty", isDirectory: true)
+        let mac = home.appendingPathComponent(
+            "Library/Application Support/com.mitchellh.ghostty",
+            isDirectory: true
+        )
+        return [
+            xdg.appendingPathComponent("config.ghostty"),
+            xdg.appendingPathComponent("config"),
+            mac.appendingPathComponent("config.ghostty"),
+            mac.appendingPathComponent("config"),
+        ]
+    }
+
+    public static func applicationSupport(home: URL) -> URL {
+        home.appendingPathComponent("Library/Application Support/Raio", isDirectory: true)
+    }
+
+    public static func agentsDirectory(home: URL) -> URL {
+        applicationSupport(home: home).appendingPathComponent("agents", isDirectory: true)
+    }
+
+    public static func settingsFile(home: URL) -> URL {
+        applicationSupport(home: home).appendingPathComponent("settings.json")
+    }
+
+    public static func modelPreferencesFile(home: URL) -> URL {
+        applicationSupport(home: home).appendingPathComponent("model-preferences.json")
+    }
+}
+
+public enum SettingsStore {
+    public static func load(from url: URL) -> RaioSettings {
+        guard let data = try? Data(contentsOf: url) else {
+            return RaioSettings()
+        }
+        return (try? JSONDecoder().decode(RaioSettings.self, from: data)) ?? RaioSettings()
+    }
+
+    public static func save(_ settings: RaioSettings, to url: URL) throws {
+        let directory = url.deletingLastPathComponent()
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        let data = try encoder.encode(settings)
+        try data.write(to: url, options: [.atomic])
+    }
+}

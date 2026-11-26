@@ -1,0 +1,15 @@
+.build/
+.swiftpm/
+Package.resolved
+DerivedData/
+*.xcodeproj
+*.xcworkspace
+xcuserdata/
+*.xcuserstate
+Vendor/GhosttyKit.xcframework/
+Vendor/ghostty-share/
+Vendor/zig/
+.DS_Store
+*.swp
+*~
+.swiftlint-cache
