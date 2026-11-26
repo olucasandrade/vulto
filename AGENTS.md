@@ -79,7 +79,7 @@ Codex is not an ACP agent. `AgentCatalog` marks it `codexAppServer`. Do not poin
 - Keychain code stays inside `#if os(macOS) && canImport(Security)`. Linux CI compiles `InMemorySecretStore` only.
 - `URLSession` and `URLRequest` need `import FoundationNetworking` on Linux. Do not store a session on a `Sendable` struct unless you have checked that it is `Sendable` on both platforms. The scaffold builds the `URLRequest` and parses SSE. M2 performs the network call.
 - Comments explain a constraint a reader would otherwise violate. They do not narrate the next line.
-- Format with SwiftFormat (`.swiftformat`). Lint with SwiftLint (`.swiftlint.yml`) when it is installed. CI does not run either. CI runs `swift test`.
+- Format with SwiftFormat (`.swiftformat`). Lint with SwiftLint (`.swiftlint.yml`) when it is installed. CI does not run either. CI runs `swift test` on `ubuntu-24.04` (Swift 6.2.3 from swift.org) and `macos-latest`. Do not switch the Linux job to `ubuntu-latest`: that label is Ubuntu 26.04, `swift-actions/setup-swift` rejects it, and Swift 6.2.3 has no 26.04 toolchain.
 
 ## Build, run, test
 
