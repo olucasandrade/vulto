@@ -49,6 +49,9 @@ final class GhosttyTerminalSurface: NSView, TerminalSurface, @MainActor NSTextIn
         NotificationCenter.default.addObserver(
             self, selector: #selector(windowScreenChanged(_:)), name: NSWindow.didChangeScreenNotification, object: window
         )
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(settingsChanged(_:)), name: .raioSettingsChanged, object: nil
+        )
         updateGeometry()
         focus()
         updateFocus()
@@ -202,6 +205,11 @@ final class GhosttyTerminalSurface: NSView, TerminalSurface, @MainActor NSTextIn
 
     @objc private func windowFocusChanged(_ notification: Notification) { updateFocus() }
     @objc private func windowScreenChanged(_ notification: Notification) { updateGeometry() }
+    @objc private func settingsChanged(_ notification: Notification) {
+        autocomplete.invalidate()
+        autocomplete.prepare()
+    }
+
     @objc private func windowWillClose(_ notification: Notification) { destroySurface() }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {

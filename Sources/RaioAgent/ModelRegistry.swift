@@ -92,6 +92,13 @@ public final class FileModelPreferenceStore: ModelPreferenceStore, @unchecked Se
         }
     }
 
+    public func reset() throws {
+        try lock.withLock {
+            do { try FileManager.default.removeItem(at: url) }
+            catch let error as CocoaError where error.code == .fileNoSuchFile {}
+        }
+    }
+
     private func load() -> [String: String] {
         guard let data = try? Data(contentsOf: url) else { return [:] }
         return (try? JSONDecoder().decode([String: String].self, from: data)) ?? [:]

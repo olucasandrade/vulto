@@ -28,6 +28,18 @@ final class CoreTests: XCTestCase {
         XCTAssertTrue(loaded.appearanceFollowsGhostty)
     }
 
+    func testPartialSettingsAndOpenCodeOverrideRoundTrip() throws {
+        let legacy = Data(#"{"autocompleteEnabled":false}"#.utf8)
+        var settings = try JSONDecoder().decode(RaioSettings.self, from: legacy)
+        XCTAssertFalse(settings.autocompleteEnabled)
+        XCTAssertTrue(settings.appearanceFollowsGhostty)
+        XCTAssertFalse(settings.aiAutocompleteEnabled)
+        XCTAssertNil(settings.openCodeExecutable)
+        settings.openCodeExecutable = "~/.local/bin/opencode"
+        let encoded = try JSONEncoder().encode(settings)
+        XCTAssertEqual(try JSONDecoder().decode(RaioSettings.self, from: encoded), settings)
+    }
+
     func testOpenCodeLocatorOrder() {
         let home = URL(fileURLWithPath: "/Users/lucas", isDirectory: true)
         let existing = Set([

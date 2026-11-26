@@ -19,6 +19,10 @@ targets:
     platform: macOS
     sources:
       - path: App
+      - path: LICENSE
+        buildPhase: resources
+      - path: THIRD_PARTY_NOTICES.md
+        buildPhase: resources
       - path: Resources/raio-zshenv
         buildPhase: resources
       - path: Resources/completion-specs

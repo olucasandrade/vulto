@@ -317,7 +317,7 @@ final class AgentTests: XCTestCase {
         XCTAssertEqual(request.url?.absoluteString, "https://example.com/v1/chat/completions")
     }
 
-    func testFilePreferencesSurviveReopenAndAreScopedByDirectory() {
+    func testFilePreferencesSurviveReopenAndAreScopedByDirectory() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
         let url = directory.appendingPathComponent("model-preferences.json")
@@ -328,6 +328,9 @@ final class AgentTests: XCTestCase {
         XCTAssertEqual(reopened.lastModelID(projectDirectory: "/one"), "http/provider/one")
         XCTAssertEqual(reopened.lastModelID(projectDirectory: "/two"), "opencode/big-pickle")
         XCTAssertNil(reopened.lastModelID(projectDirectory: "/three"))
+        try reopened.reset()
+        try reopened.reset()
+        XCTAssertNil(preferences.lastModelID(projectDirectory: "/one"))
     }
 
     func testRegistryFallbackAndMemory() {

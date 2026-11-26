@@ -256,7 +256,7 @@ Checked against https://opencode.ai/docs/cli/acp/ on 2026-11-26.
 - Model ids look like `opencode/big-pickle`. The catalog is the `model` config option on the session, refreshed from https://opencode.ai/docs/zen when the list changes. The scaffold's fallback pair is `opencode/big-pickle` then `opencode/deepseek-v4.1-flash-free`.
 - Pin for the fallback download: GitHub release `v1.19.6`, asset `opencode-darwin-arm64.zip`, sha256 `c0be3f34dde2fdcb31b25120f303c6ed5b69b828f16e5e0fbecff21a882adda1`, size 64493115. The installed binary on the development Mac reports `1.19.5`. It supports the ACP model config options and takes precedence over the fallback. The release manifest still reports the pinned checksum for the `v1.19.6` zip.
 
-Locate, in order: `which opencode`, `~/.opencode/bin/opencode`, `~/Library/Application Support/Raio/agents/opencode-v1.19.6/opencode`.
+Settings can override the OpenCode executable path. Without an override, Raio locates the binary in this order: PATH, `~/.opencode/bin/opencode`, `~/Library/Application Support/Raio/agents/opencode-v1.19.6/opencode`.
 
 ## Other ACP agents
 

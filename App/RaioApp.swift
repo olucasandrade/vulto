@@ -156,5 +156,7 @@ struct RaioApp: App {
             TerminalWindow()
         }
         .commands { RaioCommands() }
+
+        Settings { SettingsView() }
     }
 }

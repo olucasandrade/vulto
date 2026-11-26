@@ -73,7 +73,7 @@ final class AgentSession {
 
     private static let home = FileManager.default.homeDirectoryForCurrentUser
     private static let settingsURL = RaioPaths.settingsFile(home: home)
-    private static let preferences = FileModelPreferenceStore(url: RaioPaths.modelPreferencesFile(home: home))
+    static let preferences = FileModelPreferenceStore(url: RaioPaths.modelPreferencesFile(home: home))
     private let secrets = KeychainSecretStore()
 
     private var oneShot: OneShotCompletion {
@@ -363,10 +363,19 @@ final class AgentSession {
             let pathHit = path.split(separator: ":").first { directory in
                 directory.hasPrefix("/") && fileExists(String(directory) + "/opencode")
             }.map { String($0) + "/opencode" }
-            let available = OpenCodeLocator.locate(pathHit: pathHit, home: home, fileExists: fileExists)
+            let configured = SettingsStore.load(from: Self.settingsURL).openCodeExecutable
             let executable: String
-            if let available { executable = available.path }
-            else { executable = try await OpenCodeInstaller.shared.install(home: home) }
+            if let configured, !configured.isEmpty {
+                let override = (configured as NSString).expandingTildeInPath
+                guard override.hasPrefix("/"), fileExists(override) else {
+                    throw ProcessTransportError.executableMissing(override)
+                }
+                executable = override
+            } else if let available = OpenCodeLocator.locate(pathHit: pathHit, home: home, fileExists: fileExists) {
+                executable = available.path
+            } else {
+                executable = try await OpenCodeInstaller.shared.install(home: home)
+            }
             guard generation == token, !Task.isCancelled else { return }
 
             let redactor = OneShotCompletion.redactor(secrets: secrets, customAccount: oneShot.custom?.keychainAccount)

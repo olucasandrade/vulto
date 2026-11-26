@@ -15,7 +15,9 @@ Raio renders its terminal with Ghostty and loads your Ghostty configuration. The
 | Model picker | Lists live OpenCode models and HTTP presets. Stores API keys in Keychain and selection per directory. |
 | Quick Open | Finds repository files and branches, recent directories, snippets, and Raio actions. |
 | Autocomplete | Inline zsh suggestions from history and bundled command specs. Model suggestions are opt-in. |
-| Settings and cask | Tracked in [docs/ROADMAP.md](docs/ROADMAP.md). |
+| Settings | ⌘, opens the OpenCode override, model preference reset, autocomplete controls, and Ghostty config location. |
+| Homebrew | The cask is defined. It needs the first published arm64 archive and checksum. |
+| Command blocks and AI commit drafts | Tracked in [M6](docs/milestones/M6.md). |
 
 ## Mac quickstart
 
@@ -66,6 +68,7 @@ Run `RAIO_SKIP_GHOSTTY=1 bash scripts/dev.sh` to build the placeholder window wi
 | [docs/PROVIDERS.md](docs/PROVIDERS.md) | Key-based HTTP presets and the model registry. |
 | [docs/AUTOCOMPLETE.md](docs/AUTOCOMPLETE.md) | History, Fig specs, ghost text. |
 | [docs/PALETTE.md](docs/PALETTE.md) | ⌘P. |
+| [docs/RAIO_SH.md](docs/RAIO_SH.md) | Release landing-page handoff. |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | M0–M6. |
 | [docs/milestones/](docs/milestones/) | One paste-ready prompt per milestone. |
 

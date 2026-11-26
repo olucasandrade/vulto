@@ -14,6 +14,7 @@ public struct RaioSettings: Codable, Equatable, Sendable {
     public var aiAutocompleteEnabled: Bool
     public var customHTTPBaseURL: URL?
     public var customHTTPModel: String?
+    public var openCodeExecutable: String?
 
     public init(
         appearanceFollowsGhostty: Bool = true,
@@ -21,7 +22,8 @@ public struct RaioSettings: Codable, Equatable, Sendable {
         autocompleteEnabled: Bool = true,
         aiAutocompleteEnabled: Bool = false,
         customHTTPBaseURL: URL? = nil,
-        customHTTPModel: String? = nil
+        customHTTPModel: String? = nil,
+        openCodeExecutable: String? = nil
     ) {
         self.appearanceFollowsGhostty = appearanceFollowsGhostty
         self.agentPanelVisible = agentPanelVisible
@@ -29,6 +31,25 @@ public struct RaioSettings: Codable, Equatable, Sendable {
         self.aiAutocompleteEnabled = aiAutocompleteEnabled
         self.customHTTPBaseURL = customHTTPBaseURL
         self.customHTTPModel = customHTTPModel
+        self.openCodeExecutable = openCodeExecutable
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case appearanceFollowsGhostty, agentPanelVisible, autocompleteEnabled, aiAutocompleteEnabled
+        case customHTTPBaseURL, customHTTPModel, openCodeExecutable
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            appearanceFollowsGhostty: try values.decodeIfPresent(Bool.self, forKey: .appearanceFollowsGhostty) ?? true,
+            agentPanelVisible: try values.decodeIfPresent(Bool.self, forKey: .agentPanelVisible) ?? false,
+            autocompleteEnabled: try values.decodeIfPresent(Bool.self, forKey: .autocompleteEnabled) ?? true,
+            aiAutocompleteEnabled: try values.decodeIfPresent(Bool.self, forKey: .aiAutocompleteEnabled) ?? false,
+            customHTTPBaseURL: try values.decodeIfPresent(URL.self, forKey: .customHTTPBaseURL),
+            customHTTPModel: try values.decodeIfPresent(String.self, forKey: .customHTTPModel),
+            openCodeExecutable: try values.decodeIfPresent(String.self, forKey: .openCodeExecutable)
+        )
     }
 }
 

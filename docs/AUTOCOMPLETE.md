@@ -57,7 +57,7 @@ Match the first token to `CompletionSpec.name`. Later tokens walk `subcommands`.
 
 ## Model suggestion
 
-- The model pass defaults off. Set `aiAutocompleteEnabled` in Raio settings to turn it on. It waits for 300 ms of idle input.
+- The model pass defaults off. Turn on **Suggest with a model** in Raio Settings. It waits for 300 ms of idle input.
 - One request at a time. Cancel the previous when the prefix changes.
 - Model: the cheapest `free` or `key` model the registry has that is not the side-panel agent, unless the user set one. Default to an HTTP preset when a key exists, otherwise skip. Do not spawn `opencode acp` per keystroke.
 - Prompt contents: the redacted command prefix, the cwd, and nothing else. No env, no history file, no `.env`.
