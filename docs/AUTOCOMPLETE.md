@@ -10,7 +10,7 @@ Only between OSC 133 `B` (input area) and `C` (command start), or after `A` when
 
 Ghostty's shell integration emits the marks when `GHOSTTY_RESOURCES_DIR` is set and the shell startup files load the integration. M0 has to get that far or M4 has nothing to hook.
 
-The pinned `include/ghostty.h` exposes `GHOSTTY_ACTION_COMMAND_FINISHED`, which `src/Surface.zig` emits with exit status and duration after OSC 133 command completion. The action callback provides no prompt-start mark, command-start mark, or raw PTY output. M4 needs a shell-integration signal for prompt entry and exit. The command-finished action alone cannot identify a safe time to suggest text.
+The pinned `include/ghostty.h` exposes `GHOSTTY_ACTION_COMMAND_FINISHED`, which `src/Surface.zig` emits with exit status and duration after OSC 133 command completion. The action callback provides no prompt-start mark, command-start mark, or raw PTY output. Raio’s zsh startup hook mirrors OSC 133 `B` and `C` to a private per-surface pipe from `precmd` and `preexec`. M3 verified both marks and the ZLE empty-buffer callback without reading the terminal screen for prompt state.
 
 ## Sources, in order
 

@@ -9,11 +9,12 @@ Raio renders its terminal with Ghostty and loads your Ghostty configuration. The
 | Piece | State |
 | --- | --- |
 | `RaioCore`, `RaioAgent`, `RaioComplete`, `RaioPalette`, `RaioSecrets` | Compile. `swift test` covers JSON-RPC framing, ACP message shapes, history ranking, fuzzy match, redaction, and the HTTP request builder. |
-| `Raio.app` | arm64 macOS app with a Ghostty terminal. ⌘L opens the OpenCode panel. ⌘K and ⌘P open placeholder views. |
+| `Raio.app` | arm64 macOS app with a Ghostty terminal. ⌘L opens the OpenCode panel. ⌘K drafts a message. ⌘P opens Quick Open. |
 | GhosttyKit | `scripts/build-ghosttykit.sh` builds the static library and resources on arm64 from the pinned submodule. |
 | Agent panel | Streams OpenCode over ACP. The selected free model needs no API key. Tool permissions are reviewed in the panel. |
 | Model picker | Lists live OpenCode models and HTTP presets. Stores API keys in Keychain and selection per directory. |
-| Autocomplete, palette data, settings, cask | Tracked in [docs/ROADMAP.md](docs/ROADMAP.md). |
+| Quick Open | Finds repository files and branches, recent directories, snippets, and Raio actions. |
+| Autocomplete, settings, cask | Tracked in [docs/ROADMAP.md](docs/ROADMAP.md). |
 
 ## Mac quickstart
 

@@ -1,10 +1,14 @@
 import AppKit
 import Observation
+import RaioCore
+import RaioPalette
 import SwiftUI
 
 @MainActor
 @Observable
 final class WindowSession {
+    static let paletteIndex = PaletteIndex(support: RaioPaths.applicationSupport(home: FileManager.default.homeDirectoryForCurrentUser))
+    private static weak var tabOrigin: NSWindow?
     private static let windows = NSMapTable<NSView, WindowSession>.weakToWeakObjects()
 
     static var current: WindowSession? { forWindow(NSApp.keyWindow ?? NSApp.mainWindow) }
@@ -25,6 +29,10 @@ final class WindowSession {
     var paletteVisible = false
     var inlineAskVisible = false
     var paletteQuery = ""
+    var agentDraft = ""
+    @ObservationIgnored var newTab: (() -> Void)?
+    @ObservationIgnored private var priorDirectory: String?
+    @ObservationIgnored private var saveDirectory: Task<Void, Never>?
     @ObservationIgnored weak var terminal: (any TerminalSurface)?
 
     var workingDirectory: String {
@@ -34,6 +42,42 @@ final class WindowSession {
     func attachTerminal(_ view: NSView & TerminalSurface) {
         terminal = view
         Self.windows.setObject(self, forKey: view)
+    }
+
+    func recordDirectory(_ directory: String) {
+        guard priorDirectory != directory else { return }
+        priorDirectory = directory
+        let previous = saveDirectory
+        let index = Self.paletteIndex
+        saveDirectory = Task.detached(priority: .utility) {
+            await previous?.value
+            index.recordDirectory(directory)
+        }
+    }
+
+    func requestTab(openWindow: () -> Void) {
+        Self.tabOrigin = (terminal as? NSView)?.window
+        openWindow()
+    }
+
+    static func attachPendingTab(_ window: NSWindow) {
+        guard let origin = tabOrigin, origin !== window else { return }
+        tabOrigin = nil
+        origin.addTabbedWindow(window, ordered: .above)
+    }
+
+    func togglePalette() {
+        if paletteVisible {
+            closePalette()
+        } else {
+            paletteQuery = ""
+            paletteVisible = true
+        }
+    }
+
+    func closePalette(restoreFocus: Bool = true) {
+        paletteVisible = false
+        if restoreFocus { DispatchQueue.main.async { [weak self] in self?.terminal?.focus() } }
     }
 
     func togglePanel() {
@@ -81,7 +125,7 @@ enum RaioShortcut: String {
         switch self {
         case .agent: session.togglePanel()
         case .ask: session.inlineAskVisible = true
-        case .palette: session.paletteVisible = true
+        case .palette: session.togglePalette()
         }
     }
 }

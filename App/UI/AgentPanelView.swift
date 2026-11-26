@@ -3,7 +3,6 @@ import SwiftUI
 
 struct AgentPanelView: View {
     @Environment(WindowSession.self) private var session
-    @State private var draft = ""
     @FocusState private var inputFocused: Bool
     @State private var editingKey: HTTPProviderPreset?
 
@@ -176,8 +175,9 @@ struct AgentPanelView: View {
     }
 
     private var composer: some View {
-        HStack(alignment: .bottom, spacing: 8) {
-            TextField(agent.isHTTP ? "Message Model" : "Message OpenCode", text: $draft, axis: .vertical)
+        @Bindable var session = session
+        return HStack(alignment: .bottom, spacing: 8) {
+            TextField(agent.isHTTP ? "Message Model" : "Message OpenCode", text: $session.agentDraft, axis: .vertical)
                 .textFieldStyle(.roundedBorder)
                 .lineLimit(1...6)
                 .focused($inputFocused)
@@ -188,42 +188,50 @@ struct AgentPanelView: View {
             } else {
                 Button("Send", action: send)
                     .keyboardShortcut(.return, modifiers: .command)
-                    .disabled(!agent.maySend || draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .disabled(!agent.maySend || session.agentDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
         }
         .padding(14)
     }
 
     private func send() {
-        guard agent.maySend, !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-        agent.send(draft)
-        draft = ""
+        guard agent.maySend, !session.agentDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        agent.send(session.agentDraft)
+        session.agentDraft = ""
         inputFocused = true
     }
 }
 
 struct InlineAskView: View {
     @Environment(WindowSession.self) private var session
+    @FocusState private var inputFocused: Bool
     @State private var draft = ""
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Ask")
-                .font(.headline)
+            Text("Ask").font(.headline)
             TextField("Ask about the terminal", text: $draft)
                 .textFieldStyle(.roundedBorder)
+                .focused($inputFocused)
+                .onSubmit(continueInAgent)
             HStack {
                 Spacer()
-                Button("Close") {
-                    session.inlineAskVisible = false
-                }
-                .keyboardShortcut(.cancelAction)
+                Button("Cancel") { session.inlineAskVisible = false }
+                    .keyboardShortcut(.cancelAction)
+                Button("Continue in Agent", action: continueInAgent)
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
-            Text("M1 wires this to the same ACP session as the side panel, with explicit context only.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
         }
         .padding(20)
-        .frame(width: 460)
+        .frame(width: 420)
+        .task { inputFocused = true }
+    }
+
+    private func continueInAgent() {
+        guard !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        session.agentDraft = draft
+        session.inlineAskVisible = false
+        if !session.panelVisible { session.togglePanel() }
     }
 }

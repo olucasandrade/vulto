@@ -24,10 +24,14 @@ public enum FuzzyMatcher {
         if query.isEmpty {
             return FuzzyMatch(score: 0, ranges: [])
         }
+        if query.utf8.allSatisfy({ $0 < 128 }), candidate.utf8.allSatisfy({ $0 < 128 }) {
+            return scoreASCII(query: Array(query.utf8), candidate: candidate)
+        }
         let queryChars = Array(query)
         let candidateChars = Array(candidate)
         let queryFolded = Array(query.lowercased())
         let candidateFolded = Array(candidate.lowercased())
+        let aligned = queryFolded.count == queryChars.count && candidateFolded.count == candidateChars.count
         var queryIndex = 0
         var candidateIndex = 0
         var previousMatch = -2
@@ -37,8 +41,13 @@ public enum FuzzyMatcher {
         var ranges: [Range<Int>] = []
         var runStart: Int?
 
-        while candidateIndex < candidateFolded.count && queryIndex < queryFolded.count {
-            if candidateFolded[candidateIndex] == queryFolded[queryIndex] {
+        while candidateIndex < candidateChars.count && queryIndex < queryChars.count {
+            let matches = if aligned {
+                candidateFolded[candidateIndex] == queryFolded[queryIndex]
+            } else {
+                candidateChars[candidateIndex].lowercased() == queryChars[queryIndex].lowercased()
+            }
+            if matches {
                 var point = 1
                 if previousMatch == candidateIndex - 1 {
                     point += 8
@@ -68,19 +77,57 @@ public enum FuzzyMatcher {
             }
             candidateIndex += 1
         }
-        guard queryIndex == queryFolded.count else {
+        guard queryIndex == queryChars.count else {
             return nil
         }
         let span = lastMatch - firstMatch + 1
-        let gap = max(0, span - queryFolded.count)
+        let gap = max(0, span - queryChars.count)
         total -= gap / 8
         return FuzzyMatch(score: total, ranges: ranges)
+    }
+
+    private static func scoreASCII(query: [UInt8], candidate: String) -> FuzzyMatch? {
+        var queryIndex = 0
+        var score = 0
+        var first = 0
+        var last = -2
+        var previous: UInt8 = 0
+        var ranges: [Range<Int>] = []
+
+        for (index, byte) in candidate.utf8.enumerated() {
+            let sought = query[queryIndex]
+            if asciiLower(byte) == asciiLower(sought) {
+                let adjacent = last == index - 1
+                let boundary = index == 0 || previous == 47 || previous == 45 || previous == 95 ||
+                    previous == 46 || previous == 32 || ((97...122).contains(previous) && (65...90).contains(byte))
+                score += 1 + (adjacent ? 8 : 0) + (boundary ? 6 : 0) + (byte == sought ? 1 : 0)
+                if adjacent, let range = ranges.last {
+                    ranges[ranges.count - 1] = range.lowerBound..<(index + 1)
+                } else {
+                    ranges.append(index..<(index + 1))
+                }
+                if queryIndex == 0 { first = index }
+                last = index
+                queryIndex += 1
+                if queryIndex == query.count {
+                    let gap = last - first + 1 - query.count
+                    return FuzzyMatch(score: score - gap / 8, ranges: ranges)
+                }
+            }
+            previous = byte
+        }
+        return nil
+    }
+
+    private static func asciiLower(_ byte: UInt8) -> UInt8 {
+        (65...90).contains(byte) ? byte + 32 : byte
     }
 
     public static func rank(query: String, candidates: [String], limit: Int) -> [(candidate: String, match: FuzzyMatch)] {
         var ranked: [(candidate: String, match: FuzzyMatch)] = []
         ranked.reserveCapacity(candidates.count)
-        for candidate in candidates {
+        for (index, candidate) in candidates.enumerated() {
+            if index % 256 == 0, Task.isCancelled { return [] }
             if let match = score(query: query, candidate: candidate) {
                 ranked.append((candidate, match))
             }
@@ -142,6 +189,12 @@ public struct PaletteSearch {
     }
 
     public func search(query: String, items: [PaletteItem]) -> [PaletteItem] {
+        guard limit != 0 else { return [] }
+        if query.isEmpty {
+            var seen = Set<String>()
+            let ordered = items.filter { seen.insert($0.id).inserted }
+            return limit < 0 ? ordered : Array(ordered.prefix(limit))
+        }
         let ranked = FuzzyMatcher.rank(query: query, candidates: items.map(\.title), limit: items.count)
         var byTitle: [String: [PaletteItem]] = [:]
         for item in items {

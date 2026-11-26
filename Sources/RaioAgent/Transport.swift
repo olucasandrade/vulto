@@ -19,7 +19,13 @@ public actor MemoryTransport: JSONRPCTransport {
     private var sentBuffer: [JSONRPCMessage] = []
     private var sentWaiters: [CheckedContinuation<JSONRPCMessage, Never>] = []
     private var inbound: [JSONRPCMessage] = []
-    private var receiveWaiters: [CheckedContinuation<JSONRPCMessage, any Error>] = []
+    private struct Receiver {
+        let id: UUID
+        let continuation: CheckedContinuation<JSONRPCMessage, any Error>
+    }
+
+    private var receiveWaiters: [Receiver] = []
+    private var failure: (any Error)?
 
     public init() {}
 
@@ -32,19 +38,29 @@ public actor MemoryTransport: JSONRPCTransport {
     }
 
     public func receiveNext() async throws -> JSONRPCMessage {
-        if !inbound.isEmpty {
-            return inbound.removeFirst()
+        try Task.checkCancellation()
+        if !inbound.isEmpty { return inbound.removeFirst() }
+        if let failure { throw failure }
+        let id = UUID()
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                receiveWaiters.append(Receiver(id: id, continuation: continuation))
+            }
+        } onCancel: {
+            Task { await self.cancelReceive(id) }
         }
-        return try await withCheckedThrowingContinuation { continuation in
-            receiveWaiters.append(continuation)
-        }
+    }
+
+    private func cancelReceive(_ id: UUID) {
+        guard let index = receiveWaiters.firstIndex(where: { $0.id == id }) else { return }
+        receiveWaiters.remove(at: index).continuation.resume(throwing: CancellationError())
     }
 
     public func enqueue(_ message: JSONRPCMessage) {
         if receiveWaiters.isEmpty {
             inbound.append(message)
         } else {
-            receiveWaiters.removeFirst().resume(returning: message)
+            receiveWaiters.removeFirst().continuation.resume(returning: message)
         }
     }
 
@@ -58,10 +74,11 @@ public actor MemoryTransport: JSONRPCTransport {
     }
 
     public func fail(_ error: any Error) {
+        failure = error
         let waiters = receiveWaiters
         receiveWaiters.removeAll()
         for waiter in waiters {
-            waiter.resume(throwing: error)
+            waiter.continuation.resume(throwing: error)
         }
     }
 }

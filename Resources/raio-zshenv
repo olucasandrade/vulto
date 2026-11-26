@@ -1,0 +1,39 @@
+# Ghostty sources this as the original .zshenv. Restore the real ZDOTDIR
+# before loading the user's startup so zprofile, zshrc, and zlogin are unchanged.
+'builtin' 'typeset' _raio_fifo=${RAIO_PROMPT_FIFO-}
+if [[ ${RAIO_ZDOTDIR_WAS_SET-} == 1 ]]; then
+    'builtin' 'export' ZDOTDIR="$RAIO_ORIGINAL_ZDOTDIR"
+else
+    'builtin' 'unset' ZDOTDIR
+fi
+'builtin' 'unset' RAIO_PROMPT_FIFO RAIO_ZDOTDIR_WAS_SET RAIO_ORIGINAL_ZDOTDIR
+if [[ -r "${ZDOTDIR-$HOME}/.zshenv" ]]; then
+    'builtin' 'source' '--' "${ZDOTDIR-$HOME}/.zshenv"
+fi
+
+if [[ -o interactive && -p "$_raio_fifo" ]]; then
+    'builtin' 'exec' {_raio_prompt_fd}>"$_raio_fifo"
+
+    _raio_prompt_start() {
+        'builtin' 'print' '-rn' '-u' "$_raio_prompt_fd" '--' $'\e]133;B\a'"$PWD"$'\0'
+    }
+
+    _raio_command_start() {
+        'builtin' 'print' '-rn' '-u' "$_raio_prompt_fd" '--' $'\e]133;C\a\0'
+    }
+
+    _raio_prompt_buffer() {
+        if [[ -z "$BUFFER" ]]; then
+            'builtin' 'print' '-rn' '-u' "$_raio_prompt_fd" '--' $'input:empty\0'
+        else
+            'builtin' 'print' '-rn' '-u' "$_raio_prompt_fd" '--' $'input:present\0'
+        fi
+    }
+
+    'builtin' 'autoload' '-Uz' 'add-zsh-hook' 'add-zle-hook-widget'
+    'builtin' 'zle' '-N' '_raio_prompt_buffer'
+    add-zle-hook-widget line-pre-redraw _raio_prompt_buffer
+    add-zsh-hook precmd _raio_prompt_start
+    add-zsh-hook preexec _raio_command_start
+fi
+'builtin' 'unset' _raio_fifo

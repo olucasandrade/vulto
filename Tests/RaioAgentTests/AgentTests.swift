@@ -105,6 +105,7 @@ final class AgentTests: XCTestCase {
         let result = try await pending.value
         XCTAssertEqual(result.protocolVersion, 1)
         XCTAssertEqual(result.agentInfo?.name, "opencode")
+        await client.stop()
     }
 
     func testPromptCancelAndModelOption() async throws {
@@ -149,6 +150,7 @@ final class AgentTests: XCTestCase {
         let model = try await modelTask.value
         XCTAssertEqual(model.currentModelID, "opencode/big-pickle")
         XCTAssertEqual(model.modelIDs.count, 2)
+        await client.stop()
     }
 
     func testProcessTransportDeliversShortLineWhileChildIsRunning() async throws {

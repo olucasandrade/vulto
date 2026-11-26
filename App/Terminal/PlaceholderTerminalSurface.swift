@@ -39,7 +39,12 @@ final class PlaceholderTerminalSurface: NSView, TerminalSurface {
         window?.makeFirstResponder(self)
     }
 
+    var isAtPrompt: Bool { false }
+    var isInputEmpty: Bool { false }
+
     func send(_ text: String) {}
+
+    func sendText(_ text: String) -> Bool { false }
 
     func resize(columns: Int, rows: Int) {}
 

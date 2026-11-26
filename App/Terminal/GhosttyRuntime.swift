@@ -110,7 +110,9 @@ final class GhosttyRuntime {
         switch action.tag {
         case GHOSTTY_ACTION_PWD:
             if let path = action.action.pwd.pwd { view.workingDirectory = String(cString: path) }
-        case GHOSTTY_ACTION_NEW_TAB, GHOSTTY_ACTION_NEW_WINDOW:
+        case GHOSTTY_ACTION_NEW_TAB:
+            DispatchQueue.main.async { [weak view] in view?.openTab?() }
+        case GHOSTTY_ACTION_NEW_WINDOW:
             DispatchQueue.main.async { [weak view] in view?.openWindow?() }
         case GHOSTTY_ACTION_CLOSE_WINDOW, GHOSTTY_ACTION_CLOSE_TAB:
             ghostty_surface_request_close(surface)

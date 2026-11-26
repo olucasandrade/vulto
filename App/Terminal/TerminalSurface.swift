@@ -5,8 +5,11 @@ import Foundation
 @MainActor
 protocol TerminalSurface: AnyObject {
     var workingDirectory: String { get }
+    var isAtPrompt: Bool { get }
+    var isInputEmpty: Bool { get }
     func focus()
     func send(_ text: String)
+    func sendText(_ text: String) -> Bool
     func resize(columns: Int, rows: Int)
     func setFocused(_ focused: Bool)
 }

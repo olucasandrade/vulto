@@ -48,6 +48,12 @@ struct TerminalHostView: NSViewRepresentable {
         session.attachTerminal(nsView)
         let action = openWindow
         nsView.openWindow = { action(id: "terminal") }
+        let current = session
+        let newTab = { [weak current] in current?.requestTab { action(id: "terminal") } }
+        nsView.openTab = { newTab() }
+        nsView.onWindowAttached = { WindowSession.attachPendingTab($0) }
+        nsView.onPrompt = { [weak current] in current?.recordDirectory($0) }
+        session.newTab = { newTab() }
     }
 
     static func dismantleNSView(_ nsView: GhosttyTerminalSurface, coordinator: ()) {

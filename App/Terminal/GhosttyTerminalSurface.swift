@@ -8,6 +8,12 @@ final class GhosttyTerminalSurface: NSView, TerminalSurface, @MainActor NSTextIn
     private(set) var surface: ghostty_surface_t?
     var workingDirectory = FileManager.default.homeDirectoryForCurrentUser.path
     var openWindow: (() -> Void)?
+    var openTab: (() -> Void)?
+    var onWindowAttached: ((NSWindow) -> Void)?
+    var onPrompt: ((String) -> Void)?
+    private var promptDetector: PromptDetector?
+    var isAtPrompt: Bool { promptDetector?.isAtPrompt == true }
+    var isInputEmpty: Bool { promptDetector?.isInputEmpty == true }
 
     private var marked = ""
     private var markedSelection = NSRange(location: NSNotFound, length: 0)
@@ -23,6 +29,7 @@ final class GhosttyTerminalSurface: NSView, TerminalSurface, @MainActor NSTextIn
             destroySurface()
             return
         }
+        onWindowAttached?(window)
         createSurface(scale: window.backingScaleFactor)
         for name in [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification] {
             NotificationCenter.default.addObserver(
@@ -71,6 +78,28 @@ final class GhosttyTerminalSurface: NSView, TerminalSurface, @MainActor NSTextIn
         text.withCString { ghostty_surface_text(surface, $0, UInt(text.utf8.count)) }
     }
 
+    func sendText(_ text: String) -> Bool {
+        guard let surface, isAtPrompt, !text.isEmpty else { return false }
+        if text.hasSuffix("\n") {
+            guard isInputEmpty else { return false }
+            let command = String(text.dropLast())
+            guard !command.isEmpty, !command.contains("\n"), !command.contains("\r") else { return false }
+            promptDetector?.commandStarted()
+            send(command)
+            var enter = ghostty_input_key_s()
+            enter.action = GHOSTTY_ACTION_PRESS
+            enter.keycode = 36
+            _ = ghostty_surface_key(surface, enter)
+        } else if text.contains("\n") || text.contains("\r") {
+            promptDetector?.inputMayHaveChanged()
+            text.withCString { ghostty_surface_paste_text(surface, $0, UInt(text.utf8.count)) }
+        } else {
+            promptDetector?.inputMayHaveChanged()
+            send(text)
+        }
+        return true
+    }
+
     func resize(columns: Int, rows: Int) {
         guard let surface, columns > 0, rows > 0,
               let columns = UInt16(exactly: columns), let rows = UInt16(exactly: rows)
@@ -85,6 +114,8 @@ final class GhosttyTerminalSurface: NSView, TerminalSurface, @MainActor NSTextIn
         guard let surface else { return }
         self.surface = nil
         ghostty_surface_free(surface)
+        promptDetector?.stop()
+        promptDetector = nil
         GhosttyRuntime.shared.surfaces.remove(self)
     }
 
@@ -110,9 +141,27 @@ final class GhosttyTerminalSurface: NSView, TerminalSurface, @MainActor NSTextIn
         config.userdata = view
         config.scale_factor = scale
         config.context = GHOSTTY_SURFACE_CONTEXT_WINDOW
-        surface = ghostty_surface_new(app, &config)
-        if surface != nil { GhosttyRuntime.shared.surfaces.add(self) }
-        else { RaioLog.error("Could not create terminal surface", category: "surface") }
+        if let detector = PromptDetector() {
+            detector.onPrompt = { [weak self] cwd in
+                self?.workingDirectory = cwd
+                self?.onPrompt?(cwd)
+            }
+            promptDetector = detector
+            surface = detector.withEnvironment { pairs, count in
+                config.env_vars = pairs
+                config.env_var_count = count
+                return ghostty_surface_new(app, &config)
+            }
+        } else {
+            surface = ghostty_surface_new(app, &config)
+        }
+        if surface != nil {
+            GhosttyRuntime.shared.surfaces.add(self)
+        } else {
+            promptDetector?.stop()
+            promptDetector = nil
+            RaioLog.error("Could not create terminal surface", category: "surface")
+        }
     }
 
     private func updateGeometry() {
@@ -151,6 +200,11 @@ final class GhosttyTerminalSurface: NSView, TerminalSurface, @MainActor NSTextIn
 
     override func keyDown(with event: NSEvent) {
         guard RaioShortcut(event: event) == nil, let surface else { return }
+        if event.keyCode == 36 || event.keyCode == 76 {
+            promptDetector?.commandStarted()
+        } else {
+            promptDetector?.inputMayHaveChanged()
+        }
         let action = event.isARepeat ? GHOSTTY_ACTION_REPEAT : GHOSTTY_ACTION_PRESS
         let adjusted = ghostty_surface_key_translation_mods(surface, Self.mods(event.modifierFlags))
         var translated = event.modifierFlags
