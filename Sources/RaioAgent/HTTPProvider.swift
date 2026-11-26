@@ -31,11 +31,7 @@ public struct HTTPProviderPreset: Equatable, Sendable, Identifiable {
     }
 
     public var chatCompletionsURL: URL {
-        var root = baseURL.absoluteString
-        if root.hasSuffix("/") {
-            root.removeLast()
-        }
-        return StaticURL.make(root + "/chat/completions")
+        baseURL.appendingPathComponent("chat").appendingPathComponent("completions")
     }
 }
 
@@ -113,10 +109,35 @@ public enum HTTPChatEvent: Equatable, Sendable {
     case done
 }
 
-public enum HTTPProviderError: Error, Equatable, Sendable {
+public enum HTTPProviderError: LocalizedError, Equatable, Sendable {
     case missingKey(account: String)
+    case rejectedKey
+    case invalidEndpoint
+    case freeOpenCodeModel
+    case invalidStream
     case status(Int, body: String)
     case rateLimited(body: String)
+
+    public var errorDescription: String? {
+        switch self {
+        case .missingKey: "Add an API key for this provider."
+        case .rejectedKey: "The provider rejected the API key."
+        case .invalidEndpoint: "Use an HTTPS base URL or a local HTTP endpoint."
+        case .freeOpenCodeModel: "Choose this free model under OpenCode."
+        case .invalidStream: "The endpoint did not return a chat completion."
+        case .status(let code, _): "The provider returned HTTP \(code)."
+        case .rateLimited: "The provider is rate limited. Try again shortly."
+        }
+    }
+
+    public var statusCode: Int? {
+        switch self {
+        case .rejectedKey: 401
+        case .rateLimited: 429
+        case .status(let code, _): code
+        default: nil
+        }
+    }
 }
 
 public struct HTTPProvider: Sendable {
@@ -129,28 +150,97 @@ public struct HTTPProvider: Sendable {
     }
 
     public func makeRequest(body: ChatCompletionBody) throws -> URLRequest {
+        try Self.validateEndpoint(preset.baseURL)
+        let model = body.model.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if Self.isFreeOpenCodeModel(model) {
+            throw HTTPProviderError.freeOpenCodeModel
+        }
         guard let key = try secrets.load(account: preset.keychainAccount), !key.isEmpty else {
             throw HTTPProviderError.missingKey(account: preset.keychainAccount)
         }
         var request = URLRequest(url: preset.chatCompletionsURL)
         request.httpMethod = "POST"
+        request.timeoutInterval = 60
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
         for (header, value) in preset.extraHeaders {
+            let name = header.lowercased()
+            if ["authorization", "host", "content-type"].contains(name) { continue }
+            if name == "user-agent", value.lowercased().contains("opencode/") { continue }
             request.setValue(value, forHTTPHeaderField: header)
         }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
-        request.httpBody = try encoder.encode(body)
+        var safeBody = body
+        let redactor = SecretRedactor(extraLiterals: [key])
+        safeBody.messages = body.messages.map { ChatMessage(role: $0.role, content: redactor.redact($0.content)) }
+        request.httpBody = try encoder.encode(safeBody)
         return request
     }
 
     public func classify(status: Int, body: String) -> HTTPProviderError {
+        if status == 401 { return .rejectedKey }
         if status == 429 {
             return .rateLimited(body: body)
         }
         return .status(status, body: body)
     }
+
+    public static func validateEndpoint(_ url: URL) throws {
+        guard let host = url.host?.lowercased(), !host.isEmpty,
+              url.user == nil, url.password == nil, url.query == nil, url.fragment == nil,
+              url.scheme == "https" || (url.scheme == "http" && ["localhost", "127.0.0.1", "[::1]", "::1"].contains(host)),
+              !(host == "opencode.ai" && url.path.lowercased().hasPrefix("/zen"))
+        else { throw HTTPProviderError.invalidEndpoint }
+    }
+
+    public static func isFreeOpenCodeModel(_ id: String) -> Bool {
+        let normalized = id.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+        let name = normalized.split(separator: "/").last
+        return name == "big-pickle" || name?.hasSuffix("-free") == true
+    }
+
+    #if os(macOS)
+    public func complete(
+        body: ChatCompletionBody,
+        session: URLSession = .shared,
+        redactor: SecretRedactor = SecretRedactor()
+    ) -> AsyncThrowingStream<HTTPChatEvent, any Error> {
+        AsyncThrowingStream { continuation in
+            let worker = Task {
+                do {
+                    var payload = body
+                    payload.stream = true
+                    payload.messages = body.messages.map { ChatMessage(role: $0.role, content: redactor.redact($0.content)) }
+                    let request = try makeRequest(body: payload)
+                    let (bytes, response) = try await session.bytes(for: request, delegate: RejectRedirects())
+                    guard let response = response as? HTTPURLResponse else { throw HTTPProviderError.invalidStream }
+                    guard (200..<300).contains(response.statusCode) else {
+                        // The response body may echo credentials or the prompt.
+                        throw classify(status: response.statusCode, body: "")
+                    }
+                    var received = false
+                    for try await line in bytes.lines {
+                        try Task.checkCancellation()
+                        for event in Self.parseSSE(line) {
+                            continuation.yield(event)
+                            if event == .done {
+                                continuation.finish()
+                                return
+                            }
+                            received = true
+                        }
+                    }
+                    guard received else { throw HTTPProviderError.invalidStream }
+                    continuation.finish()
+                } catch {
+                    continuation.finish(throwing: error)
+                }
+            }
+            continuation.onTermination = { _ in worker.cancel() }
+        }
+    }
+    #endif
 
     /// Parses an OpenAI-style server-sent event stream. Incomplete chunks are ignored.
     public static func parseSSE(_ text: String) -> [HTTPChatEvent] {
@@ -189,3 +279,16 @@ public struct HTTPProvider: Sendable {
         return events
     }
 }
+
+#if os(macOS)
+private final class RejectRedirects: NSObject, URLSessionTaskDelegate {
+    func urlSession(
+        _ session: URLSession,
+        task: URLSessionTask,
+        willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest
+    ) async -> URLRequest? {
+        nil
+    }
+}
+#endif

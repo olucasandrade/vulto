@@ -35,13 +35,57 @@ final class AgentSession {
     private(set) var permissions: [ACPPermissionRequest] = []
     private(set) var activeTurn: UUID?
     private(set) var stopping = false
-    private(set) var currentModelID: String?
-    private(set) var modelIDs: [String] = []
+    private(set) var selectedModelID: String?
+    private(set) var changingModel = false
+    private(set) var missingKey = false
+    private(set) var modelError: String?
+    private(set) var customBaseURL: URL?
+    private(set) var customModelID: String?
+    private var currentACPModelID: String?
+    private var modelIDs: [String] = []
     private(set) var directory: String?
-    var maySend: Bool { connection == .ready && activeTurn == nil }
+    var selectedModel: ModelDescriptor? { selectedModelID.flatMap(registry.model(id:)) }
+    var isHTTP: Bool { selectedModel?.backend == .http }
+    var maySend: Bool {
+        guard activeTurn == nil, !changingModel else { return false }
+        if isHTTP { return !missingKey }
+        return connection == .ready
+    }
+
+    var registry: ModelRegistry {
+        let free = modelIDs.filter { $0.hasPrefix("opencode/") && HTTPProvider.isFreeOpenCodeModel($0) }
+        var models = free.map { id in
+            let name = id == "opencode/big-pickle" ? "Big Pickle" : id
+            return ModelDescriptor(id: id, displayName: name, backend: .acp, agentID: "opencode", badge: .free)
+        }
+        if let currentACPModelID, !free.contains(currentACPModelID) {
+            models.append(ModelDescriptor(
+                id: currentACPModelID, displayName: currentACPModelID, backend: .acp, agentID: "opencode", badge: .plan
+            ))
+        }
+        models += OneShotCompletion.defaults
+        if let customModelID {
+            models.append(OneShotCompletion.descriptor(customModelID, preset: "custom", model: customModelID))
+        }
+        return ModelRegistry(models: models, preferences: Self.preferences)
+    }
+
+    private static let home = FileManager.default.homeDirectoryForCurrentUser
+    private static let settingsURL = RaioPaths.settingsFile(home: home)
+    private static let preferences = FileModelPreferenceStore(url: RaioPaths.modelPreferencesFile(home: home))
+    private let secrets = KeychainSecretStore()
+
+    private var oneShot: OneShotCompletion {
+        OneShotCompletion(registry: registry, custom: customBaseURL.map(OneShotCompletion.customPreset(baseURL:)), secrets: secrets)
+    }
+
+    var selectedPreset: HTTPProviderPreset? {
+        selectedModel.flatMap(oneShot.preset(for:))
+    }
 
     @ObservationIgnored private var generation = UUID()
     @ObservationIgnored private var bootstrap: Task<Void, Never>?
+    @ObservationIgnored private var httpTurn: Task<Void, Never>?
     @ObservationIgnored private var events: Task<Void, Never>?
     @ObservationIgnored private var stopTimeout: Task<Void, Never>?
     @ObservationIgnored private var transport: ProcessTransport?
@@ -55,6 +99,11 @@ final class AgentSession {
         guard connection == .idle else { return }
         connection = .starting
         directory = cwd
+        let settings = SettingsStore.load(from: Self.settingsURL)
+        customBaseURL = settings.customHTTPBaseURL
+        customModelID = settings.customHTTPModel
+        selectedModelID = Self.preferences.lastModelID(projectDirectory: cwd)
+        refreshKey()
         let token = generation
         bootstrap = Task { [weak self] in await self?.start(cwd: cwd, generation: token) }
     }
@@ -67,20 +116,30 @@ final class AgentSession {
     func disconnect() {
         releaseProcess()
         turns = []
+        selectedModelID = nil
         connection = .idle
         directory = nil
     }
 
     func send(_ draft: String) {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard maySend, !text.isEmpty, let client, let sessionID else { return }
+        guard maySend, !text.isEmpty else { return }
         let id = UUID()
         let token = generation
+        redactor = OneShotCompletion.redactor(secrets: secrets, customAccount: oneShot.custom?.keychainAccount)
         let prompt = redactor.redact(text)
         activeTurn = id
         replyBuffer = ""
         thoughtsBuffer = ""
         turns.append(Turn(id: id, prompt: prompt))
+        if let model = selectedModel, model.backend == .http {
+            sendHTTP(model, prompt: prompt, generation: token)
+            return
+        }
+        guard let client, let sessionID else {
+            finishTurn("OpenCode is unavailable.")
+            return
+        }
         Task { [weak self] in
             do {
                 _ = try await client.prompt(sessionID: sessionID, text: prompt, turnID: id)
@@ -92,7 +151,14 @@ final class AgentSession {
     }
 
     func stop() {
-        guard let id = activeTurn, !stopping, let client, let sessionID else { return }
+        guard let id = activeTurn, !stopping else { return }
+        if let httpTurn {
+            httpTurn.cancel()
+            self.httpTurn = nil
+            finishTurn("Stopped")
+            return
+        }
+        guard let client, let sessionID else { return }
         stopping = true
         permissions = []
         let token = generation
@@ -108,6 +174,97 @@ final class AgentSession {
             try? await Task.sleep(for: .seconds(5))
             guard !Task.isCancelled, let self, generation == token, activeTurn == id else { return }
             fail(SessionError.stopTimeout)
+        }
+    }
+
+    func selectModel(_ model: ModelDescriptor) {
+        guard activeTurn == nil, !changingModel else { return }
+        modelError = nil
+        if model.backend == .http {
+            updateSelection(model.id)
+            return
+        }
+        guard model.backend == .acp, let client, let sessionID else { return }
+        if model.id == currentACPModelID {
+            updateSelection(model.id)
+            return
+        }
+        changingModel = true
+        let token = generation
+        Task { [weak self] in
+            do {
+                let result = try await client.setModel(sessionID: sessionID, model: model.wireModelID)
+                guard let self, generation == token else { return }
+                let selected = result.currentModelID ?? model.id
+                currentACPModelID = selected
+                if !result.modelIDs.isEmpty { modelIDs = result.modelIDs }
+                updateSelection(selected)
+                changingModel = false
+            } catch {
+                guard let self, generation == token else { return }
+                changingModel = false
+                modelError = redactor.redact(error.localizedDescription)
+            }
+        }
+    }
+
+    func saveKey(_ draft: String, for account: String) throws {
+        let key = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !key.isEmpty else { return }
+        try secrets.save(account: account, secret: key)
+        refreshKey()
+    }
+
+    func configureCustom(base: String, model: String) throws {
+        guard let url = URL(string: base.trimmingCharacters(in: .whitespacesAndNewlines)) else {
+            throw HTTPProviderError.invalidEndpoint
+        }
+        try HTTPProvider.validateEndpoint(url)
+        let model = model.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !model.isEmpty else { throw SessionError.modelRequired }
+        guard !HTTPProvider.isFreeOpenCodeModel(model) else { throw HTTPProviderError.freeOpenCodeModel }
+        var settings = SettingsStore.load(from: Self.settingsURL)
+        settings.customHTTPBaseURL = url
+        settings.customHTTPModel = model
+        try SettingsStore.save(settings, to: Self.settingsURL)
+        customBaseURL = url
+        customModelID = model
+        selectModel(OneShotCompletion.descriptor(model, preset: "custom", model: model))
+    }
+
+    private func updateSelection(_ id: String) {
+        selectedModelID = id
+        if let directory { registry.remember(id, projectDirectory: directory) }
+        refreshKey()
+    }
+
+    private func refreshKey() {
+        guard let account = selectedPreset?.keychainAccount else {
+            missingKey = false
+            return
+        }
+        missingKey = (try? secrets.load(account: account))?.isEmpty != false
+    }
+
+    private func sendHTTP(_ model: ModelDescriptor, prompt: String, generation token: UUID) {
+        let service = oneShot
+        let turn = activeTurn
+        httpTurn = Task { [weak self] in
+            guard let self else { return }
+            do {
+                try await service.complete(model: model, messages: [ChatMessage(role: "user", content: prompt)]) { delta in
+                    guard generation == token, activeTurn == turn, let index = turns.indices.last else { return }
+                    replyBuffer.append(delta)
+                    turns[index].reply = redactor.redact(replyBuffer)
+                }
+                guard generation == token, activeTurn == turn else { return }
+                finishTurn(nil)
+            } catch {
+                guard generation == token, activeTurn == turn else { return }
+                if case HTTPProviderError.missingKey = error { missingKey = true }
+                finishTurn(redactor.redact(error.localizedDescription))
+            }
+            httpTurn = nil
         }
     }
 
@@ -158,7 +315,7 @@ final class AgentSession {
             else { executable = try await OpenCodeInstaller.shared.install(home: home) }
             guard generation == token, !Task.isCancelled else { return }
 
-            let redactor = Self.makeRedactor()
+            let redactor = OneShotCompletion.redactor(secrets: secrets, customAccount: oneShot.custom?.keychainAccount)
             self.redactor = redactor
             let process = ProcessTransport(
                 executable: executable, arguments: ["acp", "--pure", "--cwd", cwd], environment: environment,
@@ -182,7 +339,8 @@ final class AgentSession {
             let initialized = try await client.initialize(clientName: Raio.displayName, clientVersion: Raio.version)
             guard initialized.protocolVersion == 1 else { throw SessionError.version(initialized.protocolVersion) }
             let session = try await client.newSession(cwd: cwd)
-            let preferred = "opencode/big-pickle"
+            let remembered = selectedModelID.flatMap { session.modelIDs.contains($0) ? $0 : nil }
+            let preferred = remembered ?? "opencode/big-pickle"
             var selected = session.currentModelID
             var availableModels = session.modelIDs
             if session.modelIDs.contains(preferred), selected != preferred {
@@ -193,7 +351,9 @@ final class AgentSession {
             guard generation == token, !Task.isCancelled else { return }
             sessionID = session.sessionID
             modelIDs = availableModels
-            currentModelID = selected
+            currentACPModelID = selected
+            if !isHTTP { selectedModelID = selected }
+            refreshKey()
             connection = .ready
         } catch {
             guard generation == token, !Task.isCancelled else { return }
@@ -276,13 +436,24 @@ final class AgentSession {
 
     private func fail(_ error: any Error) {
         let message = redactor.redact(error.localizedDescription)
-        finishTurn("Interrupted")
-        releaseProcess()
+        if isHTTP {
+            releaseACP()
+        } else {
+            finishTurn("Interrupted")
+            releaseProcess()
+        }
         connection = .failed(message)
     }
 
     private func releaseProcess() {
         generation = UUID()
+        httpTurn?.cancel()
+        httpTurn = nil
+        releaseACP()
+        finishTurn(nil)
+    }
+
+    private func releaseACP() {
         bootstrap?.cancel()
         bootstrap = nil
         events?.cancel()
@@ -292,30 +463,26 @@ final class AgentSession {
         client = nil
         transport = nil
         sessionID = nil
-        currentModelID = nil
+        currentACPModelID = nil
         modelIDs = []
-        finishTurn(nil)
+        changingModel = false
         Task {
             await previousClient?.stop()
             await previousTransport?.stop()
         }
     }
 
-    private static func makeRedactor() -> SecretRedactor {
-        let store = KeychainSecretStore()
-        let literals = HTTPPresets.all.compactMap { try? store.load(account: $0.keychainAccount) }
-        return SecretRedactor(extraLiterals: literals)
-    }
-
     private enum SessionError: LocalizedError {
         case version(Int)
         case disconnected(String)
         case stopTimeout
+        case modelRequired
 
         var errorDescription: String? {
             switch self {
             case .version(let version): "OpenCode offered unsupported ACP version \(version)."
             case .disconnected(let message): message
+            case .modelRequired: "Enter the provider’s model ID."
             case .stopTimeout: "OpenCode did not stop. Restart to open a new session."
             }
         }

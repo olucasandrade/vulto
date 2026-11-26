@@ -5,6 +5,7 @@ struct AgentPanelView: View {
     @Environment(WindowSession.self) private var session
     @State private var draft = ""
     @FocusState private var inputFocused: Bool
+    @State private var editingKey: HTTPProviderPreset?
 
     private var agent: AgentSession { session.agent }
 
@@ -18,6 +19,16 @@ struct AgentPanelView: View {
                 permissionCard(request)
             }
             Divider()
+            if let modelError = agent.modelError {
+                Text(modelError)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .padding(.top, 10)
+            }
+            if agent.missingKey, let preset = agent.selectedPreset {
+                Button("Add \(preset.displayName) Key") { editingKey = preset }
+                    .padding(.top, 10)
+            }
             composer
         }
         .background(Color(nsColor: .windowBackgroundColor))
@@ -26,20 +37,27 @@ struct AgentPanelView: View {
             inputFocused = true
         }
         .onDisappear { agent.disconnect() }
+        .sheet(item: $editingKey) { preset in
+            ProviderKeyView(preset: preset, agent: agent)
+        }
     }
 
     private var header: some View {
         HStack {
-            VStack(alignment: .leading, spacing: 3) {
-                Text("Agent").font(.headline)
-                if let model = agent.currentModelID {
-                    Text(model)
-                        .font(.caption.monospaced())
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+            Text("Agent").font(.headline)
+            Spacer(minLength: 6)
+            ModelPickerView(agent: agent)
+            if let preset = agent.selectedPreset, !agent.missingKey {
+                Button {
+                    editingKey = preset
+                } label: {
+                    Image(systemName: "key")
                 }
+                .buttonStyle(.borderless)
+                .help("Update API Key")
+                .accessibilityLabel("Update API Key")
+                .disabled(agent.activeTurn != nil)
             }
-            Spacer()
             Button {
                 session.togglePanel()
             } label: {
@@ -59,20 +77,27 @@ struct AgentPanelView: View {
                     ForEach(agent.turns) { turn in
                         turnView(turn)
                     }
-                    switch agent.connection {
-                    case .idle, .starting:
-                        ProgressView("Starting OpenCode…")
-                            .controlSize(.small)
-                    case .ready where agent.turns.isEmpty:
-                        Text("Ask OpenCode about this directory.")
-                            .foregroundStyle(.secondary)
-                    case .failed(let message):
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text(message).textSelection(.enabled)
-                            Button("Restart") { agent.restart(cwd: session.workingDirectory) }
+                    if agent.isHTTP {
+                        if agent.turns.isEmpty {
+                            Text("Send a one-shot message to this model.")
+                                .foregroundStyle(.secondary)
                         }
-                    case .ready:
-                        EmptyView()
+                    } else {
+                        switch agent.connection {
+                        case .idle, .starting:
+                            ProgressView("Starting OpenCode…")
+                                .controlSize(.small)
+                        case .ready where agent.turns.isEmpty:
+                            Text("Ask OpenCode about this directory.")
+                                .foregroundStyle(.secondary)
+                        case .failed(let message):
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text(message).textSelection(.enabled)
+                                Button("Restart") { agent.restart(cwd: session.workingDirectory) }
+                            }
+                        case .ready:
+                            EmptyView()
+                        }
                     }
                     Color.clear.frame(height: 1).id("transcript-end")
                 }
@@ -152,7 +177,7 @@ struct AgentPanelView: View {
 
     private var composer: some View {
         HStack(alignment: .bottom, spacing: 8) {
-            TextField("Message OpenCode", text: $draft, axis: .vertical)
+            TextField(agent.isHTTP ? "Message Model" : "Message OpenCode", text: $draft, axis: .vertical)
                 .textFieldStyle(.roundedBorder)
                 .lineLimit(1...6)
                 .focused($inputFocused)

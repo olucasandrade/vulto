@@ -12,6 +12,7 @@ Raio renders its terminal with Ghostty and loads your Ghostty configuration. The
 | `Raio.app` | arm64 macOS app with a Ghostty terminal. ⌘L opens the OpenCode panel. ⌘K and ⌘P open placeholder views. |
 | GhosttyKit | `scripts/build-ghosttykit.sh` builds the static library and resources on arm64 from the pinned submodule. |
 | Agent panel | Streams OpenCode over ACP. The selected free model needs no API key. Tool permissions are reviewed in the panel. |
+| Model picker | Lists live OpenCode models and HTTP presets. Stores API keys in Keychain and selection per directory. |
 | Autocomplete, palette data, settings, cask | Tracked in [docs/ROADMAP.md](docs/ROADMAP.md). |
 
 ## Mac quickstart

@@ -275,6 +275,59 @@ final class AgentTests: XCTestCase {
         )
     }
 
+    func testVerifiedProviderRoutesAndHTTPModelGuard() throws {
+        let gemini = try XCTUnwrap(HTTPPresets.named("gemini"))
+        let deepSeek = try XCTUnwrap(HTTPPresets.named("deepseek"))
+        XCTAssertEqual(gemini.chatCompletionsURL.absoluteString, "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions")
+        XCTAssertEqual(deepSeek.chatCompletionsURL.absoluteString, "https://api.deepseek.com/chat/completions")
+
+        let secrets = InMemorySecretStore()
+        let provider = HTTPProvider(preset: gemini, secrets: secrets)
+        XCTAssertEqual(provider.classify(status: 401, body: ""), .rejectedKey)
+        XCTAssertThrowsError(try provider.makeRequest(body: ChatCompletionBody(
+            model: "opencode/big-pickle", messages: [], stream: true
+        ))) { XCTAssertEqual($0 as? HTTPProviderError, .freeOpenCodeModel) }
+        XCTAssertThrowsError(try provider.makeRequest(body: ChatCompletionBody(
+            model: "deepseek-v4.1-flash-free", messages: [], stream: true
+        ))) { XCTAssertEqual($0 as? HTTPProviderError, .freeOpenCodeModel) }
+
+        let remote = try XCTUnwrap(URL(string: "http://example.com/v1"))
+        let local = try XCTUnwrap(URL(string: "http://127.0.0.1:39999/v1"))
+        XCTAssertThrowsError(try HTTPProvider.validateEndpoint(remote))
+        XCTAssertNoThrow(try HTTPProvider.validateEndpoint(local))
+    }
+
+    func testRequestRedactsKeyFromMessagesAndProtectsAuthorization() throws {
+        let store = InMemorySecretStore()
+        let key = "synthetic-key-12345"
+        try store.save(account: "test", secret: key)
+        let preset = HTTPProviderPreset(
+            id: "test", displayName: "Test", baseURL: try XCTUnwrap(URL(string: "https://example.com/v1/")),
+            keychainAccount: "test", extraHeaders: ["Authorization": "wrong", "User-Agent": "opencode/invalid"]
+        )
+        let request = try HTTPProvider(preset: preset, secrets: store).makeRequest(body: ChatCompletionBody(
+            model: "chat-model", messages: [ChatMessage(role: "user", content: "Please explain " + key)], stream: true
+        ))
+        let payload = try JSONDecoder().decode(ChatCompletionBody.self, from: XCTUnwrap(request.httpBody))
+        XCTAssertEqual(payload.messages.first?.content, "Please explain [REDACTED]")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer " + key)
+        XCTAssertNil(request.value(forHTTPHeaderField: "User-Agent"))
+        XCTAssertEqual(request.url?.absoluteString, "https://example.com/v1/chat/completions")
+    }
+
+    func testFilePreferencesSurviveReopenAndAreScopedByDirectory() {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appendingPathComponent("model-preferences.json")
+        let preferences = FileModelPreferenceStore(url: url)
+        preferences.setLastModelID("http/provider/one", projectDirectory: "/one")
+        preferences.setLastModelID("opencode/big-pickle", projectDirectory: "/two")
+        let reopened = FileModelPreferenceStore(url: url)
+        XCTAssertEqual(reopened.lastModelID(projectDirectory: "/one"), "http/provider/one")
+        XCTAssertEqual(reopened.lastModelID(projectDirectory: "/two"), "opencode/big-pickle")
+        XCTAssertNil(reopened.lastModelID(projectDirectory: "/three"))
+    }
+
     func testRegistryFallbackAndMemory() {
         let registry = ModelRegistry.scaffoldDefaults()
         XCTAssertEqual(registry.rememberedOrDefault(projectDirectory: "/repo", defaultID: "opencode/big-pickle"), "opencode/big-pickle")

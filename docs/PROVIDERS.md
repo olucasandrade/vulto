@@ -5,7 +5,7 @@ Two backends share one picker.
 | Kind | When | Key |
 | --- | --- | --- |
 | ACP | Side panel, inline ask. The child process is the client of record. | Not stored by Raio for OpenCode's free models. |
-| HTTP | One-shot calls: ghost-text suggestion, natural language to a command. | macOS Keychain, service `sh.raio.app`. |
+| HTTP | One-shot messages in the panel, with the same transport available to completion features. | macOS Keychain, service `sh.raio.app`. |
 
 `ModelBadge` is `free`, `key`, or `plan`. The picker shows those words. `plan` means the user pays the vendor outside Raio (OpenCode Go, a Gemini CLI login, Codex). Raio still does not have an account system.
 
@@ -15,7 +15,7 @@ The panel should feel like a local assistant that can use a free model immediate
 
 ## HTTP presets
 
-`HTTPProviderPreset.chatCompletionsURL` strips one trailing slash and appends `/chat/completions`. Bodies are OpenAI Chat Completions: `model`, `messages`, `stream: true`, optional `tools`. Auth header is `Authorization: Bearer <key>` unless a preset adds something else.
+`HTTPProviderPreset.chatCompletionsURL` appends `/chat/completions` to the base URL. Bodies are OpenAI Chat Completions: `model`, `messages`, `stream: true`, optional `tools`. Auth header is `Authorization: Bearer <key>` unless a preset adds something else.
 
 Streaming events `HTTPProvider.parseSSE` understands:
 
@@ -40,15 +40,13 @@ Streaming events `HTTPProvider.parseSSE` understands:
 
 ### Gemini API
 
-- Base URL in the scaffold: `https://generativelanguage.googleapis.com/v1beta/openai`.
-- `TODO(verify)` with one curl against https://ai.google.dev/gemini-api/docs/openai before M2 ships the preset. The path must be `/chat/completions` on that OpenAI-compatible base, not `generateContent`.
+- Base URL `https://generativelanguage.googleapis.com/v1beta/openai`. The documented chat route returned HTTP 400 for the M2 dummy-key POST. [Google’s OpenAI compatibility docs](https://ai.google.dev/gemini-api/docs/openai)
 - Keychain account: `provider.gemini`.
 - Badge `key`.
 
 ### DeepSeek
 
-- Base URL in the scaffold: `https://api.deepseek.com`.
-- `TODO(verify)` against https://api-docs.deepseek.com/. DeepSeek documents both the root and `https://api.deepseek.com/v1`. If the root 404s, change `HTTPPresets.deepSeek` to the `/v1` form and update the test.
+- Base URL `https://api.deepseek.com`. Both the root and `/v1` chat routes returned HTTP 401 for the M2 dummy-key POST. [DeepSeek’s API docs](https://api-docs.deepseek.com/)
 - Keychain account: `provider.deepseek`.
 - Badge `key`.
 
@@ -59,28 +57,21 @@ Streaming events `HTTPProvider.parseSSE` understands:
 - Keychain account: `provider.opencode`.
 - This is for a real OpenCode Go or Console key. It is not the free Zen path.
 - The Zen page says free-tier chat models require the OpenCode client. Use paid models or Go from other clients. `HTTPProvider` must reject a model id that ends in `-free` or equals a known free id, even if a key is present.
-- Some models are native to `/responses` or `/messages`. The Zen docs say Console translates text models across those APIs. `TODO(verify)` a paid text model on `/chat/completions` before exposing it in the picker. If translation fails, that model is not an HTTP preset. It can still be used through `opencode acp`.
+- The picker offers Kimi K3, which the vendor lists on `/chat/completions`. Other paid models may use a different protocol. [OpenCode Console models](https://opencode.ai/docs/console/models/)
 
 ### Custom
 
-- Base URL typed by the user, stored in settings, not in the Keychain.
-- Keychain account: `provider.custom` or `provider.custom.<id>` when there is more than one.
-- Same Bearer header and SSE parser. No extra headers unless the user adds them in M5.
+- Enter an HTTPS base URL and model ID from Configure Custom Endpoint in the model picker. For a server on this Mac, HTTP is also supported on loopback. Settings store the URL and model ID.
+- Keychain scopes the custom key to that base URL. Changing the base URL requires a key for the new endpoint.
+- The same Bearer header and SSE parser handle custom endpoints.
 
 ## Model registry
 
-`ModelDescriptor` fields: `id`, `displayName`, `backend` (`acp`, `http`, `codexAppServer`), `badge`, `presetID`, `agentID`, `fallbackIDs`.
+`ModelDescriptor` identifies the model in the picker and stores a separate wire ID when provider entries need disambiguation. OpenCode supplies current free choices from the session's model config option. HTTP choices use the preset catalog and any configured custom endpoint. Codex appears disabled in the Plan section.
 
-`ModelPreferenceStore` remembers the last id per project directory. `MemoryModelPreferenceStore` is the test double. M2 writes `~/Library/Application Support/Raio/model-preferences.json`.
+`ModelPreferenceStore` remembers the last selection per directory in `~/Library/Application Support/Raio/model-preferences.json`. It stores identifiers only.
 
-`scaffoldDefaults` is a stand-in until M1 reads `configOptions`:
-
-- `opencode/big-pickle` falls back to `opencode/deepseek-v4.1-flash-free`
-- the reverse
-
-Replace that list with the session's `configOptions` as soon as `opencode acp` is running. Do not keep a stale hardcoded catalog as the source of truth.
-
-`fallback(after:status:)` returns nil unless the status is 429 or >= 500. A 401 means the key is wrong. Do not fall back. Show "key rejected".
+HTTP streams SSE as it arrives. Raio retries once using the configured fallback after HTTP 429 or 5xx. HTTP 401 reports a rejected key. Missing keys are detected before the request and open the provider key prompt. The transport redacts messages and rejects redirects before another endpoint receives a request.
 
 ## Free models via OpenCode
 

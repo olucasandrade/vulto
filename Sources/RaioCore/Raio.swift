@@ -12,17 +12,23 @@ public struct RaioSettings: Codable, Equatable, Sendable {
     public var agentPanelVisible: Bool
     public var autocompleteEnabled: Bool
     public var aiAutocompleteEnabled: Bool
+    public var customHTTPBaseURL: URL?
+    public var customHTTPModel: String?
 
     public init(
         appearanceFollowsGhostty: Bool = true,
         agentPanelVisible: Bool = false,
         autocompleteEnabled: Bool = true,
-        aiAutocompleteEnabled: Bool = false
+        aiAutocompleteEnabled: Bool = false,
+        customHTTPBaseURL: URL? = nil,
+        customHTTPModel: String? = nil
     ) {
         self.appearanceFollowsGhostty = appearanceFollowsGhostty
         self.agentPanelVisible = agentPanelVisible
         self.autocompleteEnabled = autocompleteEnabled
         self.aiAutocompleteEnabled = aiAutocompleteEnabled
+        self.customHTTPBaseURL = customHTTPBaseURL
+        self.customHTTPModel = customHTTPModel
     }
 }
 

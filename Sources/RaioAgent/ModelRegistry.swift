@@ -1,4 +1,5 @@
 import Foundation
+import RaioCore
 
 public enum ModelBackendKind: String, Codable, Sendable {
     case acp
@@ -14,6 +15,9 @@ public struct ModelDescriptor: Equatable, Sendable, Identifiable {
     public var presetID: String?
     public var badge: ModelBadge
     public var fallbackIDs: [String]
+    public var requestModelID: String?
+
+    public var wireModelID: String { requestModelID ?? id }
 
     public init(
         id: String,
@@ -22,7 +26,8 @@ public struct ModelDescriptor: Equatable, Sendable, Identifiable {
         agentID: String? = nil,
         presetID: String? = nil,
         badge: ModelBadge,
-        fallbackIDs: [String] = []
+        fallbackIDs: [String] = [],
+        requestModelID: String? = nil
     ) {
         self.id = id
         self.displayName = displayName
@@ -31,6 +36,7 @@ public struct ModelDescriptor: Equatable, Sendable, Identifiable {
         self.presetID = presetID
         self.badge = badge
         self.fallbackIDs = fallbackIDs
+        self.requestModelID = requestModelID
     }
 }
 
@@ -56,6 +62,39 @@ public final class MemoryModelPreferenceStore: ModelPreferenceStore, @unchecked 
         lock.lock()
         values[projectDirectory] = id
         lock.unlock()
+    }
+}
+
+public final class FileModelPreferenceStore: ModelPreferenceStore, @unchecked Sendable {
+    private let url: URL
+    private let lock = NSLock()
+
+    public init(url: URL) {
+        self.url = url
+    }
+
+    public func lastModelID(projectDirectory: String) -> String? {
+        lock.withLock { load()[projectDirectory] }
+    }
+
+    public func setLastModelID(_ id: String?, projectDirectory: String) {
+        lock.withLock {
+            var settings = load()
+            settings[projectDirectory] = id
+            do {
+                try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+                let encoder = JSONEncoder()
+                encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+                try encoder.encode(settings).write(to: url, options: [.atomic])
+            } catch {
+                RaioLog.error("Could not save model preferences", category: "agent")
+            }
+        }
+    }
+
+    private func load() -> [String: String] {
+        guard let data = try? Data(contentsOf: url) else { return [:] }
+        return (try? JSONDecoder().decode([String: String].self, from: data)) ?? [:]
     }
 }
 

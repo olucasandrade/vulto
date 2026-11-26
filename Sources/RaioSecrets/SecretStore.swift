@@ -66,7 +66,6 @@ public struct KeychainSecretStore: SecretStore {
     }
 
     public func save(account: String, secret: String) throws {
-        try delete(account: account)
         guard let data = secret.data(using: .utf8) else {
             throw SecretStoreError.encodingFailed
         }
@@ -74,12 +73,21 @@ public struct KeychainSecretStore: SecretStore {
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
             kSecAttrAccount as String: account,
-            kSecValueData as String: data,
-            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock,
         ]
-        let status = SecItemAdd(query as CFDictionary, nil)
-        guard status == errSecSuccess else {
-            throw SecretStoreError.unexpectedStatus(status)
+        let changes = [kSecValueData as String: data]
+        let status = SecItemUpdate(query as CFDictionary, changes as CFDictionary)
+        if status == errSecSuccess { return }
+        guard status == errSecItemNotFound else { throw SecretStoreError.unexpectedStatus(status) }
+
+        var item = query
+        item[kSecValueData as String] = data
+        item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
+        let added = SecItemAdd(item as CFDictionary, nil)
+        if added == errSecDuplicateItem {
+            let updated = SecItemUpdate(query as CFDictionary, changes as CFDictionary)
+            guard updated == errSecSuccess else { throw SecretStoreError.unexpectedStatus(updated) }
+        } else if added != errSecSuccess {
+            throw SecretStoreError.unexpectedStatus(added)
         }
     }
 
