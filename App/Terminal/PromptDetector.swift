@@ -14,6 +14,7 @@ final class PromptDetector {
     private(set) var isAtPrompt = false
     private(set) var isInputEmpty = false
     var onPrompt: ((String) -> Void)?
+    var onInput: ((String?) -> Void)?
 
     init?() {
         guard let script = Bundle.main.url(forResource: "raio-zshenv", withExtension: nil) else { return nil }
@@ -68,6 +69,7 @@ final class PromptDetector {
     func commandStarted() {
         isAtPrompt = false
         isInputEmpty = false
+        onInput?(nil)
     }
 
     func inputMayHaveChanged() { isInputEmpty = false }
@@ -98,8 +100,14 @@ final class PromptDetector {
 
     private func handle(_ record: String) {
         let prompt = "\u{1b}]133;B\u{7}"
-        if record == "input:empty" || record == "input:present" {
-            if isAtPrompt { isInputEmpty = record == "input:empty" }
+        if record.hasPrefix("input:buffer:") {
+            guard isAtPrompt else { return }
+            let buffer = String(record.dropFirst("input:buffer:".count))
+            isInputEmpty = buffer.isEmpty
+            onInput?(buffer)
+        } else if record == "input:hidden" {
+            isInputEmpty = false
+            onInput?(nil)
         } else if record == "\u{1b}]133;C\u{7}" {
             commandStarted()
         } else if record.hasPrefix(prompt) {

@@ -12,6 +12,13 @@ final class GhosttyTerminalSurface: NSView, TerminalSurface, @MainActor NSTextIn
     var onWindowAttached: ((NSWindow) -> Void)?
     var onPrompt: ((String) -> Void)?
     private var promptDetector: PromptDetector?
+    private let autocomplete = TerminalAutocomplete()
+    private let ghostText = GhostTextOverlay()
+
+    var modelCompletion: ((String, String) async -> String?)? {
+        get { autocomplete.modelSuggestion }
+        set { autocomplete.modelSuggestion = newValue }
+    }
     var isAtPrompt: Bool { promptDetector?.isAtPrompt == true }
     var isInputEmpty: Bool { promptDetector?.isInputEmpty == true }
 
@@ -70,6 +77,7 @@ final class GhosttyTerminalSurface: NSView, TerminalSurface, @MainActor NSTextIn
     func focus() { window?.makeFirstResponder(self) }
 
     func setFocused(_ focused: Bool) {
+        if !focused { autocomplete.invalidate() }
         if let surface { ghostty_surface_set_focus(surface, focused) }
     }
 
@@ -80,6 +88,7 @@ final class GhosttyTerminalSurface: NSView, TerminalSurface, @MainActor NSTextIn
 
     func sendText(_ text: String) -> Bool {
         guard let surface, isAtPrompt, !text.isEmpty else { return false }
+        autocomplete.invalidate()
         if text.hasSuffix("\n") {
             guard isInputEmpty else { return false }
             let command = String(text.dropLast())
@@ -113,6 +122,7 @@ final class GhosttyTerminalSurface: NSView, TerminalSurface, @MainActor NSTextIn
     func destroySurface() {
         guard let surface else { return }
         self.surface = nil
+        autocomplete.invalidate()
         ghostty_surface_free(surface)
         promptDetector?.stop()
         promptDetector = nil
@@ -142,9 +152,16 @@ final class GhosttyTerminalSurface: NSView, TerminalSurface, @MainActor NSTextIn
         config.scale_factor = scale
         config.context = GHOSTTY_SURFACE_CONTEXT_WINDOW
         if let detector = PromptDetector() {
+            autocomplete.onChange = { [weak self] in self?.renderSuggestion() }
             detector.onPrompt = { [weak self] cwd in
-                self?.workingDirectory = cwd
-                self?.onPrompt?(cwd)
+                guard let self else { return }
+                workingDirectory = cwd
+                onPrompt?(cwd)
+                autocomplete.prepare()
+            }
+            detector.onInput = { [weak self] input in
+                guard let self else { return }
+                autocomplete.update(input, cwd: workingDirectory)
             }
             promptDetector = detector
             surface = detector.withEnvironment { pairs, count in
@@ -172,6 +189,11 @@ final class GhosttyTerminalSurface: NSView, TerminalSurface, @MainActor NSTextIn
         if let display = window?.screen?.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber {
             ghostty_surface_set_display_id(surface, display.uint32Value)
         }
+        renderSuggestion()
+    }
+
+    private func renderSuggestion() {
+        ghostText.render(autocomplete.suffix, surface: surface, view: self)
     }
 
     private func updateFocus() {
@@ -200,6 +222,15 @@ final class GhosttyTerminalSurface: NSView, TerminalSurface, @MainActor NSTextIn
 
     override func keyDown(with event: NSEvent) {
         guard RaioShortcut(event: event) == nil, let surface else { return }
+        let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
+        if modifiers.isEmpty, isAtPrompt, !hasMarkedText(), (event.keyCode == 48 || event.keyCode == 124),
+           let suffix = autocomplete.accept() {
+            promptDetector?.inputMayHaveChanged()
+            send(suffix)
+            return
+        }
+        if event.keyCode == 53 { autocomplete.dismiss() }
+        else { autocomplete.invalidate() }
         if event.keyCode == 36 || event.keyCode == 76 {
             promptDetector?.commandStarted()
         } else {
@@ -358,6 +389,7 @@ final class GhosttyTerminalSurface: NSView, TerminalSurface, @MainActor NSTextIn
     override func otherMouseUp(with event: NSEvent) { mouseButton(event, GHOSTTY_MOUSE_RELEASE, otherButton(event)) }
 
     override func scrollWheel(with event: NSEvent) {
+        autocomplete.invalidate()
         guard let surface else { return }
         let precise = event.hasPreciseScrollingDeltas
         let factor = precise ? 2.0 : 1.0

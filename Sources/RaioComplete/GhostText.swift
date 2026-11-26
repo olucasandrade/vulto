@@ -1,0 +1,104 @@
+import Foundation
+
+public enum GhostText {
+    public static func suggest(
+        prefix: String,
+        cwd: String,
+        history: [HistoryCommand],
+        specs: any CompletionSpecStore,
+        now: Date = Date()
+    ) -> String? {
+        guard !prefix.trimmingCharacters(in: .whitespaces).isEmpty, isSafeLine(prefix) else { return nil }
+        let candidates = history.filter {
+            $0.command.count > prefix.count && $0.command.hasPrefix(prefix) && isSafeLine($0.command)
+        }
+        if let best = HistoryRanker().rank(commands: candidates, prefix: prefix, cwd: cwd, now: now, limit: 1).first {
+            return best.command
+        }
+        let current = CommandLineTokens.scan(prefix).partial
+        for item in CommandLineTokens.suggestions(line: prefix, store: specs) where item.insert.hasPrefix(current) {
+            let suffix = item.insert.dropFirst(current.count)
+            if !suffix.isEmpty && isSafeLine(String(suffix)) { return prefix + suffix }
+        }
+        return nil
+    }
+
+    public static func isSafeLine(_ value: String) -> Bool {
+        !value.unicodeScalars.contains { CharacterSet.controlCharacters.contains($0) || CharacterSet.newlines.contains($0) }
+    }
+}
+
+public actor HistoryCompletionCache {
+    private struct Entry {
+        let modification: Date?
+        let size: Int
+        let inode: UInt64?
+        let prefixes: [String: [HistoryCommand]]
+    }
+
+    private let files: [(source: HistorySource, url: URL)]
+    private var cache: [URL: Entry] = [:]
+
+    public init(home: URL) {
+        files = HistoryParser.defaultFiles(home: home)
+    }
+
+    public func prepare() { refresh() }
+
+    public func suggest(
+        prefix: String, cwd: String, specs: any CompletionSpecStore, now: Date = Date()
+    ) -> String? {
+        let key = String(prefix.prefix(2))
+        guard !key.isEmpty else { return nil }
+        refresh()
+        let candidates = files.flatMap { cache[$0.url]?.prefixes[key] ?? [] }
+        return GhostText.suggest(prefix: prefix, cwd: cwd, history: candidates, specs: specs, now: now)
+    }
+
+    private func refresh() {
+        for file in files {
+            let resolved = file.url.resolvingSymlinksInPath()
+            let values = try? FileManager.default.attributesOfItem(atPath: resolved.path)
+            guard let size = (values?[.size] as? NSNumber)?.intValue else {
+                cache[file.url] = nil
+                continue
+            }
+            let date = values?[.modificationDate] as? Date
+            let inode = (values?[.systemFileNumber] as? NSNumber)?.uint64Value
+            if let old = cache[file.url], old.modification == date, old.size == size, old.inode == inode { continue }
+            let commands: [HistoryCommand] = readTail(of: resolved, size: size).map { bytes in
+                switch file.source {
+                case .zsh: return HistoryParser.parseZsh(bytes)
+                case .bash: return HistoryParser.parseBash(String(decoding: bytes, as: UTF8.self))
+                case .fish: return HistoryParser.parseFish(String(decoding: bytes, as: UTF8.self))
+                }
+            } ?? []
+            var prefixes: [String: [HistoryCommand]] = [:]
+            for command in commands.suffix(40_000) {
+                if let initial = command.command.first {
+                    prefixes[String(initial), default: []].append(command)
+                    if command.command.count >= 2 {
+                        prefixes[String(command.command.prefix(2)), default: []].append(command)
+                    }
+                }
+            }
+            cache[file.url] = Entry(modification: date, size: size, inode: inode, prefixes: prefixes)
+        }
+    }
+
+    private func readTail(of url: URL, size: Int) -> Data? {
+        let limit = 4 * 1024 * 1024
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
+        defer { try? handle.close() }
+        do {
+            if size > limit { try handle.seek(toOffset: UInt64(size - limit)) }
+            var data = try handle.read(upToCount: limit) ?? Data()
+            if size > limit, let newline = data.firstIndex(of: 10) {
+                data.removeSubrange(data.startIndex...newline)
+            }
+            return data
+        } catch {
+            return nil
+        }
+    }
+}

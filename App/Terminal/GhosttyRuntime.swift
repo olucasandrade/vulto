@@ -8,6 +8,7 @@ final class GhosttyRuntime {
     static let shared = GhosttyRuntime()
 
     private(set) var app: ghostty_app_t?
+    private(set) var completionColor = NSColor.white.withAlphaComponent(0.5).cgColor
     let surfaces = NSHashTable<GhosttyTerminalSurface>.weakObjects()
 
     private init() {
@@ -23,6 +24,15 @@ final class GhosttyRuntime {
         ghostty_config_load_default_files(config)
         ghostty_config_load_recursive_files(config)
         ghostty_config_finalize(config)
+        var foreground = ghostty_config_color_s()
+        let hasForeground = "foreground".withCString { ghostty_config_get(config, &foreground, $0, 10) }
+        if hasForeground {
+            completionColor = NSColor(
+                srgbRed: Double(foreground.r) / 255, green: Double(foreground.g) / 255,
+                blue: Double(foreground.b) / 255, alpha: 0.5
+            ).cgColor
+        }
+
 
         var callbacks = ghostty_runtime_config_s()
         callbacks.supports_selection_clipboard = false

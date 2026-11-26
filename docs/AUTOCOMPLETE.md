@@ -6,11 +6,11 @@ This is not a completion menu. A menu can come later. The first version is one s
 
 ## When it is allowed to appear
 
-Only between OSC 133 `B` (input area) and `C` (command start), or after `A` when `B` has not been seen yet and the cursor is on the prompt line. Marks are in [GHOSTTY_EMBEDDING.md](GHOSTTY_EMBEDDING.md). Outside that range the user is in program UI (vim, a pager, a TUI) and ghost text is a bug.
+Raio shows a suggestion between OSC 133 `B` (input area) and `C` (command start), when zsh reports the caret at the end of the input buffer. Marks are in [GHOSTTY_EMBEDDING.md](GHOSTTY_EMBEDDING.md). Outside that range the user is in program UI (vim, a pager, a TUI) and ghost text is a bug.
 
-Ghostty's shell integration emits the marks when `GHOSTTY_RESOURCES_DIR` is set and the shell startup files load the integration. M0 has to get that far or M4 has nothing to hook.
+Ghostty’s shell integration still emits its normal marks. Raio’s independent hook records prompt transitions over a private pipe and reads the current buffer from the Zsh Line Editor. The buffer stays in memory.
 
-The pinned `include/ghostty.h` exposes `GHOSTTY_ACTION_COMMAND_FINISHED`, which `src/Surface.zig` emits with exit status and duration after OSC 133 command completion. The action callback provides no prompt-start mark, command-start mark, or raw PTY output. Raio’s zsh startup hook mirrors OSC 133 `B` and `C` to a private per-surface pipe from `precmd` and `preexec`. M3 verified both marks and the ZLE empty-buffer callback without reading the terminal screen for prompt state.
+The pinned `include/ghostty.h` exposes `GHOSTTY_ACTION_COMMAND_FINISHED`, which `src/Surface.zig` emits with exit status and duration after OSC 133 command completion. The action callback provides no prompt-start mark, command-start mark, or raw PTY output. Raio’s zsh hook mirrors `B` and `C` through `precmd` and `preexec`. The `line-pre-redraw` widget supplies the buffer and cursor check. The pinned header exposes no text overlay. The suggestion is an AppKit layer aligned to `ghostty_surface_ime_point` and `ghostty_surface_size`. The layer uses Ghostty’s font and foreground color.
 
 ## Sources, in order
 
@@ -37,7 +37,7 @@ score = 1.0 * ln(1 + count)
 
 A non-empty prefix filters to commands that start with that prefix. Ranking is descending score. Ties keep the later command in the file, which is the more recent one for zsh and bash.
 
-Load order: `~/.zsh_history`, then `~/.bash_history`, then `~/.local/share/fish/fish_history`. zsh extended history is the format Ghostty's default shell uses. The parser accepts `: <unix>:0;<command>`. It does not unmetafy zsh's `\ ` escapes. `TODO(verify)` a real `~/.zsh_history` on Lucas's machine. If lines are metafied, decode them before ranking and add a fixture.
+Load order: `~/.zsh_history`, then `~/.bash_history`, then `~/.local/share/fish/fish_history`. zsh extended history is the format Ghostty's default shell uses. The parser accepts `: <unix>:0;<command>`, preserves shell escapes, and decodes Zsh Meta bytes when the file is invalid UTF-8. The history file on the development Mac was ASCII.
 
 Fish lines are `- cmd:`, `when:`, and `paths:`. Bash lines are a `#<unix>` comment followed by the command.
 
@@ -47,17 +47,17 @@ Do not send the history file to a model. The ranker is local.
 
 https://github.com/withfig/autocomplete is MIT. Specs are TypeScript in `src/*.ts`, compiled to JavaScript in `build/` by `pnpm build`. A spec has `name`, `description`, `subcommands`, `options`, and `args`. Generators are functions. They are not data.
 
-M4 converts the static tree (name, subcommands, options, argument names) to JSON at build time and loads it with `JSONCompletionSpecStore`. `CompletionSpec` in `Sources/RaioComplete/CompletionSpec.swift` is that shape. Do not bundle the TypeScript compiler. Do not execute spec generators on the keystroke path. A generator that needs a live `git` or `kubectl` call can be a later, explicit refresh, off the 30 ms path.
+The importer reads command names, literal subcommands, and literal options at Fig commit `aef52acff84c45edde61ae610cc2c964802b9a38`. It generates JSON for `git`, `cd`, `ls`, `brew`, and `swift`. Regenerate with `bash scripts/import-fig-specs.sh`. `CompletionSpec` in `Sources/RaioComplete/CompletionSpec.swift` is that shape. Do not bundle the TypeScript compiler. Do not execute spec generators on the keystroke path. A generator that needs a live `git` or `kubectl` call can be a later, explicit refresh, off the 30 ms path.
 
 JavaScriptCore plus the compiled `build/*.js` is the alternative if a spec cannot be expressed as the JSON tree. It is heavier and it runs untrusted code in-process. Prefer JSON. Ask Lucas before adding JavaScriptCore.
 
-`CommandLineTokens.tokenize` splits on whitespace. Quotes are `TODO(verify)` / M4: a prefix of `git commit -m "hello` must stay one argument. Replace the splitter and add tests before wiring specs to the ghost text.
+`CommandLineTokens.tokenize` keeps quoted and escaped arguments together, including an incomplete quoted argument.
 
 Match the first token to `CompletionSpec.name`. Later tokens walk `subcommands`. Tokens that start with `-` match `options`. The suggestion is the first unused option or subcommand that has the current token as a prefix. History still wins when it has a hit, because a command the user actually runs is a better suggestion than the first flag in the spec.
 
 ## Model suggestion
 
-- Debounce 300 ms.
+- The model pass defaults off. Set `aiAutocompleteEnabled` in Raio settings to turn it on. It waits for 300 ms of idle input.
 - One request at a time. Cancel the previous when the prefix changes.
 - Model: the cheapest `free` or `key` model the registry has that is not the side-panel agent, unless the user set one. Default to an HTTP preset when a key exists, otherwise skip. Do not spawn `opencode acp` per keystroke.
 - Prompt contents: the redacted command prefix, the cwd, and nothing else. No env, no history file, no `.env`.
@@ -72,7 +72,7 @@ Match the first token to `CompletionSpec.name`. Later tokens walk `subcommands`.
 | Model debounce | 300 ms of idle |
 | Model round trip | best effort, discard if the prefix moved |
 
-Cache the parsed history in memory and reload when the file's modification date changes. Do not reread a 50 MB history on every key. If the first load exceeds 30 ms, index the prefix map once and make the keystroke path a dictionary lookup. Measure on the M2 before adding a database.
+The cache checks modification time, size, and file identity. It parses at most 4 MiB per changed file and indexes recent entries by their first two characters. On the M2, `os.Logger` recorded 2.6 ms and 8.5 ms for local lookups in the app smoke test.
 
 ## Tests already in the repo
 

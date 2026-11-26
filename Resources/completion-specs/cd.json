@@ -1,0 +1,10 @@
+{
+  "description" : "Change the shell working directory",
+  "name" : "cd",
+  "options" : [
+
+  ],
+  "subcommands" : [
+
+  ]
+}

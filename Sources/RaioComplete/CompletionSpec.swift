@@ -62,59 +62,102 @@ public final class JSONCompletionSpecStore: CompletionSpecStore, @unchecked Send
     private let directory: URL
     private let cacheLock = NSLock()
     private var cache: [String: CompletionSpec] = [:]
+    private var missing: Set<String> = []
 
     public init(directory: URL) {
         self.directory = directory
     }
 
     public func spec(named command: String) -> CompletionSpec? {
-        cacheLock.lock()
-        if let cached = cache[command] {
-            cacheLock.unlock()
-            return cached
+        guard !command.isEmpty, command != ".", command != "..",
+              command.allSatisfy({ $0.isLetter || $0.isNumber || "_-.".contains($0) })
+        else { return nil }
+        return cacheLock.withLock {
+            if let cached = cache[command] { return cached }
+            if missing.contains(command) { return nil }
+            let url = directory.appendingPathComponent("\(command).json")
+            guard let data = try? Data(contentsOf: url),
+                  let decoded = try? JSONDecoder().decode(CompletionSpec.self, from: data)
+            else {
+                missing.insert(command)
+                return nil
+            }
+            cache[command] = decoded
+            return decoded
         }
-        cacheLock.unlock()
-        let url = directory.appendingPathComponent("\(command).json")
-        guard let data = try? Data(contentsOf: url),
-              let decoded = try? JSONDecoder().decode(CompletionSpec.self, from: data)
-        else {
-            return nil
-        }
-        cacheLock.lock()
-        cache[command] = decoded
-        cacheLock.unlock()
-        return decoded
     }
 }
 
 public enum CommandLineTokens {
-    /// Splits a prompt line on whitespace. Quotes are not interpreted yet.
-    /// M4 replaces this with a shell-aware splitter before Fig lookup.
+    struct Line {
+        var tokens: [String] = []
+        var endsInSeparator = false
+        var unclosedQuote = false
+        var hasOperators = false
+        var partial: String { endsInSeparator ? "" : tokens.last ?? "" }
+    }
+
     public static func tokenize(_ line: String) -> [String] {
-        line.split(whereSeparator: \.isWhitespace).map(String.init)
+        scan(line).tokens
+    }
+
+    static func scan(_ line: String) -> Line {
+        var result = Line()
+        var token = ""
+        var started = false
+        var quote: Character?
+        var escaped = false
+        for character in line {
+            if escaped {
+                token.append(character)
+                escaped = false
+            } else if let activeQuote = quote {
+                if character == activeQuote {
+                    quote = nil
+                } else if character == "\\" && activeQuote == "\"" {
+                    escaped = true
+                } else {
+                    token.append(character)
+                }
+            } else if character.isWhitespace {
+                if started { result.tokens.append(token) }
+                token = ""
+                started = false
+                result.endsInSeparator = true
+                continue
+            } else if character == "'" || character == "\"" {
+                quote = character
+            } else if character == "\\" {
+                escaped = true
+            } else {
+                if "|;&<>".contains(character) { result.hasOperators = true }
+                token.append(character)
+            }
+            started = true
+            result.endsInSeparator = false
+        }
+        if started { result.tokens.append(token) }
+        result.unclosedQuote = quote != nil || escaped
+        return result
     }
 
     public static func suggestions(line: String, store: any CompletionSpecStore) -> [CompletionNode] {
-        let tokens = tokenize(line)
-        guard let command = tokens.first, let spec = store.spec(named: command) else {
-            return []
-        }
-        let partial = line.hasSuffix(" ") ? "" : (tokens.last ?? "")
-        let completed = line.hasSuffix(" ") ? tokens : Array(tokens.dropLast())
+        let scanned = scan(line)
+        guard !scanned.hasOperators, !scanned.unclosedQuote,
+              let command = scanned.tokens.first, let spec = store.spec(named: command),
+              scanned.tokens.count > 1 || scanned.endsInSeparator
+        else { return [] }
+        let completed = scanned.endsInSeparator ? scanned.tokens : Array(scanned.tokens.dropLast())
         var nodes = spec.subcommands + spec.options
-        if completed.count > 1 {
-            var current = spec.subcommands
-            for token in completed.dropFirst() {
-                guard let next = current.first(where: { $0.name == token }) else {
-                    return []
-                }
-                current = next.children
+        for token in completed.dropFirst() {
+            if !token.hasPrefix("-"), let node = nodes.first(where: { $0.name == token }) {
+                nodes = node.children
             }
-            nodes = current
         }
-        if partial.isEmpty {
-            return nodes
+        let partial = scanned.partial
+        return nodes.filter { node in
+            !completed.contains(node.name)
+                && (partial.isEmpty || node.name.hasPrefix(partial) || node.insert.hasPrefix(partial))
         }
-        return nodes.filter { $0.name.hasPrefix(partial) || $0.insert.hasPrefix(partial) }
     }
 }

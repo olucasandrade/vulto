@@ -53,6 +53,9 @@ struct TerminalHostView: NSViewRepresentable {
         nsView.openTab = { newTab() }
         nsView.onWindowAttached = { WindowSession.attachPendingTab($0) }
         nsView.onPrompt = { [weak current] in current?.recordDirectory($0) }
+        nsView.modelCompletion = { [weak current] prefix, cwd in
+            await current?.agent.suggestCommand(prefix: prefix, cwd: cwd)
+        }
         session.newTab = { newTab() }
     }
 

@@ -1,6 +1,7 @@
 import Foundation
 import Observation
 import RaioAgent
+import RaioComplete
 import RaioCore
 import RaioSecrets
 
@@ -175,6 +176,59 @@ final class AgentSession {
             guard !Task.isCancelled, let self, generation == token, activeTurn == id else { return }
             fail(SessionError.stopTimeout)
         }
+    }
+
+    func suggestCommand(prefix: String, cwd: String) async -> String? {
+        let redactor = OneShotCompletion.redactor(secrets: secrets, customAccount: oneShot.custom?.keychainAccount)
+        guard prefix == redactor.redact(prefix) else {
+            RaioLog.debug("Skipped model suggestion after redaction", category: "complete")
+            return nil
+        }
+        let smallModels = OneShotCompletion.defaults.filter {
+            ["openai/gpt-oss-20b", "gemini-4-hydrogen", "openrouter/free"].contains($0.wireModelID)
+        }
+        let choices = [selectedModel].compactMap { $0 }.filter { $0.backend == .http } + smallModels
+        var selected: (ModelDescriptor, HTTPProviderPreset)?
+        for choice in choices {
+            guard let preset = oneShot.preset(for: choice),
+                  let key = try? secrets.load(account: preset.keychainAccount), !key.isEmpty
+            else { continue }
+            selected = (choice, preset)
+            break
+        }
+        guard let (model, preset) = selected else { return nil }
+        let provider = HTTPProvider(preset: preset, secrets: secrets)
+        let request = ChatCompletionBody(
+            model: model.wireModelID,
+            messages: [
+                ChatMessage(role: "system", content: "Finish the zsh command. Return the entire command on one line."),
+                ChatMessage(role: "user", content: "Directory: \(redactor.redact(cwd))\nCommand prefix: \(prefix)"),
+            ],
+            stream: true, temperature: 0
+        )
+        let suggestion = await withTaskGroup(of: String?.self) { group in
+            group.addTask {
+                var text = ""
+                do {
+                    for try await event in provider.complete(body: request, redactor: redactor) {
+                        if case .delta(let delta) = event { text.append(delta) }
+                        if text.count > 256 { return nil }
+                    }
+                } catch { return nil }
+                return text.trimmingCharacters(in: .newlines)
+            }
+            group.addTask {
+                try? await Task.sleep(for: .seconds(2))
+                return nil
+            }
+            let first = await group.next() ?? nil
+            group.cancelAll()
+            return first
+        }
+        guard let suggestion, GhostText.isSafeLine(suggestion), suggestion.hasPrefix(prefix),
+              suggestion == redactor.redact(suggestion)
+        else { return nil }
+        return suggestion
     }
 
     func selectModel(_ model: ModelDescriptor) {

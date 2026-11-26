@@ -23,10 +23,10 @@ if [[ -o interactive && -p "$_raio_fifo" ]]; then
     }
 
     _raio_prompt_buffer() {
-        if [[ -z "$BUFFER" ]]; then
-            'builtin' 'print' '-rn' '-u' "$_raio_prompt_fd" '--' $'input:empty\0'
+        if [[ "$KEYMAP" == vicmd || "$CURSOR" -ne "${#BUFFER}" || "${#BUFFER}" -gt 1024 ]]; then
+            'builtin' 'print' '-rn' '-u' "$_raio_prompt_fd" '--' $'input:hidden\0'
         else
-            'builtin' 'print' '-rn' '-u' "$_raio_prompt_fd" '--' $'input:present\0'
+            'builtin' 'print' '-rn' '-u' "$_raio_prompt_fd" '--' $'input:buffer:'"$BUFFER"$'\0'
         fi
     }
 

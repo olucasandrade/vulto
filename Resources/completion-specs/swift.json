@@ -1,0 +1,1876 @@
+{
+  "description" : "Swift compiler",
+  "name" : "swift",
+  "options" : [
+    {
+      "children" : [
+
+      ],
+      "description" : "Specify YAML file to override attributes on Swift declarations in this module",
+      "insert" : "-access-notes-path",
+      "name" : "-access-notes-path"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Specify the assert_configuration replacement",
+      "insert" : "-assert-config",
+      "name" : "-assert-config"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Resolve main function as if it were called from an asynchronous context",
+      "insert" : "-async-main",
+      "name" : "-async-main"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Separately set the target we should use for internal Clang instance",
+      "insert" : "-clang-target",
+      "name" : "-clang-target"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Print diagnostics in color",
+      "insert" : "-color-diagnostics",
+      "name" : "-color-diagnostics"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Continue building, even after errors are encountered",
+      "insert" : "-continue-building-after-errors",
+      "name" : "-continue-building-after-errors"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Remap source paths in coverage info",
+      "insert" : "-coverage-prefix-map",
+      "name" : "-coverage-prefix-map"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Specify the debug info format type",
+      "insert" : "-debug-info-format",
+      "name" : "-debug-info-format"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Emit the compiler invocation in the debug info",
+      "insert" : "-debug-info-store-invocation",
+      "name" : "-debug-info-store-invocation"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Remap source paths in debug info",
+      "insert" : "-debug-prefix-map",
+      "name" : "-debug-prefix-map"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "The formatting style used when printing diagnostics",
+      "insert" : "-diagnostic-style",
+      "name" : "-diagnostic-style"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Disable runtime checks for actor data races",
+      "insert" : "-disable-actor-data-race-checks",
+      "name" : "-disable-actor-data-race-checks"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Do not use autolinking for the concurrency runtime compatibility library",
+      "insert" : "-disable-autolinking-runtime-compatibility-concurrency",
+      "name" : "-disable-autolinking-runtime-compatibility-concurrency"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Do not use autolinking for the dynamic replacement runtime compatibility library",
+      "insert" : "-disable-autolinking-runtime-compatibility-dynamic-replacements",
+      "name" : "-disable-autolinking-runtime-compatibility-dynamic-replacements"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Do not use autolinking for runtime compatibility libraries",
+      "insert" : "-disable-autolinking-runtime-compatibility",
+      "name" : "-disable-autolinking-runtime-compatibility"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Disable a separately specified target triple for Clang instance to use",
+      "insert" : "-disable-clang-target",
+      "name" : "-disable-clang-target"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Disable cross-module incremental build metadata and driver scheduling for Swift modules",
+      "insert" : "-disable-incremental-imports",
+      "name" : "-disable-incremental-imports"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Disables incremental build optimization that only produces one dependencies file",
+      "insert" : "-disable-only-one-dependency-file",
+      "name" : "-disable-only-one-dependency-file"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Disable using new swift-driver",
+      "insert" : "-disallow-use-new-driver",
+      "name" : "-disallow-use-new-driver"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Marks a conditional compilation flag as true",
+      "insert" : "-D",
+      "name" : "-D"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Embed symbols from the module in the emitted tbd file",
+      "insert" : "-embed-tbd-for-module",
+      "name" : "-embed-tbd-for-module"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Emit runtime checks for actor data races",
+      "insert" : "-enable-actor-data-race-checks",
+      "name" : "-enable-actor-data-race-checks"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Enable the use of forward slash regular-expression literal syntax",
+      "insert" : "-enable-bare-slash-regex",
+      "name" : "-enable-bare-slash-regex"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Enable experimental 'AdditiveArithmetic' derived conformances",
+      "insert" : "-enable-experimental-additive-arithmetic-derivation",
+      "name" : "-enable-experimental-additive-arithmetic-derivation"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Enable experimental concise '#file' identifier",
+      "insert" : "-enable-experimental-concise-pound-file",
+      "name" : "-enable-experimental-concise-pound-file"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Allow importing C++ modules into Swift (experimental feature)",
+      "insert" : "-enable-experimental-cxx-interop",
+      "name" : "-enable-experimental-cxx-interop"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Enable experimental forward mode differentiation",
+      "insert" : "-enable-experimental-forward-mode-differentiation",
+      "name" : "-enable-experimental-forward-mode-differentiation"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Enable cross-module incremental build metadata and driver scheduling for Swift modules",
+      "insert" : "-enable-incremental-imports",
+      "name" : "-enable-incremental-imports"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Build the module to allow binary-compatible library evolution",
+      "insert" : "-enable-library-evolution",
+      "name" : "-enable-library-evolution"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Enables incremental build optimization that only produces one dependencies file",
+      "insert" : "-enable-only-one-dependency-file",
+      "name" : "-enable-only-one-dependency-file"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Enforce law of exclusivity",
+      "insert" : "-enforce-exclusivity",
+      "name" : "-enforce-exclusivity"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "C++ standard library to use; forwarded to Clang's -std lib flag",
+      "insert" : "-experimental-cxx-stdlib",
+      "name" : "-experimental-cxx-stdlib"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "The compilation directory to embed in the debug info. Coverage mapping is not supported yet",
+      "insert" : "-file-compilation-dir",
+      "name" : "-file-compilation-dir"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Remap source paths in debug, coverage, and index info",
+      "insert" : "-file-prefix-map",
+      "name" : "-file-prefix-map"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Specifies a framework which should be linked against",
+      "insert" : "-framework",
+      "name" : "-framework"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Add directory to system framework search path",
+      "insert" : "-Fsystem",
+      "name" : "-Fsystem"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Add directory to framework search path",
+      "insert" : "-F",
+      "name" : "-F"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Emit full DWARF type info",
+      "insert" : "-gdwarf-types",
+      "name" : "-gdwarf-types"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Emit minimal debug info for backtraces only",
+      "insert" : "-gline-tables-only",
+      "name" : "-gline-tables-only"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Don't emit debug info",
+      "insert" : "-gnone",
+      "name" : "-gnone"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Emit debug info. This is the preferred setting for debugging with LLDB",
+      "insert" : "-g",
+      "name" : "-g"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Avoid indexing clang modules (pcms)",
+      "insert" : "-index-ignore-clang-modules",
+      "name" : "-index-ignore-clang-modules"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Store indexing data to path",
+      "insert" : "-index-store-path",
+      "name" : "-index-store-path"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Use the specified path as the output path in the produced index data",
+      "insert" : "-index-unit-output-path",
+      "name" : "-index-unit-output-path"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Add directory to the import search path",
+      "insert" : "-I",
+      "name" : "-I"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Number of commands to execute in parallel",
+      "insert" : "-j",
+      "name" : "-j"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "The libc runtime library to use",
+      "insert" : "-libc",
+      "name" : "-libc"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Choose a language for diagnostic messages",
+      "insert" : "-locale",
+      "name" : "-locale"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Path to localized diagnostic messages directory",
+      "insert" : "-localization-path",
+      "name" : "-localization-path"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Add directory to library link search path",
+      "insert" : "-L",
+      "name" : "-L"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Specifies a library which should be linked against",
+      "insert" : "-l",
+      "name" : "-l"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "ABI name to use for the contents of this module",
+      "insert" : "-module-abi-name",
+      "name" : "-module-abi-name"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "If a source file imports or references module <alias_name>, the <underlying_name> is used for the contents of the file",
+      "insert" : "-module-alias",
+      "name" : "-module-alias"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Specifies the Clang module cache path",
+      "insert" : "-module-cache-path",
+      "name" : "-module-cache-path"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Library to link against when using this module",
+      "insert" : "-module-link-name",
+      "name" : "-module-link-name"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Name of the module to build",
+      "insert" : "-module-name",
+      "name" : "-module-name"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Do not print diagnostics in color",
+      "insert" : "-no-color-diagnostics",
+      "name" : "-no-color-diagnostics"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Don't treat warnings as error",
+      "insert" : "-no-warnings-as-errors",
+      "name" : "-no-warnings-as-errors"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Don't search the standard library import path for modules",
+      "insert" : "-nostdimport",
+      "name" : "-nostdimport"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Enable multi-threading and specify number of threads",
+      "insert" : "-num-threads",
+      "name" : "-num-threads"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Compile without any optimization",
+      "insert" : "-Onone",
+      "name" : "-Onone"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Compile with optimizations and target small code size",
+      "insert" : "-Osize",
+      "name" : "-Osize"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Compile with optimizations and remove runtime safety checks",
+      "insert" : "-Ounchecked",
+      "name" : "-Ounchecked"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Compile with optimizations",
+      "insert" : "-O",
+      "name" : "-O"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Apply debug prefix mappings to serialized debug info in Swiftmodule files",
+      "insert" : "-prefix-serialized-debugging-options",
+      "name" : "-prefix-serialized-debugging-options"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Pretty-print the output JSON",
+      "insert" : "-pretty-print",
+      "name" : "-pretty-print"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Include educational notes in printed diagnostic output, if available",
+      "insert" : "-print-educational-notes",
+      "name" : "-print-educational-notes"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Print target information for the given target <triple>, such as x86_64-apple-macos10.9",
+      "insert" : "-print-target-info",
+      "name" : "-print-target-info"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Emit a remark if a cross-import of a module is triggered",
+      "insert" : "-Rcross-import",
+      "name" : "-Rcross-import"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Remove runtime safety checks",
+      "insert" : "-remove-runtime-asserts",
+      "name" : "-remove-runtime-asserts"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Control usage of experimental generic signature minimization",
+      "insert" : "-requirement-machine-abstract-signatures",
+      "name" : "-requirement-machine-abstract-signatures"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Control usage of experimental generic signature minimization",
+      "insert" : "-requirement-machine-inferred-signatures",
+      "name" : "-requirement-machine-inferred-signatures"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Control usage of experimental protocol requirement signature minimization",
+      "insert" : "-requirement-machine-protocol-signatures",
+      "name" : "-requirement-machine-protocol-signatures"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Emit a remark and file path of each loaded module",
+      "insert" : "-Rmodule-loading",
+      "name" : "-Rmodule-loading"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Report missed transformations by optimization passes whose name matches the given POSIX regular expression",
+      "insert" : "-Rpass-missed",
+      "name" : "-Rpass-missed"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Report performed transformations by optimization passes whose name matches the given POSIX regular expression",
+      "insert" : "-Rpass",
+      "name" : "-Rpass"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Link compatibility library for Swift runtime version, or 'none'",
+      "insert" : "-runtime-compatibility-version",
+      "name" : "-runtime-compatibility-version"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Only include passes which match a specified regular expression in the generated optimization record (by default, include all passes)",
+      "insert" : "-save-optimization-record-passes",
+      "name" : "-save-optimization-record-passes"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Specify the file name of any generated optimization record",
+      "insert" : "-save-optimization-record-path",
+      "name" : "-save-optimization-record-path"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Generate an optimization record file in a specific format",
+      "insert" : "-save-optimization-record",
+      "name" : "-save-optimization-record"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Generate a YAML optimization record file",
+      "insert" : "-save-optimization-record",
+      "name" : "-save-optimization-record"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Compile against a specific SDK",
+      "insert" : "-sdk",
+      "name" : "-sdk"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Emit a serialized diagnostics file",
+      "insert" : "-serialize-diagnostics-path",
+      "name" : "-serialize-diagnostics-path"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Statically link the executable",
+      "insert" : "-static-executable",
+      "name" : "-static-executable"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Statically link the Swift standard library",
+      "insert" : "-static-stdlib",
+      "name" : "-static-stdlib"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Specify the how strict concurrency checking will be",
+      "insert" : "-strict-concurrency",
+      "name" : "-strict-concurrency"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Suppress all warnings",
+      "insert" : "-suppress-warnings",
+      "name" : "-suppress-warnings"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Mode for staging isa/super signing",
+      "insert" : "-swift-isa-ptrauth-mode",
+      "name" : "-swift-isa-ptrauth-mode"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Mode for staging pointer authentication",
+      "insert" : "-swift-ptrauth-mode",
+      "name" : "-swift-ptrauth-mode"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Interpret input according to a specific Swift language version number",
+      "insert" : "-swift-version",
+      "name" : "-swift-version"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Generate code for a particular CPU variant",
+      "insert" : "-target-cpu",
+      "name" : "-target-cpu"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Require inlinable code with no '@available' attribute to back-deploy to this version of the '-target' OS",
+      "insert" : "-target-min-inlining-version",
+      "name" : "-target-min-inlining-version"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Generate 'zippered' code for macCatalyst that can run on the specified variant target triple in addition to the main -target triple",
+      "insert" : "-target-variant",
+      "name" : "-target-variant"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Generate code for the given target <triple>, such as x86_64-apple-macos10.9",
+      "insert" : "-target",
+      "name" : "-target"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Specifies the linker to be used",
+      "insert" : "-use-ld",
+      "name" : "-use-ld"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Module version specified from Swift module authors",
+      "insert" : "-user-module-version",
+      "name" : "-user-module-version"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Add directory to VFS overlay file",
+      "insert" : "-vfsoverlay",
+      "name" : "-vfsoverlay"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Show commands to run and use verbose output",
+      "insert" : "-v",
+      "name" : "-v"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Warn about code that is unsafe according to the Swift Concurrency model and will become ill-formed in a future language version",
+      "insert" : "-warn-concurrency",
+      "name" : "-warn-concurrency"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Warn about implicit overrides of protocol members",
+      "insert" : "-warn-implicit-overrides",
+      "name" : "-warn-implicit-overrides"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Warn about deprecated @objc inference in Swift 3 for every declaration that will no longer be inferred as @objc in Swift 4",
+      "insert" : "-warn-swift3-objc-inference-complete",
+      "name" : "-warn-swift3-objc-inference-complete"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Warn about deprecated @objc inference in Swift 3 based on direct uses of the Objective-C entrypoint",
+      "insert" : "-warn-swift3-objc-inference-minimal",
+      "name" : "-warn-swift3-objc-inference-minimal"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Treat warnings as errors",
+      "insert" : "-warnings-as-errors",
+      "name" : "-warnings-as-errors"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Resolve file paths relative to the specified directory",
+      "insert" : "-working-directory",
+      "name" : "-working-directory"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Pass <arg> to the C/C++/Objective-C compiler",
+      "insert" : "-Xcc",
+      "name" : "-Xcc"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Specifies an option which should be passed to the linker",
+      "insert" : "-Xlinker",
+      "name" : "-Xlinker"
+    }
+  ],
+  "subcommands" : [
+    {
+      "children" : [
+        {
+          "children" : [
+
+          ],
+          "description" : "Build both source and test targets",
+          "insert" : "--build-tests",
+          "name" : "--build-tests"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Print the binary output path",
+          "insert" : "--show-bin-path",
+          "name" : "--show-bin-path"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Build the specified target",
+          "insert" : "--target",
+          "name" : "--target"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Build the specified product",
+          "insert" : "--product",
+          "name" : "--product"
+        }
+      ],
+      "description" : "Build sources into binary products",
+      "insert" : "build",
+      "name" : "build"
+    },
+    {
+      "children" : [
+        {
+          "children" : [
+
+          ],
+          "description" : "Skip building the executable product",
+          "insert" : "--skip-build",
+          "name" : "--skip-build"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Build both source and test targets",
+          "insert" : "--build-tests",
+          "name" : "--build-tests"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Launch Swift REPL for the package",
+          "insert" : "--repl",
+          "name" : "--repl"
+        }
+      ],
+      "description" : "Build and run an executable product",
+      "insert" : "run",
+      "name" : "run"
+    },
+    {
+      "children" : [
+        {
+          "children" : [
+
+          ],
+          "description" : "Skip building the test target",
+          "insert" : "--skip-build",
+          "name" : "--skip-build"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Run the tests in parallel",
+          "insert" : "--parallel",
+          "name" : "--parallel"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Number of tests to execute in parallel",
+          "insert" : "--num-workers",
+          "name" : "--num-workers"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Lists test methods in specifier format",
+          "insert" : "-l",
+          "name" : "-l"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Lists test methods in specifier format",
+          "insert" : "--list-tests",
+          "name" : "--list-tests"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Print the path of the exported code coverage JSON file",
+          "insert" : "--show-codecov-path",
+          "name" : "--show-codecov-path"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "",
+          "insert" : "-s",
+          "name" : "-s"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "",
+          "insert" : "--specifier",
+          "name" : "--specifier"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Run test cases matching regular expression",
+          "insert" : "--filter",
+          "name" : "--filter"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Skip test cases matching regular expression",
+          "insert" : "--skip",
+          "name" : "--skip"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Path where the xUnit xml file should be generated",
+          "insert" : "--xunit-output",
+          "name" : "--xunit-output"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Test the specified product",
+          "insert" : "--test-product",
+          "name" : "--test-product"
+        }
+      ],
+      "description" : "Build and run tests",
+      "insert" : "test",
+      "name" : "test"
+    },
+    {
+      "children" : [
+        {
+          "children" : [
+
+          ],
+          "description" : "Delete build artifacts",
+          "insert" : "clean",
+          "name" : "clean"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Purge the global repository cache",
+          "insert" : "purge-cache",
+          "name" : "purge-cache"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Reset the complete cache/build directory",
+          "insert" : "reset",
+          "name" : "reset"
+        },
+        {
+          "children" : [
+            {
+              "children" : [
+
+              ],
+              "description" : "Display the list of dependencies that can be updated",
+              "insert" : "-n",
+              "name" : "-n"
+            },
+            {
+              "children" : [
+
+              ],
+              "description" : "Display the list of dependencies that can be updated",
+              "insert" : "-dry-run",
+              "name" : "-dry-run"
+            }
+          ],
+          "description" : "Update package dependencies",
+          "insert" : "update",
+          "name" : "update"
+        },
+        {
+          "children" : [
+            {
+              "children" : [
+
+              ],
+              "description" : "The output type",
+              "insert" : "--type",
+              "name" : "--type"
+            }
+          ],
+          "description" : "Describe the current package",
+          "insert" : "describe",
+          "name" : "describe"
+        },
+        {
+          "children" : [
+            {
+              "children" : [
+
+              ],
+              "description" : "The package type",
+              "insert" : "--type",
+              "name" : "--type"
+            },
+            {
+              "children" : [
+
+              ],
+              "description" : "Provide custom package name",
+              "insert" : "--name",
+              "name" : "--name"
+            }
+          ],
+          "description" : "Initialize a new package",
+          "insert" : "init",
+          "name" : "init"
+        },
+        {
+          "children" : [
+            {
+              "children" : [
+
+              ],
+              "description" : "Invert the baseline which is helpful for determining API additions",
+              "insert" : "--invert-baseline",
+              "name" : "--invert-baseline"
+            }
+          ],
+          "description" : "Diagnose API-breaking changes to Swift modules in a package",
+          "insert" : "experimental-api-diff",
+          "name" : "experimental-api-diff"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Dump Symbol Graph",
+          "insert" : "dump-symbol-graph",
+          "name" : "dump-symbol-graph"
+        },
+        {
+          "children" : [
+            {
+              "children" : [
+
+              ],
+              "description" : "Preserve the internal structure of PIF",
+              "insert" : "--preserve-structure",
+              "name" : "--preserve-structure"
+            }
+          ],
+          "description" : "Dump PIF",
+          "insert" : "dump-pif",
+          "name" : "dump-pif"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Print parsed Package.swift as JSON",
+          "insert" : "dump-package",
+          "name" : "dump-package"
+        },
+        {
+          "children" : [
+            {
+              "children" : [
+
+              ],
+              "description" : "The revision to edit",
+              "insert" : "--revision",
+              "name" : "--revision"
+            },
+            {
+              "children" : [
+
+              ],
+              "description" : "The branch to create",
+              "insert" : "--branch",
+              "name" : "--branch"
+            },
+            {
+              "children" : [
+
+              ],
+              "description" : "Create or use the checkout at this path",
+              "insert" : "--path",
+              "name" : "--path"
+            }
+          ],
+          "description" : "Put a package in editable mode",
+          "insert" : "edit",
+          "name" : "edit"
+        },
+        {
+          "children" : [
+            {
+              "children" : [
+
+              ],
+              "description" : "Unedit the package even if it has uncommitted and unpushed changes",
+              "insert" : "--force",
+              "name" : "--force"
+            }
+          ],
+          "description" : "Remove a package from editable mode",
+          "insert" : "unedit",
+          "name" : "unedit"
+        },
+        {
+          "children" : [
+            {
+              "children" : [
+                {
+                  "children" : [
+
+                  ],
+                  "description" : "The package dependency url",
+                  "insert" : "--package-url",
+                  "name" : "--package-url"
+                },
+                {
+                  "children" : [
+
+                  ],
+                  "description" : "The original url",
+                  "insert" : "--original-url",
+                  "name" : "--original-url"
+                },
+                {
+                  "children" : [
+
+                  ],
+                  "description" : "The mirror url",
+                  "insert" : "--mirror-url",
+                  "name" : "--mirror-url"
+                }
+              ],
+              "description" : "Set a mirror for a dependency",
+              "insert" : "set-mirror",
+              "name" : "set-mirror"
+            },
+            {
+              "children" : [
+                {
+                  "children" : [
+
+                  ],
+                  "description" : "The package dependency url",
+                  "insert" : "--package-url",
+                  "name" : "--package-url"
+                },
+                {
+                  "children" : [
+
+                  ],
+                  "description" : "The original url",
+                  "insert" : "--original-url",
+                  "name" : "--original-url"
+                },
+                {
+                  "children" : [
+
+                  ],
+                  "description" : "The mirror url",
+                  "insert" : "--mirror-url",
+                  "name" : "--mirror-url"
+                }
+              ],
+              "description" : "Remove an existing mirror",
+              "insert" : "unset-mirror",
+              "name" : "unset-mirror"
+            },
+            {
+              "children" : [
+                {
+                  "children" : [
+
+                  ],
+                  "description" : "The package dependency url",
+                  "insert" : "--package-url",
+                  "name" : "--package-url"
+                },
+                {
+                  "children" : [
+
+                  ],
+                  "description" : "The original url",
+                  "insert" : "--original-url",
+                  "name" : "--original-url"
+                }
+              ],
+              "description" : "Print mirror configuration for the given package dependency",
+              "insert" : "get-mirror",
+              "name" : "get-mirror"
+            }
+          ],
+          "description" : "Manipulate configuration of the package",
+          "insert" : "config",
+          "name" : "config"
+        },
+        {
+          "children" : [
+            {
+              "children" : [
+
+              ],
+              "description" : "Show help information",
+              "insert" : "--help",
+              "name" : "--help"
+            },
+            {
+              "children" : [
+
+              ],
+              "description" : "Show help information",
+              "insert" : "-h",
+              "name" : "-h"
+            },
+            {
+              "children" : [
+
+              ],
+              "description" : "Show help information",
+              "insert" : "-help",
+              "name" : "-help"
+            },
+            {
+              "children" : [
+
+              ],
+              "description" : "Show the version",
+              "insert" : "--version",
+              "name" : "--version"
+            },
+            {
+              "children" : [
+
+              ],
+              "description" : "The branch to resolve at",
+              "insert" : "--branch",
+              "name" : "--branch"
+            },
+            {
+              "children" : [
+
+              ],
+              "description" : "The revision to resolve at",
+              "insert" : "--revision",
+              "name" : "--revision"
+            }
+          ],
+          "description" : "Resolve package dependencies",
+          "insert" : "resolve",
+          "name" : "resolve"
+        },
+        {
+          "children" : [
+            {
+              "children" : [
+
+              ],
+              "description" : "The format type",
+              "insert" : "--format",
+              "name" : "--format"
+            }
+          ],
+          "description" : "Print the resolved dependency graph",
+          "insert" : "show-dependencies",
+          "name" : "show-dependencies"
+        },
+        {
+          "children" : [
+            {
+              "children" : [
+
+              ],
+              "description" : "The format type",
+              "insert" : "--format",
+              "name" : "--format"
+            },
+            {
+              "children" : [
+
+              ],
+              "description" : "Set tools version of package to the current tools version in use",
+              "insert" : "--set-current",
+              "name" : "--set-current"
+            },
+            {
+              "children" : [
+
+              ],
+              "description" : "Set tools version of package to the given value",
+              "insert" : "--set",
+              "name" : "--set"
+            }
+          ],
+          "description" : "Manipulate tools version of the current package",
+          "insert" : "tools-version",
+          "name" : "tools-version"
+        },
+        {
+          "children" : [
+            {
+              "children" : [
+
+              ],
+              "description" : "Path to xcconfig file",
+              "insert" : "--xcconfig-overrides",
+              "name" : "--xcconfig-overrides"
+            },
+            {
+              "children" : [
+
+              ],
+              "description" : "Path where the Xcode project should be generated",
+              "insert" : "--output",
+              "name" : "--output"
+            },
+            {
+              "children" : [
+
+              ],
+              "description" : "Use the legacy scheme generator",
+              "insert" : "--legacy-scheme-generator",
+              "name" : "--legacy-scheme-generator"
+            },
+            {
+              "children" : [
+
+              ],
+              "description" : "Watch for changes to the Package manifest to regenerate the Xcode project",
+              "insert" : "--watch",
+              "name" : "--watch"
+            },
+            {
+              "children" : [
+
+              ],
+              "description" : "Do not add file references for extra files to the generated Xcode project",
+              "insert" : "--skip-extra-files",
+              "name" : "--skip-extra-files"
+            }
+          ],
+          "description" : "Generates an Xcode project (this command will be deprecated soon)",
+          "insert" : "generate-xcodeproj",
+          "name" : "generate-xcodeproj"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Compute the checksum for a binary artifact",
+          "insert" : "compute-checksum",
+          "name" : "compute-checksum"
+        },
+        {
+          "children" : [
+            {
+              "children" : [
+
+              ],
+              "description" : "The absolute or relative path for the generated source archive",
+              "insert" : "-o",
+              "name" : "-o"
+            },
+            {
+              "children" : [
+
+              ],
+              "description" : "The absolute or relative path for the generated source archive",
+              "insert" : "--output",
+              "name" : "--output"
+            }
+          ],
+          "description" : "Create a source archive for the package",
+          "insert" : "archive-source",
+          "name" : "archive-source"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Completion tool (for shell completions)",
+          "insert" : "completion-tool",
+          "name" : "completion-tool"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Pass a flag through to all C compiler invocations",
+          "insert" : "-Xcc",
+          "name" : "-Xcc"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Pass a flag through to all Swift compiler invocations",
+          "insert" : "-Xswiftc",
+          "name" : "-Xswiftc"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Pass a flag through to all linker invocations",
+          "insert" : "-Xlinker",
+          "name" : "-Xlinker"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Build with configuration (default: debug)",
+          "insert" : "-c",
+          "name" : "-c"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Build with configuration (default: debug)",
+          "insert" : "--configuration",
+          "name" : "--configuration"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Specify build/cache directory",
+          "insert" : "--build-path",
+          "name" : "--build-path"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Specify the shared cache directory",
+          "insert" : "--cache-path",
+          "name" : "--cache-path"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Enable the use of a shared cache when fetching repositories (default: enabled)",
+          "insert" : "--enable-repository-cache",
+          "name" : "--enable-repository-cache"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Disable the use of a shared cache when fetching repositories (default: enabled)",
+          "insert" : "--disable-repository-cache",
+          "name" : "--disable-repository-cache"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "The custom working directory that the tool should operate in",
+          "insert" : "-C",
+          "name" : "-C"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "The custom working directory that the tool should operate in",
+          "insert" : "--chdir",
+          "name" : "--chdir"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Change working directory before any other operation",
+          "insert" : "--package-path",
+          "name" : "--package-path"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "The path to the file containing multiroot package data. This is currently Xcode's workspace file",
+          "insert" : "--multiroot-data-file",
+          "name" : "--multiroot-data-file"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Enable prefetching in resolver which will kick off parallel git cloning (default: enabled)",
+          "insert" : "--enable-prefetching",
+          "name" : "--enable-prefetching"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Disable  prefetching in resolver which will kick off parallel git cloning (default: enabled)",
+          "insert" : "--disable-prefetching",
+          "name" : "--disable-prefetching"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Increase verbosity of informational output",
+          "insert" : "-v",
+          "name" : "-v"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Increase verbosity of informational output",
+          "insert" : "--verbose",
+          "name" : "--verbose"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Disable using the sandbox when executing subprocesses",
+          "insert" : "--disable-sandbox",
+          "name" : "--disable-sandbox"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Caching mode of Package.swift manifests",
+          "insert" : "--manifest-cache",
+          "name" : "--manifest-cache"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Path to the compilation destination describing JSON file",
+          "insert" : "--destination",
+          "name" : "--destination"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "The compilation destination's target triple",
+          "insert" : "--triple",
+          "name" : "--triple"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Path to the compilation destination's SDK",
+          "insert" : "--sdk",
+          "name" : "--sdk"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Path to the compilation destination's toolchain",
+          "insert" : "--toolchain",
+          "name" : "--toolchain"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Link Swift stdlib statically (default: false)",
+          "insert" : "--static-swift-stdlib",
+          "name" : "--static-swift-stdlib"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Don't link Swift stdlib statically (default: false)",
+          "insert" : "--no-static-swift-stdlib",
+          "name" : "--no-static-swift-stdlib"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Skip updating dependencies from their remote during a resolution",
+          "insert" : "--skip-update",
+          "name" : "--skip-update"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Turn on runtime checks for erroneous behavior",
+          "insert" : "--sanitize",
+          "name" : "--sanitize"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Enable code coverage (default: disabled)",
+          "insert" : "--enable-code-coverage",
+          "name" : "--enable-code-coverage"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Disable code coverage (default: disabled)",
+          "insert" : "--disable-code-coverage",
+          "name" : "--disable-code-coverage"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Only use versions from the Package.resolved file and fail resolution if it is out-of-date",
+          "insert" : "--force-resolved-versions",
+          "name" : "--force-resolved-versions"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Only use versions from the Package.resolved file and fail resolution if it is out-of-date",
+          "insert" : "--disable-automatic-resolution",
+          "name" : "--disable-automatic-resolution"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Only use versions from the Package.resolved file and fail resolution if it is out-of-date",
+          "insert" : "--only-use-versions-from-resolved-file",
+          "name" : "--only-use-versions-from-resolved-file"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Enable or disable indexing-while-building feature (default: auto)",
+          "insert" : "--auto-index-store",
+          "name" : "--auto-index-store"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Enable indexing-while-building feature (default: auto)",
+          "insert" : "--enable-index-store",
+          "name" : "--enable-index-store"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Disable indexing-while-building feature (default: auto)",
+          "insert" : "--disable-index-store",
+          "name" : "--disable-index-store"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Whether to enable generation of `.swiftinterface`s alongside `.swiftmodule`s",
+          "insert" : "--enable-parseable-module-interfaces",
+          "name" : "--enable-parseable-module-interfaces"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Write dependency resolver trace to a file",
+          "insert" : "--trace-resolver",
+          "name" : "--trace-resolver"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "The number of jobs to spawn in parallel during the build process",
+          "insert" : "-j",
+          "name" : "-j"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "The number of jobs to spawn in parallel during the build process",
+          "insert" : "--jobs",
+          "name" : "--jobs"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Whether to enable llbuild manifest caching (default: enabled)",
+          "insert" : "--enable-build-manifest-caching",
+          "name" : "--enable-build-manifest-caching"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Whether to disable llbuild manifest caching (default: enabled)",
+          "insert" : "--disable-build-manifest-caching",
+          "name" : "--disable-build-manifest-caching"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Emit the Swift module separately from the object files",
+          "insert" : "--emit-swift-module-separately",
+          "name" : "--emit-swift-module-separately"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Whether to use the integrated Swift driver rather than shelling out to a separate process",
+          "insert" : "--use-integrated-swift-driver",
+          "name" : "--use-integrated-swift-driver"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Whether to use the explicit module build flow (with the integrated driver)",
+          "insert" : "--experimental-explicit-module-build",
+          "name" : "--experimental-explicit-module-build"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Write the command graph for the build manifest as a graphviz file",
+          "insert" : "--print-manifest-job-graph",
+          "name" : "--print-manifest-job-graph"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "The build system to use (default: native)",
+          "insert" : "--build-system",
+          "name" : "--build-system"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Whether to load .netrc files for authenticating with remote servers when downloading binary artifacts or communicating with a registry",
+          "insert" : "--netrc",
+          "name" : "--netrc"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "The path to the .netrc file used when `netrc` is `true`",
+          "insert" : "--netrc-file",
+          "name" : "--netrc-file"
+        }
+      ],
+      "description" : "Perform operations on Swift packages",
+      "insert" : "package",
+      "name" : "package"
+    }
+  ]
+}

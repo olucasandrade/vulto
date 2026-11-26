@@ -1,0 +1,2888 @@
+{
+  "description" : "Package manager for macOS",
+  "name" : "brew",
+  "options" : [
+    {
+      "children" : [
+
+      ],
+      "description" : "The current Homebrew version",
+      "insert" : "--version",
+      "name" : "--version"
+    }
+  ],
+  "subcommands" : [
+    {
+      "children" : [
+        {
+          "children" : [
+
+          ],
+          "description" : "List only formulae, or treat all named arguments as formulae",
+          "insert" : "--formula",
+          "name" : "--formula"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "List only formulae, or treat all named arguments as formulae",
+          "insert" : "--formulae",
+          "name" : "--formulae"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "List only casks, or treat all named arguments as casks",
+          "insert" : "--cask",
+          "name" : "--cask"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "List only casks, or treat all named arguments as casks",
+          "insert" : "--casks",
+          "name" : "--casks"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "List files in Homebrew's prefix not installed by Homebrew. (disabled; replaced by brew --prefix --unbrewed)",
+          "insert" : "--unbrewed",
+          "name" : "--unbrewed"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Print formulae with fully-qualified names. Unless --full-name, --versions or",
+          "insert" : "--full-name",
+          "name" : "--full-name"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "List only pinned formulae, or only the specified (pinned) formulae if formula are provided",
+          "insert" : "--pinned",
+          "name" : "--pinned"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Show the version number for installed formulae, or only the specified formulae if formula are provided",
+          "insert" : "--versions",
+          "name" : "--versions"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Only show formulae with multiple versions installed",
+          "insert" : "--multiple",
+          "name" : "--multiple"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "List only pinned formulae, or only the specified (pinned) formulae if formula are provided. See also pin, unpin",
+          "insert" : "--pinned",
+          "name" : "--pinned"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Force output to be one entry per line. This is the default when output is not to a terminal",
+          "insert" : "-1",
+          "name" : "-1"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "List formulae and/or casks in long format. Has no effect when a formula or cask name is passed as an argument",
+          "insert" : "-l",
+          "name" : "-l"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Reverse the order of the formulae and/or casks sort to list the oldest entries first. Has no effect when a formula or cask name is passed as an argument",
+          "insert" : "-r",
+          "name" : "-r"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Sort formulae and/or casks by time modified, listing most recently modified first. Has no effect when a formula or cask name is passed as an argument",
+          "insert" : "-t",
+          "name" : "-t"
+        }
+      ],
+      "description" : "List all installed formulae",
+      "insert" : "list",
+      "name" : "list"
+    },
+    {
+      "children" : [
+        {
+          "children" : [
+
+          ],
+          "description" : "List only formulae, or treat all named arguments as formulae",
+          "insert" : "--formula",
+          "name" : "--formula"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "List only casks, or treat all named arguments as casks",
+          "insert" : "--cask",
+          "name" : "--cask"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "List files in Homebrew's prefix not installed by Homebrew. (disabled; replaced by brew --prefix --unbrewed)",
+          "insert" : "--unbrewed",
+          "name" : "--unbrewed"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Print formulae with fully-qualified names. Unless --full-name, --versions or",
+          "insert" : "--full-name",
+          "name" : "--full-name"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "List only pinned formulae, or only the specified (pinned) formulae if formula are provided",
+          "insert" : "--pinned",
+          "name" : "--pinned"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Show the version number for installed formulae, or only the specified formulae if formula are provided",
+          "insert" : "--versions",
+          "name" : "--versions"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Only show formulae with multiple versions installed",
+          "insert" : "--multiple",
+          "name" : "--multiple"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "List only pinned formulae, or only the specified (pinned) formulae if formula are provided",
+          "insert" : "--pinned",
+          "name" : "--pinned"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Force output to be one entry per line. This is the default when output is not to a terminal",
+          "insert" : "-1",
+          "name" : "-1"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "List formulae and/or casks in long format. Has no effect when a formula or cask name is passed as an argument",
+          "insert" : "-l",
+          "name" : "-l"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Reverse the order of the formulae and/or casks sort to list the oldest entries first. Has no effect when a formula or cask name is passed as an argument",
+          "insert" : "-r",
+          "name" : "-r"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Sort formulae and/or casks by time modified, listing most recently modified first. Has no effect when a formula or cask name is passed as an argument",
+          "insert" : "-t",
+          "name" : "-t"
+        }
+      ],
+      "description" : "List all installed formulae",
+      "insert" : "ls",
+      "name" : "ls"
+    },
+    {
+      "children" : [
+        {
+          "children" : [
+
+          ],
+          "description" : "Show manually installed formula",
+          "insert" : "-r",
+          "name" : "-r"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Show manually installed formula",
+          "insert" : "--installed-on-request",
+          "name" : "--installed-on-request"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Show installed formula as dependencies",
+          "insert" : "-p",
+          "name" : "-p"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Show installed formula as dependencies",
+          "insert" : "--installed-as-dependency",
+          "name" : "--installed-as-dependency"
+        }
+      ],
+      "description" : "List installed formulae that are not dependencies of another installed formula",
+      "insert" : "leaves",
+      "name" : "leaves"
+    },
+    {
+      "children" : [
+        {
+          "children" : [
+
+          ],
+          "description" : "List all audit methods",
+          "insert" : "--list-checks",
+          "name" : "--list-checks"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Enable debugging and profiling of audit methods",
+          "insert" : "-D",
+          "name" : "-D"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Enable debugging and profiling of audit methods",
+          "insert" : "--audit-debug",
+          "name" : "--audit-debug"
+        }
+      ],
+      "description" : "Check your system for potential problems",
+      "insert" : "doctor",
+      "name" : "doctor"
+    },
+    {
+      "children" : [
+        {
+          "children" : [
+
+          ],
+          "description" : "List only casks, or treat all named arguments as casks",
+          "insert" : "--cask",
+          "name" : "--cask"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "List only casks, or treat all named arguments as casks",
+          "insert" : "--casks",
+          "name" : "--casks"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "List global Homebrew analytics data or, if specified, installation and build error data for formula",
+          "insert" : "--analytics",
+          "name" : "--analytics"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "How many days of analytics data to retrieve",
+          "insert" : "--days",
+          "name" : "--days"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Which type of analytics data to retrieve",
+          "insert" : "--category",
+          "name" : "--category"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Open the GitHub source page for formula in a browser",
+          "insert" : "--github",
+          "name" : "--github"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Print a JSON representation",
+          "insert" : "--json",
+          "name" : "--json"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Print JSON of formulae that are currently installed",
+          "insert" : "--installed",
+          "name" : "--installed"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Print JSON of all available formulae",
+          "insert" : "--all",
+          "name" : "--all"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Show more verbose analytics data for formulae",
+          "insert" : "-v",
+          "name" : "-v"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Show more verbose analytics data for formulae",
+          "insert" : "--verbose",
+          "name" : "--verbose"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Treat all named arguments as formulae",
+          "insert" : "--formula",
+          "name" : "--formula"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Treat all named arguments as casks",
+          "insert" : "--cash",
+          "name" : "--cash"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Display any debugging information",
+          "insert" : "-d",
+          "name" : "-d"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Display any debugging information",
+          "insert" : "--debug",
+          "name" : "--debug"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "List only the names of outdated kegs",
+          "insert" : "-q",
+          "name" : "-q"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "List only the names of outdated kegs",
+          "insert" : "--quiet",
+          "name" : "--quiet"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Get help with services command",
+          "insert" : "-h",
+          "name" : "-h"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Get help with services command",
+          "insert" : "--help",
+          "name" : "--help"
+        }
+      ],
+      "description" : "Display brief statistics for your Homebrew installation",
+      "insert" : "abv",
+      "name" : "abv"
+    },
+    {
+      "children" : [
+        {
+          "children" : [
+
+          ],
+          "description" : "List only casks, or treat all named arguments as casks",
+          "insert" : "--cask",
+          "name" : "--cask"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "List only casks, or treat all named arguments as casks",
+          "insert" : "--casks",
+          "name" : "--casks"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "List global Homebrew analytics data or, if specified, installation and build error data for formula",
+          "insert" : "--analytics",
+          "name" : "--analytics"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "How many days of analytics data to retrieve",
+          "insert" : "--days",
+          "name" : "--days"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Which type of analytics data to retrieve",
+          "insert" : "--category",
+          "name" : "--category"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Open the GitHub source page for formula in a browser",
+          "insert" : "--github",
+          "name" : "--github"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Print a JSON representation",
+          "insert" : "--json",
+          "name" : "--json"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Print JSON of formulae that are currently installed",
+          "insert" : "--installed",
+          "name" : "--installed"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Print JSON of all available formulae",
+          "insert" : "--all",
+          "name" : "--all"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Show more verbose analytics data for formulae",
+          "insert" : "-v",
+          "name" : "-v"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Show more verbose analytics data for formulae",
+          "insert" : "--verbose",
+          "name" : "--verbose"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Treat all named arguments as formulae",
+          "insert" : "--formula",
+          "name" : "--formula"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Treat all named arguments as casks",
+          "insert" : "--cash",
+          "name" : "--cash"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Display any debugging information",
+          "insert" : "-d",
+          "name" : "-d"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Display any debugging information",
+          "insert" : "--debug",
+          "name" : "--debug"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "List only the names of outdated kegs",
+          "insert" : "-q",
+          "name" : "-q"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "List only the names of outdated kegs",
+          "insert" : "--quiet",
+          "name" : "--quiet"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Get help with services command",
+          "insert" : "-h",
+          "name" : "-h"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Get help with services command",
+          "insert" : "--help",
+          "name" : "--help"
+        }
+      ],
+      "description" : "Display brief statistics for your Homebrew installation",
+      "insert" : "info",
+      "name" : "info"
+    },
+    {
+      "children" : [
+        {
+          "children" : [
+
+          ],
+          "description" : "Always do a slower, full update check",
+          "insert" : "-f",
+          "name" : "-f"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Always do a slower, full update check",
+          "insert" : "--force",
+          "name" : "--force"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Print the directories checked and git operations performed",
+          "insert" : "-v",
+          "name" : "-v"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Print the directories checked and git operations performed",
+          "insert" : "--verbose",
+          "name" : "--verbose"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Display a trace of all shell commands as they are executed",
+          "insert" : "-d",
+          "name" : "-d"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Display a trace of all shell commands as they are executed",
+          "insert" : "--debug",
+          "name" : "--debug"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Show help message",
+          "insert" : "-h",
+          "name" : "-h"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Show help message",
+          "insert" : "--help",
+          "name" : "--help"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Use git merge to apply updates (rather than git rebase)",
+          "insert" : "--merge",
+          "name" : "--merge"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Run on auto-updates (e.g. before brew install). Skips some slower steps",
+          "insert" : "--preinstall",
+          "name" : "--preinstall"
+        }
+      ],
+      "description" : "Fetch the newest version of Homebrew and all formulae",
+      "insert" : "update",
+      "name" : "update"
+    },
+    {
+      "children" : [
+        {
+          "children" : [
+
+          ],
+          "description" : "Display any debugging information",
+          "insert" : "-d",
+          "name" : "-d"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Display any debugging information",
+          "insert" : "--debug",
+          "name" : "--debug"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "List only the names of outdated kegs",
+          "insert" : "-q",
+          "name" : "-q"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "List only the names of outdated kegs",
+          "insert" : "--quiet",
+          "name" : "--quiet"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Include detailed version information",
+          "insert" : "-v",
+          "name" : "-v"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Include detailed version information",
+          "insert" : "--verbose",
+          "name" : "--verbose"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Show help message for the outdated command",
+          "insert" : "-h",
+          "name" : "-h"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Show help message for the outdated command",
+          "insert" : "--help",
+          "name" : "--help"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "List only outdated casks",
+          "insert" : "--cask",
+          "name" : "--cask"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Fetch the upstream repository to detect if the HEAD installation of the formula is outdated",
+          "insert" : "--fetch-HEAD",
+          "name" : "--fetch-HEAD"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "List only outdated formulae",
+          "insert" : "--formula",
+          "name" : "--formula"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Print outdated casks with auto_updates or version :latest",
+          "insert" : "--greedy",
+          "name" : "--greedy"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Print outdated casks including those with version :latest",
+          "insert" : "--greedy-latest",
+          "name" : "--greedy-latest"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Print outdated casks including those with auto_updates true",
+          "insert" : "--greedy-auto-updates",
+          "name" : "--greedy-auto-updates"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Print output in JSON format",
+          "insert" : "--json",
+          "name" : "--json"
+        }
+      ],
+      "description" : "List installed casks and formulae that have an updated version available",
+      "insert" : "outdated",
+      "name" : "outdated"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Pin formula, preventing them from being upgraded",
+      "insert" : "pin",
+      "name" : "pin"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Unpin formula, allowing them to be upgraded",
+      "insert" : "unpin",
+      "name" : "unpin"
+    },
+    {
+      "children" : [
+        {
+          "children" : [
+
+          ],
+          "description" : "If brewing fails, open an interactive debugging session with access to IRB or a shell inside the temporary build directory",
+          "insert" : "-d",
+          "name" : "-d"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "If brewing fails, open an interactive debugging session with access to IRB or a shell inside the temporary build directory",
+          "insert" : "--debug",
+          "name" : "--debug"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Install formulae without checking for previously installed keg-only or non-migrated versions. When installing casks, overwrite existing files (binaries and symlinks are excluded, unless originally from the same cask)",
+          "insert" : "-f",
+          "name" : "-f"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Install formulae without checking for previously installed keg-only or non-migrated versions. When installing casks, overwrite existing files (binaries and symlinks are excluded, unless originally from the same cask)",
+          "insert" : "--force",
+          "name" : "--force"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Print the verification and postinstall steps",
+          "insert" : "-v",
+          "name" : "-v"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Print the verification and postinstall steps",
+          "insert" : "--verbose",
+          "name" : "--verbose"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Show what would be upgraded, but do not actually upgrade anything",
+          "insert" : "-n",
+          "name" : "-n"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Show what would be upgraded, but do not actually upgrade anything",
+          "insert" : "--dry-run",
+          "name" : "--dry-run"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Compile formula from source even if a bottle is provided. Dependencies will still be installed from bottles if they are available",
+          "insert" : "-s",
+          "name" : "-s"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Compile formula from source even if a bottle is provided. Dependencies will still be installed from bottles if they are available",
+          "insert" : "--build-from-source",
+          "name" : "--build-from-source"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Download and patch formula, then open a shell",
+          "insert" : "-i",
+          "name" : "-i"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Download and patch formula, then open a shell",
+          "insert" : "--interactive",
+          "name" : "--interactive"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Create a Git repository",
+          "insert" : "-g",
+          "name" : "-g"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Create a Git repository",
+          "insert" : "--git",
+          "name" : "--git"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Make some output more quiet",
+          "insert" : "-q",
+          "name" : "-q"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Make some output more quiet",
+          "insert" : "--quiet",
+          "name" : "--quiet"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Show this message",
+          "insert" : "-h",
+          "name" : "-h"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Show this message",
+          "insert" : "--help",
+          "name" : "--help"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Treat all named arguments as formulae. If no named arguments are specified, upgrade only outdated formulae",
+          "insert" : "--formula",
+          "name" : "--formula"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Treat all named arguments as formulae. If no named arguments are specified, upgrade only outdated formulae",
+          "insert" : "--formulae",
+          "name" : "--formulae"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Disabled other than for internal Homebrew use",
+          "insert" : "--env",
+          "name" : "--env"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "An unsupported Homebrew development flag to skip installing any dependencies of any kind. If the dependencies are not already present, the formula will have issues. If you're not developing Homebrew, consider adjusting your PATH rather than using this flag",
+          "insert" : "--ignore-dependencies",
+          "name" : "--ignore-dependencies"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Install the dependencies with specified options but do not install the formula itself",
+          "insert" : "--only-dependencies",
+          "name" : "--only-dependencies"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Attempt to compile using the specified compiler, which should be the name of the compiler's executable",
+          "insert" : "--cc",
+          "name" : "--cc"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Install from a bottle if it exists for the current or newest version of macOS, even if it would not normally be used for installation",
+          "insert" : "--force-bottle",
+          "name" : "--force-bottle"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Install testing dependencies required to run brew test formula",
+          "insert" : "--include-test",
+          "name" : "--include-test"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "If formula defines it, install the HEAD version, aka. main, trunk, unstable, master",
+          "insert" : "--HEAD",
+          "name" : "--HEAD"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Fetch the upstream repository to detect if the HEAD installation of the formula is outdated. Otherwise, the repository's HEAD will only be checked for updates when a new stable or development version has been released",
+          "insert" : "--fetch-HEAD",
+          "name" : "--fetch-HEAD"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Set a successful exit status even if pinned formulae are not upgraded",
+          "insert" : "--ignore-pinned",
+          "name" : "--ignore-pinned"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Retain the temporary files created during installation",
+          "insert" : "--keep-tmp",
+          "name" : "--keep-tmp"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Prepare the formula for eventual bottling during installation, skipping any post-install steps",
+          "insert" : "--build-bottle",
+          "name" : "--build-bottle"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Optimise bottles for the specified architecture rather than the oldest architecture supported by the version of macOS the bottles are built on",
+          "insert" : "--bottle-arch",
+          "name" : "--bottle-arch"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Print install times for each formula at the end of the run",
+          "insert" : "--display-times",
+          "name" : "--display-times"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Treat all named arguments as casks. If no named arguments are specified, upgrade only outdated casks",
+          "insert" : "--cask",
+          "name" : "--cask"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Treat all named arguments as casks. If no named arguments are specified, upgrade only outdated casks",
+          "insert" : "--casks",
+          "name" : "--casks"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Disable/enable linking of helper executables (default: enabled)",
+          "insert" : "--binaries",
+          "name" : "--binaries"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Disable/enable linking of helper executables (default: enabled)",
+          "insert" : "--no-binaries",
+          "name" : "--no-binaries"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Require all casks to have a checksum",
+          "insert" : "--require-sha",
+          "name" : "--require-sha"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Disable/enable quarantining of downloads (default: enabled)",
+          "insert" : "--quarantine",
+          "name" : "--quarantine"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Disable/enable quarantining of downloads (default: enabled)",
+          "insert" : "--no-quarantine",
+          "name" : "--no-quarantine"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Skip installing cask dependencies",
+          "insert" : "--skip-cask-deps",
+          "name" : "--skip-cask-deps"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Also include casks with auto_updates true or version :latest",
+          "insert" : "--greedy",
+          "name" : "--greedy"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Also include casks with version :latest",
+          "insert" : "--greedy-latest",
+          "name" : "--greedy-latest"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Also include casks with auto_updates true",
+          "insert" : "--greedy-auto-updates",
+          "name" : "--greedy-auto-updates"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Target location for Applications (default: /Applications)",
+          "insert" : "--appdir",
+          "name" : "--appdir"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Target location for Color Pickers (default: ~/Library/ColorPickers)",
+          "insert" : "--colorpickerdir",
+          "name" : "--colorpickerdir"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Target location for Preference Panes (default: ~/Library/PreferencePanes)",
+          "insert" : "--prefpanedir",
+          "name" : "--prefpanedir"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Target location for QuickLook Plugins (default: ~/Library/QuickLook)",
+          "insert" : "--qlplugindir",
+          "name" : "--qlplugindir"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Target location for Spotlight Plugins (default: ~/Library/Spotlight)",
+          "insert" : "--mdimporterdir",
+          "name" : "--mdimporterdir"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Target location for Dictionaries (default: ~/Library/Dictionaries)",
+          "insert" : "--dictionarydir",
+          "name" : "--dictionarydir"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Target location for Fonts (default: ~/Library/Fonts)",
+          "insert" : "--fontdir",
+          "name" : "--fontdir"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Target location for Services (default: ~/Library/Services)",
+          "insert" : "--servicedir",
+          "name" : "--servicedir"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Target location for Input Methods (default: ~/Library/Input Methods)",
+          "insert" : "--input-methoddir",
+          "name" : "--input-methoddir"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Target location for Internet Plugins (default: ~/Library/Internet Plug-Ins)",
+          "insert" : "--internet-plugindir",
+          "name" : "--internet-plugindir"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Target location for Audio Unit Plugins (default: ~/Library/Audio/Plug-Ins/Components)",
+          "insert" : "--audio-unit-plugindir",
+          "name" : "--audio-unit-plugindir"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Target location for VST Plugins (default: ~/Library/Audio/Plug-Ins/VST)",
+          "insert" : "--vst-plugindir",
+          "name" : "--vst-plugindir"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Target location for VST3 Plugins (default: ~/Library/Audio/Plug-Ins/VST3)",
+          "insert" : "--vst3-plugindir",
+          "name" : "--vst3-plugindir"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Target location for Screen Savers (default: ~/Library/Screen Savers)",
+          "insert" : "--screen-saverdir",
+          "name" : "--screen-saverdir"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Comma-separated list of language codes to prefer for cask installation. The first matching language is used, otherwise it reverts to the cask's default language. The default value is the language of your system",
+          "insert" : "--language",
+          "name" : "--language"
+        }
+      ],
+      "description" : "Upgrade outdated casks and outdated, unpinned formulae using the same options they were originally installed with, plus any appended brew formula options",
+      "insert" : "upgrade",
+      "name" : "upgrade"
+    },
+    {
+      "children" : [
+        {
+          "children" : [
+
+          ],
+          "description" : "Search online and locally for formulae",
+          "insert" : "--formula",
+          "name" : "--formula"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Search online and locally for casks",
+          "insert" : "--cask",
+          "name" : "--cask"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Search for formulae with a description matching text and casks with a name matching text",
+          "insert" : "--desc",
+          "name" : "--desc"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Search for GitHub pull requests containing text",
+          "insert" : "--pull-request",
+          "name" : "--pull-request"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Search for only open GitHub pull requests",
+          "insert" : "--open",
+          "name" : "--open"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Search for only closed GitHub pull requests",
+          "insert" : "--closed",
+          "name" : "--closed"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Search for text in the given database",
+          "insert" : "--repology",
+          "name" : "--repology"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Search for text in the given database",
+          "insert" : "--macports",
+          "name" : "--macports"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Search for text in the given database",
+          "insert" : "--fink",
+          "name" : "--fink"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Search for text in the given database",
+          "insert" : "--opensuse",
+          "name" : "--opensuse"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Search for text in the given database",
+          "insert" : "--fedora",
+          "name" : "--fedora"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Search for text in the given database",
+          "insert" : "--debian",
+          "name" : "--debian"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Search for text in the given database",
+          "insert" : "--ubuntu",
+          "name" : "--ubuntu"
+        }
+      ],
+      "description" : "Perform a substring search of cask tokens and formula names",
+      "insert" : "search",
+      "name" : "search"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Show Homebrew and system configuration info",
+      "insert" : "config",
+      "name" : "config"
+    },
+    {
+      "children" : [
+        {
+          "children" : [
+
+          ],
+          "description" : "Display any debugging information",
+          "insert" : "-d",
+          "name" : "-d"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Display any debugging information",
+          "insert" : "--debug",
+          "name" : "--debug"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Make some output more verbose",
+          "insert" : "-v",
+          "name" : "-v"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Make some output more verbose",
+          "insert" : "--verbose",
+          "name" : "--verbose"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Make some output more quiet",
+          "insert" : "-q",
+          "name" : "-q"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Make some output more quiet",
+          "insert" : "--quiet",
+          "name" : "--quiet"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Show this message",
+          "insert" : "-h",
+          "name" : "-h"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Show this message",
+          "insert" : "--help",
+          "name" : "--help"
+        }
+      ],
+      "description" : "Rerun the post install step for formula",
+      "insert" : "postinstall",
+      "name" : "postinstall"
+    },
+    {
+      "children" : [
+        {
+          "children" : [
+
+          ],
+          "description" : "Install formulae without checking for previously installed keg-only or non-migrated versions. When installing casks",
+          "insert" : "-f",
+          "name" : "-f"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Install formulae without checking for previously installed keg-only or non-migrated versions. When installing casks",
+          "insert" : "--force",
+          "name" : "--force"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Print the verification and postinstall steps",
+          "insert" : "-v",
+          "name" : "-v"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Print the verification and postinstall steps",
+          "insert" : "--verbose",
+          "name" : "--verbose"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Compile formula from source even if a bottle is provided. Dependencies will still be installed from bottles if they are available",
+          "insert" : "-s",
+          "name" : "-s"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Compile formula from source even if a bottle is provided. Dependencies will still be installed from bottles if they are available",
+          "insert" : "--build-from-source",
+          "name" : "--build-from-source"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Download and patch formula",
+          "insert" : "-i",
+          "name" : "-i"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Download and patch formula",
+          "insert" : "--interactive",
+          "name" : "--interactive"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Create a Git repository",
+          "insert" : "-g",
+          "name" : "-g"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Create a Git repository",
+          "insert" : "--git",
+          "name" : "--git"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Make some output more quiet",
+          "insert" : "-q",
+          "name" : "-q"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Make some output more quiet",
+          "insert" : "--quiet",
+          "name" : "--quiet"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Show this message",
+          "insert" : "-h",
+          "name" : "-h"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Show this message",
+          "insert" : "--help",
+          "name" : "--help"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Treat all named arguments as formulae",
+          "insert" : "--formula",
+          "name" : "--formula"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Disabled other than for internal Homebrew use",
+          "insert" : "--env",
+          "name" : "--env"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "An unsupported Homebrew development flag to skip installing any dependencies of any kind. If the dependencies are not already present, the formula will have issues. If you're not developing Homebrew, consider adjusting your PATH rather than using this flag",
+          "insert" : "--ignore-dependencies",
+          "name" : "--ignore-dependencies"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Install the dependencies with specified options but do not install the formula itself",
+          "insert" : "--only-dependencies",
+          "name" : "--only-dependencies"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Attempt to compile using the specified compiler, which should be the name of the compiler's executable",
+          "insert" : "--cc",
+          "name" : "--cc"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Install from a bottle if it exists for the current or newest version of macOS, even if it would not normally be used for installation",
+          "insert" : "--force-bottle",
+          "name" : "--force-bottle"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Install testing dependencies required to run brew test formula",
+          "insert" : "--include-test",
+          "name" : "--include-test"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "If formula defines it, install the HEAD version, aka. main, trunk, unstable, master",
+          "insert" : "--HEAD",
+          "name" : "--HEAD"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Fetch the upstream repository to detect if the HEAD installation of the formula is outdated. Otherwise, the repository's HEAD will only be checked for updates when a new stable or development version has been released",
+          "insert" : "--fetch-HEAD",
+          "name" : "--fetch-HEAD"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Retain the temporary files created during installation",
+          "insert" : "--keep-tmp",
+          "name" : "--keep-tmp"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Prepare the formula for eventual bottling during installation, skipping any post-install steps",
+          "insert" : "--build-bottle",
+          "name" : "--build-bottle"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Optimise bottles for the specified architecture rather than the oldest architecture supported by the version of macOS the bottles are built on",
+          "insert" : "--bottle-arch",
+          "name" : "--bottle-arch"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Print install times for each formula at the end of the run",
+          "insert" : "--display-times",
+          "name" : "--display-times"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "--casks Treat all named arguments as casks",
+          "insert" : "--cask",
+          "name" : "--cask"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Disable/enable linking of helper executables (default: enabled)",
+          "insert" : "--binaries",
+          "name" : "--binaries"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Disable/enable linking of helper executables (default: enabled)",
+          "insert" : "--no-binaries",
+          "name" : "--no-binaries"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Require all casks to have a checksum",
+          "insert" : "--require-sha",
+          "name" : "--require-sha"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Disable/enable quarantining of downloads (default: enabled)",
+          "insert" : "--quarantine",
+          "name" : "--quarantine"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Disable/enable quarantining of downloads (default: enabled)",
+          "insert" : "--no-quarantine",
+          "name" : "--no-quarantine"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Skip installing cask dependencies",
+          "insert" : "--skip-cask-deps",
+          "name" : "--skip-cask-deps"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Target location for Applications (default: /Applications)",
+          "insert" : "--appdir",
+          "name" : "--appdir"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Target location for Color Pickers (default: ~/Library/ColorPickers)",
+          "insert" : "--colorpickerdir",
+          "name" : "--colorpickerdir"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Target location for Preference Panes (default: ~/Library/PreferencePanes)",
+          "insert" : "--prefpanedir",
+          "name" : "--prefpanedir"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Target location for QuickLook Plugins (default: ~/Library/QuickLook)",
+          "insert" : "--qlplugindir",
+          "name" : "--qlplugindir"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Target location for Spotlight Plugins (default: ~/Library/Spotlight)",
+          "insert" : "--mdimporterdir",
+          "name" : "--mdimporterdir"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Target location for Dictionaries (default: ~/Library/Dictionaries)",
+          "insert" : "--dictionarydir",
+          "name" : "--dictionarydir"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Target location for Fonts (default: ~/Library/Fonts)",
+          "insert" : "--fontdir",
+          "name" : "--fontdir"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Target location for Services (default: ~/Library/Services)",
+          "insert" : "--servicedir",
+          "name" : "--servicedir"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Target location for Input Methods (default: ~/Library/Input Methods)",
+          "insert" : "--input-methoddir",
+          "name" : "--input-methoddir"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Target location for Internet Plugins (default: ~/Library/Internet Plug-Ins)",
+          "insert" : "--internet-plugindir",
+          "name" : "--internet-plugindir"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Target location for Audio Unit Plugins (default: ~/Library/Audio/Plug-Ins/Components)",
+          "insert" : "--audio-unit-plugindir",
+          "name" : "--audio-unit-plugindir"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Target location for VST Plugins (default: ~/Library/Audio/Plug-Ins/VST)",
+          "insert" : "--vst-plugindir",
+          "name" : "--vst-plugindir"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Target location for VST3 Plugins (default: ~/Library/Audio/Plug-Ins/VST3)",
+          "insert" : "--vst3-plugindir",
+          "name" : "--vst3-plugindir"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Target location for Screen Savers (default: ~/Library/Screen Savers)",
+          "insert" : "--screen-saverdir",
+          "name" : "--screen-saverdir"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Comma-separated list of language codes to prefer for cask installation. The first matching language is used, otherwise it reverts to the cask's default language. The default value is the language of your system",
+          "insert" : "--language",
+          "name" : "--language"
+        }
+      ],
+      "description" : "Install <formula>",
+      "insert" : "install",
+      "name" : "install"
+    },
+    {
+      "children" : [
+        {
+          "children" : [
+
+          ],
+          "description" : "If brewing fails, open an interactive debugging session with access to IRB or a shell inside the temporary build directory",
+          "insert" : "-d",
+          "name" : "-d"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "If brewing fails, open an interactive debugging session with access to IRB or a shell inside the temporary build directory",
+          "insert" : "--debug",
+          "name" : "--debug"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Install formulae without checking for previously installed keg-only or non-migrated versions. When installing casks",
+          "insert" : "-f",
+          "name" : "-f"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Install formulae without checking for previously installed keg-only or non-migrated versions. When installing casks",
+          "insert" : "--force",
+          "name" : "--force"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Print the verification and postinstall steps",
+          "insert" : "-v",
+          "name" : "-v"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Print the verification and postinstall steps",
+          "insert" : "--verbose",
+          "name" : "--verbose"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Compile formula from source even if a bottle is provided. Dependencies will still be installed from bottles if they are available",
+          "insert" : "-s",
+          "name" : "-s"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Compile formula from source even if a bottle is provided. Dependencies will still be installed from bottles if they are available",
+          "insert" : "--build-from-source",
+          "name" : "--build-from-source"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Download and patch formula",
+          "insert" : "-i",
+          "name" : "-i"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Download and patch formula",
+          "insert" : "--interactive",
+          "name" : "--interactive"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Create a Git repository",
+          "insert" : "-g",
+          "name" : "-g"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Create a Git repository",
+          "insert" : "--git",
+          "name" : "--git"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Treat all named arguments as formulae",
+          "insert" : "--formula",
+          "name" : "--formula"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Install from a bottle if it exists for the current or newest version of macOS, even if it would not normally be used for installation",
+          "insert" : "--force-bottle",
+          "name" : "--force-bottle"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Retain the temporary files created during installation",
+          "insert" : "--keep-tmp",
+          "name" : "--keep-tmp"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Print install times for each formula at the end of the run",
+          "insert" : "--display-times",
+          "name" : "--display-times"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "--casks Treat all named arguments as casks",
+          "insert" : "--cask",
+          "name" : "--cask"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Disable/enable linking of helper executables (default: enabled)",
+          "insert" : "--binaries",
+          "name" : "--binaries"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Disable/enable linking of helper executables (default: enabled)",
+          "insert" : "--no-binaries",
+          "name" : "--no-binaries"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Require all casks to have a checksum",
+          "insert" : "--require-sha",
+          "name" : "--require-sha"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Disable/enable quarantining of downloads (default: enabled)",
+          "insert" : "--quarantine",
+          "name" : "--quarantine"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Disable/enable quarantining of downloads (default: enabled)",
+          "insert" : "--no-quarantine",
+          "name" : "--no-quarantine"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Skip installing cask dependencies",
+          "insert" : "--skip-cask-deps",
+          "name" : "--skip-cask-deps"
+        }
+      ],
+      "description" : "Uninstall and then reinstall a formula or cask using the same options it was originally installed with, plus any appended options specific to a formula",
+      "insert" : "reinstall",
+      "name" : "reinstall"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Uninstall a formula or cask",
+      "insert" : "uninstall",
+      "name" : "uninstall"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Uninstall a formula or cask",
+      "insert" : "remove",
+      "name" : "remove"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Uninstall a formula or cask",
+      "insert" : "rm",
+      "name" : "rm"
+    },
+    {
+      "children" : [
+        {
+          "children" : [
+
+          ],
+          "description" : "List files in Homebrew's prefix not installed by Homebrew",
+          "insert" : "--unbrewed",
+          "name" : "--unbrewed"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Outputs nothing and returns a failing status code if formula is not installed",
+          "insert" : "--installed",
+          "name" : "--installed"
+        }
+      ],
+      "description" : "Prefix of <formula>",
+      "insert" : "--prefix",
+      "name" : "--prefix"
+    },
+    {
+      "children" : [
+        {
+          "children" : [
+
+          ],
+          "description" : "Installs the given cask",
+          "insert" : "install",
+          "name" : "install"
+        },
+        {
+          "children" : [
+            {
+              "children" : [
+
+              ],
+              "description" : "Remove all files associated with a cask. May remove files which are shared between applications",
+              "insert" : "--zap",
+              "name" : "--zap"
+            },
+            {
+              "children" : [
+
+              ],
+              "description" : "Don't fail uninstall, even if formula is a dependency of any installed formulae",
+              "insert" : "--ignore-dependencies",
+              "name" : "--ignore-dependencies"
+            },
+            {
+              "children" : [
+
+              ],
+              "description" : "Treat all named arguments as formulae",
+              "insert" : "--formula",
+              "name" : "--formula"
+            },
+            {
+              "children" : [
+
+              ],
+              "description" : "Treat all named arguments as casks",
+              "insert" : "--cask",
+              "name" : "--cask"
+            }
+          ],
+          "description" : "Uninstalls the given cask",
+          "insert" : "uninstall",
+          "name" : "uninstall"
+        }
+      ],
+      "description" : "Homebrew Cask provides a friendly CLI workflow for the administration of macOS applications distributed as binaries",
+      "insert" : "cask",
+      "name" : "cask"
+    },
+    {
+      "children" : [
+        {
+          "children" : [
+
+          ],
+          "description" : "Remove all cache files older than specified days",
+          "insert" : "--prune",
+          "name" : "--prune"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Remove all cache files older than specified days",
+          "insert" : "--prune=all",
+          "name" : "--prune=all"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Show what would be removed, but do not actually remove anything",
+          "insert" : "-n",
+          "name" : "-n"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Show what would be removed, but do not actually remove anything",
+          "insert" : "--dry-run",
+          "name" : "--dry-run"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Scrub the cache, including downloads for even the latest versions",
+          "insert" : "-s",
+          "name" : "-s"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Only prune the symlinks and directories from the prefix and remove no other files",
+          "insert" : "--prune-prefix",
+          "name" : "--prune-prefix"
+        }
+      ],
+      "description" : "Remove stale lock files and outdated downloads for all formulae and casks and remove old versions of installed formulae",
+      "insert" : "cleanup",
+      "name" : "cleanup"
+    },
+    {
+      "children" : [
+        {
+          "children" : [
+
+          ],
+          "description" : "Remove all unused services",
+          "insert" : "cleanup",
+          "name" : "cleanup"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "List all services",
+          "insert" : "list",
+          "name" : "list"
+        },
+        {
+          "children" : [
+            {
+              "children" : [
+
+              ],
+              "description" : "Start all services",
+              "insert" : "--all",
+              "name" : "--all"
+            }
+          ],
+          "description" : "Run the service formula without registering to launch at login (or boot)",
+          "insert" : "run",
+          "name" : "run"
+        },
+        {
+          "children" : [
+            {
+              "children" : [
+
+              ],
+              "description" : "Start all services",
+              "insert" : "--all",
+              "name" : "--all"
+            }
+          ],
+          "description" : "Start the service formula immediately and register it to launch at login",
+          "insert" : "start",
+          "name" : "start"
+        },
+        {
+          "children" : [
+            {
+              "children" : [
+
+              ],
+              "description" : "Start all services",
+              "insert" : "--all",
+              "name" : "--all"
+            }
+          ],
+          "description" : "Stop the service formula immediately and unregister it from launching at",
+          "insert" : "stop",
+          "name" : "stop"
+        },
+        {
+          "children" : [
+            {
+              "children" : [
+
+              ],
+              "description" : "Start all services",
+              "insert" : "--all",
+              "name" : "--all"
+            }
+          ],
+          "description" : "Stop (if necessary) and start the service formula immediately and register it to launch at login (or boot)",
+          "insert" : "restart",
+          "name" : "restart"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Use the plist file from this location to start or run the service",
+          "insert" : "--file",
+          "name" : "--file"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Run subcommand on all services",
+          "insert" : "--all",
+          "name" : "--all"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Make some output more verbose",
+          "insert" : "-v",
+          "name" : "-v"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Make some output more verbose",
+          "insert" : "--verbose",
+          "name" : "--verbose"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Get help with services command",
+          "insert" : "-h",
+          "name" : "-h"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Get help with services command",
+          "insert" : "--help",
+          "name" : "--help"
+        }
+      ],
+      "description" : "Manage background services with macOS' launchctl(1) daemon manager",
+      "insert" : "services",
+      "name" : "services"
+    },
+    {
+      "children" : [
+        {
+          "children" : [
+
+          ],
+          "description" : "Turns on analytics",
+          "insert" : "on",
+          "name" : "on"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Turns off analytics",
+          "insert" : "off",
+          "name" : "off"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Regenerate the UUID used for analytics",
+          "insert" : "regenerate-uuid",
+          "name" : "regenerate-uuid"
+        }
+      ],
+      "description" : "Manages analytics preferences",
+      "insert" : "analytics",
+      "name" : "analytics"
+    },
+    {
+      "children" : [
+        {
+          "children" : [
+
+          ],
+          "description" : "List what would be uninstalled, but do not actually uninstall anything",
+          "insert" : "-n",
+          "name" : "-n"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "List what would be uninstalled, but do not actually uninstall anything",
+          "insert" : "--dry-run",
+          "name" : "--dry-run"
+        }
+      ],
+      "description" : "Uninstall formulae that were only installed as a dependency of another formula and are now no longer needed",
+      "insert" : "autoremove",
+      "name" : "autoremove"
+    },
+    {
+      "children" : [
+        {
+          "children" : [
+
+          ],
+          "description" : "Convert a shallow clone to a full clone without untapping",
+          "insert" : "--full",
+          "name" : "--full"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Fetch tap as a shallow clone rather than a full clone",
+          "insert" : "--shallow",
+          "name" : "--shallow"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Auto-update tap even if it is not hosted on GitHub",
+          "insert" : "--force-auto-update",
+          "name" : "--force-auto-update"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Migrate tapped formulae from symlink-based to directory-based structure",
+          "insert" : "--repair",
+          "name" : "--repair"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "List all pinned taps",
+          "insert" : "--list-pinned",
+          "name" : "--list-pinned"
+        }
+      ],
+      "description" : "Tap a formula repository",
+      "insert" : "tap",
+      "name" : "tap"
+    },
+    {
+      "children" : [
+        {
+          "children" : [
+
+          ],
+          "description" : "Untap even if formulae or casks from this tap are currently installed",
+          "insert" : "-f",
+          "name" : "-f"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Untap even if formulae or casks from this tap are currently installed",
+          "insert" : "--force",
+          "name" : "--force"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Display any debugging information",
+          "insert" : "-d",
+          "name" : "-d"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Display any debugging information",
+          "insert" : "--debug",
+          "name" : "--debug"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Make some output more quiet",
+          "insert" : "-q",
+          "name" : "-q"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Make some output more quiet",
+          "insert" : "--quiet",
+          "name" : "--quiet"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Make some output more verbose",
+          "insert" : "-v",
+          "name" : "-v"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Make some output more verbose",
+          "insert" : "--verbose",
+          "name" : "--verbose"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Show help message",
+          "insert" : "-h",
+          "name" : "-h"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Show help message",
+          "insert" : "--help",
+          "name" : "--help"
+        }
+      ],
+      "description" : "Remove a tapped formula repository",
+      "insert" : "untap",
+      "name" : "untap"
+    },
+    {
+      "children" : [
+        {
+          "children" : [
+
+          ],
+          "description" : "Delete files that already exist in the prefix while linking",
+          "insert" : "--overwrite",
+          "name" : "--overwrite"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "List files which would be linked or deleted by brew link --overwrite without actually linking or deleting any files",
+          "insert" : "-n",
+          "name" : "-n"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "List files which would be linked or deleted by brew link --overwrite without actually linking or deleting any files",
+          "insert" : "--dry-run",
+          "name" : "--dry-run"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Allow keg-only formulae to be linked",
+          "insert" : "-f",
+          "name" : "-f"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Allow keg-only formulae to be linked",
+          "insert" : "--force",
+          "name" : "--force"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Link the HEAD version of the formula if it is installed",
+          "insert" : "--HEAD",
+          "name" : "--HEAD"
+        }
+      ],
+      "description" : "Symlink all of formula's installed files into Homebrew's prefix",
+      "insert" : "link",
+      "name" : "link"
+    },
+    {
+      "children" : [
+        {
+          "children" : [
+
+          ],
+          "description" : "List files which would be unlinked without actually unlinking or deleting any files",
+          "insert" : "-n",
+          "name" : "-n"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "List files which would be unlinked without actually unlinking or deleting any files",
+          "insert" : "--dry-run",
+          "name" : "--dry-run"
+        }
+      ],
+      "description" : "Remove symlinks for formula from Homebrew's prefix",
+      "insert" : "unlink",
+      "name" : "unlink"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "List all available formulae",
+      "insert" : "formulae",
+      "name" : "formulae"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "List all available casks",
+      "insert" : "casks",
+      "name" : "casks"
+    },
+    {
+      "children" : [
+        {
+          "children" : [
+
+          ],
+          "description" : "Treat all named arguments as formulae",
+          "insert" : "--formula",
+          "name" : "--formula"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Treat all named arguments as formulae",
+          "insert" : "--formulae",
+          "name" : "--formulae"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Treat all named arguments as casks",
+          "insert" : "--cask",
+          "name" : "--cask"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Treat all named arguments as casks",
+          "insert" : "--casks",
+          "name" : "--casks"
+        }
+      ],
+      "description" : "",
+      "insert" : "edit",
+      "name" : "edit"
+    },
+    {
+      "children" : [
+        {
+          "children" : [
+
+          ],
+          "description" : "Treat all named arguments as formulae",
+          "insert" : "--formula",
+          "name" : "--formula"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Treat all named arguments as formulae",
+          "insert" : "--formulae",
+          "name" : "--formulae"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Treat all named arguments as casks",
+          "insert" : "--cask",
+          "name" : "--cask"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Treat all named arguments as casks",
+          "insert" : "--casks",
+          "name" : "--casks"
+        }
+      ],
+      "description" : "Open a formula, cask's homepage in a browser, or open Homebrew's own homepage if no argument is provided",
+      "insert" : "home",
+      "name" : "home"
+    },
+    {
+      "children" : [
+        {
+          "children" : [
+
+          ],
+          "description" : "Treat all named arguments as formulae",
+          "insert" : "--formula",
+          "name" : "--formula"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Treat all named arguments as formulae",
+          "insert" : "--formulae",
+          "name" : "--formulae"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Treat all named arguments as casks",
+          "insert" : "--cask",
+          "name" : "--cask"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Treat all named arguments as casks",
+          "insert" : "--casks",
+          "name" : "--casks"
+        }
+      ],
+      "description" : "Open a formula, cask's homepage in a browser, or open Homebrew's own homepage if no argument is provided",
+      "insert" : "homepage",
+      "name" : "homepage"
+    },
+    {
+      "children" : [
+        {
+          "children" : [
+
+          ],
+          "description" : "Edit aliases in a text editor",
+          "insert" : "--edit",
+          "name" : "--edit"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Display any debugging information",
+          "insert" : "-d",
+          "name" : "-d"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Display any debugging information",
+          "insert" : "--debug",
+          "name" : "--debug"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Make some output more quiet",
+          "insert" : "-q",
+          "name" : "-q"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Make some output more quiet",
+          "insert" : "--quiet",
+          "name" : "--quiet"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Make some output more verbose",
+          "insert" : "-v",
+          "name" : "-v"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Make some output more verbose",
+          "insert" : "--verbose",
+          "name" : "--verbose"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Show help message",
+          "insert" : "-h",
+          "name" : "-h"
+        },
+        {
+          "children" : [
+
+          ],
+          "description" : "Show help message",
+          "insert" : "--help",
+          "name" : "--help"
+        }
+      ],
+      "description" : "Manage custom user created brew aliases",
+      "insert" : "alias",
+      "name" : "alias"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Display the current state of Homebrew's developer mode",
+      "insert" : "developer",
+      "name" : "developer"
+    }
+  ]
+}

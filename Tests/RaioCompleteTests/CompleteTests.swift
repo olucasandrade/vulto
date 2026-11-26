@@ -95,4 +95,54 @@ final class CompleteTests: XCTestCase {
         let partial = CommandLineTokens.suggestions(line: "git sta", store: store).map(\.name)
         XCTAssertEqual(partial, ["status"])
     }
+
+    func testQuotedAndPartialShellArguments() {
+        XCTAssertEqual(
+            CommandLineTokens.tokenize(#"git commit -m "hello world""#),
+            ["git", "commit", "-m", "hello world"]
+        )
+        XCTAssertEqual(CommandLineTokens.tokenize(#"git commit -m "hello world"#), ["git", "commit", "-m", "hello world"])
+        XCTAssertEqual(CommandLineTokens.tokenize(#"cd folder\ name"#), ["cd", "folder name"])
+        XCTAssertEqual(CommandLineTokens.tokenize(#"echo ''"#), ["echo", ""])
+    }
+
+    func testGhostTextPrefersHistoryBeforeStaticOption() {
+        let specs = MemoryCompletionSpecStore(specs: [
+            CompletionSpec(name: "git", subcommands: [
+                CompletionNode(name: "status"),
+                CompletionNode(name: "commit", children: [CompletionNode(name: "--message")]),
+            ]),
+        ])
+        let history = [HistoryCommand(command: "git commit --message='hello'", timestamp: nil, cwd: "/repo", source: .zsh)]
+        XCTAssertEqual(GhostText.suggest(prefix: "git sta", cwd: "/repo", history: [], specs: specs), "git status")
+        XCTAssertEqual(GhostText.suggest(prefix: "git commit --m", cwd: "/repo", history: [], specs: specs), "git commit --message")
+        XCTAssertEqual(
+            GhostText.suggest(prefix: "git commit --m", cwd: "/repo", history: history, specs: specs),
+            "git commit --message='hello'"
+        )
+        XCTAssertNil(GhostText.suggest(prefix: "git commit; ls", cwd: "/repo", history: [], specs: specs))
+    }
+
+    func testDecodesMetafiedZshHistory() {
+        var bytes = Data("echo caf".utf8)
+        bytes.append(contentsOf: [0xC3, 0x83, 0xA9 ^ 32, 10])
+        XCTAssertEqual(HistoryParser.parseZsh(bytes).map(\.command), ["echo café"])
+    }
+
+    func testHistoryCacheRefreshesChangedFiles() async throws {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: home) }
+        let historyURL = home.appendingPathComponent(".zsh_history")
+        let cache = HistoryCompletionCache(home: home)
+        let specs = MemoryCompletionSpecStore(specs: [])
+        try "git status\n".write(to: historyURL, atomically: true, encoding: .utf8)
+        await cache.prepare()
+        let first = await cache.suggest(prefix: "git st", cwd: "/repo", specs: specs)
+        XCTAssertEqual(first, "git status")
+        try "git stash list\n".write(to: historyURL, atomically: true, encoding: .utf8)
+        let next = await cache.suggest(prefix: "git st", cwd: "/repo", specs: specs)
+        XCTAssertEqual(next, "git stash list")
+    }
+
 }

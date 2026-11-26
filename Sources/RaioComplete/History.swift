@@ -42,6 +42,25 @@ public enum HistoryParser {
         }
     }
 
+    public static func parseZsh(_ bytes: Data) -> [HistoryCommand] {
+        if let utf8 = String(data: bytes, encoding: .utf8) { return parseZsh(utf8) }
+        // Zsh Meta (0x83) stores the following byte XOR 32.
+        var output = Data()
+        output.reserveCapacity(bytes.count)
+        var meta = false
+        for byte in bytes {
+            if meta {
+                output.append(byte ^ 32)
+                meta = false
+            } else if byte == 0x83 {
+                meta = true
+            } else {
+                output.append(byte)
+            }
+        }
+        return parseZsh(String(decoding: output, as: UTF8.self))
+    }
+
     public static func parseBash(_ text: String) -> [HistoryCommand] {
         var commands: [HistoryCommand] = []
         var pendingDate: Date?

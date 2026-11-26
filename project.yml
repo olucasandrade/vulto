@@ -21,6 +21,9 @@ targets:
       - path: App
       - path: Resources/raio-zshenv
         buildPhase: resources
+      - path: Resources/completion-specs
+        type: folder
+        buildPhase: resources
     dependencies:
       - package: Raio
         product: RaioCore

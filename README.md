@@ -14,7 +14,8 @@ Raio renders its terminal with Ghostty and loads your Ghostty configuration. The
 | Agent panel | Streams OpenCode over ACP. The selected free model needs no API key. Tool permissions are reviewed in the panel. |
 | Model picker | Lists live OpenCode models and HTTP presets. Stores API keys in Keychain and selection per directory. |
 | Quick Open | Finds repository files and branches, recent directories, snippets, and Raio actions. |
-| Autocomplete, settings, cask | Tracked in [docs/ROADMAP.md](docs/ROADMAP.md). |
+| Autocomplete | Inline zsh suggestions from history and bundled command specs. Model suggestions are opt-in. |
+| Settings and cask | Tracked in [docs/ROADMAP.md](docs/ROADMAP.md). |
 
 ## Mac quickstart
 

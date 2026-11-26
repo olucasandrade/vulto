@@ -1,0 +1,345 @@
+{
+  "description" : "List directory contents",
+  "name" : "ls",
+  "options" : [
+    {
+      "children" : [
+
+      ],
+      "description" : "Display extended attribute keys and sizes in long (-l) output",
+      "insert" : "-@",
+      "name" : "-@"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "(The numeric digit ``one''.)  Force output to be one entry per line.  This is the default when output is not to a terminal",
+      "insert" : "-1",
+      "name" : "-1"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "List all entries except for . and ...  Always set for the super-user",
+      "insert" : "-A",
+      "name" : "-A"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Include directory entries whose names begin with a dot (.)",
+      "insert" : "-a",
+      "name" : "-a"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Force printing of non-printable characters (as defined by ctype(3) and current locale settings) in file names as xxx, where xxx is the numeric value of the character in octal",
+      "insert" : "-B",
+      "name" : "-B"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "As -B, but use C escape codes whenever possible",
+      "insert" : "-b",
+      "name" : "-b"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Force multi-column output; this is the default when output is to a terminal",
+      "insert" : "-C",
+      "name" : "-C"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Use time when file status was last changed for sorting (-t) or long printing (-l)",
+      "insert" : "-c",
+      "name" : "-c"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Directories are listed as plain files (not searched recursively)",
+      "insert" : "-d",
+      "name" : "-d"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Print the Access Control List (ACL) associated with the file, if present, in long (-l) output",
+      "insert" : "-e",
+      "name" : "-e"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Display a slash (/) immediately after each pathname that is a directory, an asterisk (*) after each that is executable, an at sign (@) after each symbolic link, an equals sign (=) after each socket, a percent sign (%) after each whiteout, and a vertical bar (|) after each that is a FIFO",
+      "insert" : "-F",
+      "name" : "-F"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Output is not sorted.  This option turns on the -a option",
+      "insert" : "-f",
+      "name" : "-f"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Enable colorized output.  This option is equivalent to defining CLICOLOR in the environment.  (See below.)",
+      "insert" : "-G",
+      "name" : "-G"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "This option is only available for compatibility with POSIX; it is used to display the group name in the long (-l) format output (the owner name is suppressed)",
+      "insert" : "-g",
+      "name" : "-g"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Symbolic links on the command line are followed.  This option is assumed if none of the -F, -d, or -l options are specified",
+      "insert" : "-H",
+      "name" : "-H"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "When used with the -l option, use unit suffixes: Byte, Kilobyte, Megabyte, Gigabyte, Terabyte and Petabyte in order to reduce the number of digits to three or less using base 2 for sizes",
+      "insert" : "-h",
+      "name" : "-h"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "For each file, print the file's file serial number (inode number)",
+      "insert" : "-i",
+      "name" : "-i"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "If the -s option is specified, print the file size allocation in kilobytes, not blocks.  This option overrides the environment variable BLOCKSIZE",
+      "insert" : "-k",
+      "name" : "-k"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Follow all symbolic links to final target and list the file or directory the link references rather than the link itself.  This option cancels the -P option",
+      "insert" : "-L",
+      "name" : "-L"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "(The lowercase letter ``ell''.)  List in long format.  (See below.)  A total sum for all the file sizes is output on a line before the long listing",
+      "insert" : "-l",
+      "name" : "-l"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Stream output format; list files across the page, separated by commas",
+      "insert" : "-m",
+      "name" : "-m"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Display user and group IDs numerically, rather than converting to a user or group name in a long (-l) output.  This option turns on the -l option",
+      "insert" : "-n",
+      "name" : "-n"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Include the file flags in a long (-l) output",
+      "insert" : "-O",
+      "name" : "-O"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "List in long format, but omit the group id",
+      "insert" : "-o",
+      "name" : "-o"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "If argument is a symbolic link, list the link itself rather than the object the link references.  This option cancels the -H and -L options",
+      "insert" : "-P",
+      "name" : "-P"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Write a slash (`/') after each filename if that file is a directory",
+      "insert" : "-p",
+      "name" : "-p"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Force printing of non-graphic characters in file names as the character `?'; this is the default when output is to a terminal",
+      "insert" : "-q",
+      "name" : "-q"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Recursively list subdirectories encountered",
+      "insert" : "-R",
+      "name" : "-R"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Reverse the order of the sort to get reverse lexicographical order or the oldest entries first (or largest files last, if combined with sort by size",
+      "insert" : "-r",
+      "name" : "-r"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Sort files by size",
+      "insert" : "-S",
+      "name" : "-S"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Display the number of file system blocks actually used by each file, in units of 512 bytes, where partial units are rounded up to the next integer value.  If the output is to a terminal, a total sum for all the file sizes is output on a line before the listing.  The environment variable BLOCKSIZE overrides the unit size of 512 bytes",
+      "insert" : "-s",
+      "name" : "-s"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "When used with the -l (lowercase letter ``ell'') option, display complete time information for the file, including month, day, hour, minute, second, and year",
+      "insert" : "-T",
+      "name" : "-T"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Sort by time modified (most recently modified first) before sorting the operands by lexicographical order",
+      "insert" : "-t",
+      "name" : "-t"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Use time of last access, instead of last modification of the file for sorting (-t) or long printing (-l)",
+      "insert" : "-u",
+      "name" : "-u"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Use time of file creation, instead of last modification for sorting (-t) or long output (-l)",
+      "insert" : "-U",
+      "name" : "-U"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Force unedited printing of non-graphic characters; this is the default when output is not to a terminal",
+      "insert" : "-v",
+      "name" : "-v"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Display whiteouts when scanning directories.  (-S) flag)",
+      "insert" : "-W",
+      "name" : "-W"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Force raw printing of non-printable characters.  This is the default when output is not to a terminal",
+      "insert" : "-w",
+      "name" : "-w"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "The same as -C, except that the multi-column output is produced with entries sorted across, rather than down, the columns",
+      "insert" : "-x",
+      "name" : "-x"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "Distinguish dataless files and directories with a '%' character in long (-l) output, and don't materialize dataless directories when listing them",
+      "insert" : "-%",
+      "name" : "-%"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "",
+      "insert" : "-,",
+      "name" : "-,"
+    },
+    {
+      "children" : [
+
+      ],
+      "description" : "",
+      "insert" : "--color",
+      "name" : "--color"
+    }
+  ],
+  "subcommands" : [
+
+  ]
+}
