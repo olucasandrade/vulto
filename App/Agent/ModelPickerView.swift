@@ -2,6 +2,7 @@ import RaioAgent
 import SwiftUI
 
 struct ModelPickerView: View {
+    @Environment(WindowSession.self) private var session
     let agent: AgentSession
     @State private var editingCustom = false
 
@@ -9,12 +10,21 @@ struct ModelPickerView: View {
         Menu {
             choices(.free, title: "Free")
             choices(.key, title: "Key")
-            Section("Plan") {
-                ForEach(agent.registry.models.filter { $0.badge == .plan }) { model in
-                    choice(model)
+            choices(.plan, title: agent.agentName)
+            if !agent.availableAgents.isEmpty {
+                Section("Agents") {
+                    ForEach(agent.availableAgents) { configuration in
+                        Button {
+                            agent.selectAgent(configuration.id, cwd: session.workingDirectory)
+                        } label: {
+                            if agent.connectedAgent?.id == configuration.id, !agent.isHTTP {
+                                Label(configuration.name, systemImage: "checkmark")
+                            } else {
+                                Text(configuration.name)
+                            }
+                        }
+                    }
                 }
-                Button("Codex · App server unavailable") {}
-                    .disabled(true)
             }
             Divider()
             Button("Configure Custom Endpoint…") { editingCustom = true }
@@ -25,7 +35,7 @@ struct ModelPickerView: View {
         .menuStyle(.borderlessButton)
         .fixedSize(horizontal: false, vertical: true)
         .disabled(agent.activeTurn != nil || agent.changingModel)
-        .help("Model")
+        .help("Switch model or agent")
         .sheet(isPresented: $editingCustom) {
             CustomEndpointView(agent: agent)
         }

@@ -52,6 +52,11 @@ final class AgentSession {
     private(set) var customModelID: String?
     private var currentACPModelID: String?
     private var modelIDs: [String] = []
+    private var modelNames: [String: String] = [:]
+    private var modelConfigID: String?
+    private(set) var availableAgents: [AgentLaunchConfiguration] = []
+    private(set) var connectedAgent: AgentLaunchConfiguration?
+    var agentName: String { connectedAgent?.name ?? "Agent" }
     private(set) var directory: String?
     var selectedModel: ModelDescriptor? { selectedModelID.flatMap(registry.model(id:)) }
     var isHTTP: Bool { selectedModel?.backend == .http }
@@ -62,14 +67,20 @@ final class AgentSession {
     }
 
     var registry: ModelRegistry {
-        let free = modelIDs.filter { $0.hasPrefix("opencode/") && HTTPProvider.isFreeOpenCodeModel($0) }
-        var models = free.map { id in
-            let name = id == "opencode/big-pickle" ? "Big Pickle" : id
-            return ModelDescriptor(id: id, displayName: name, backend: .acp, agentID: "opencode", badge: .free)
+        let openCode = connectedAgent?.id == AgentLaunchConfiguration.openCodeID
+        let offered = modelIDs + (currentACPModelID.map { modelIDs.contains($0) ? [] : [$0] } ?? [])
+        var models = offered.map { id in
+            let name = modelNames[id] ?? (id == "opencode/big-pickle" ? "Big Pickle" : id)
+            let free = openCode && id.hasPrefix("opencode/") && HTTPProvider.isFreeOpenCodeModel(id)
+            return ModelDescriptor(
+                id: pickerID(for: id), displayName: redactor.redact(name),
+                backend: .acp, agentID: connectedAgent?.id, badge: free ? .free : .plan, requestModelID: id
+            )
         }
-        if let currentACPModelID, !free.contains(currentACPModelID) {
+        if offered.isEmpty, connection == .ready, let connectedAgent {
             models.append(ModelDescriptor(
-                id: currentACPModelID, displayName: currentACPModelID, backend: .acp, agentID: "opencode", badge: .plan
+                id: "acp-default/\(connectedAgent.id)", displayName: "\(agentName) Default",
+                backend: .acp, agentID: connectedAgent.id, badge: .plan
             ))
         }
         models += OneShotCompletion.defaults
@@ -79,9 +90,35 @@ final class AgentSession {
         return ModelRegistry(models: models, preferences: Self.preferences)
     }
 
+    private func pickerID(for model: String, agentID: String? = nil) -> String {
+        let id = agentID ?? connectedAgent?.id ?? AgentLaunchConfiguration.openCodeID
+        return id == AgentLaunchConfiguration.openCodeID ? model : "acp/\(id)/\(model)"
+    }
+
     private static let home = FileManager.default.homeDirectoryForCurrentUser
     private static let settingsURL = RaioPaths.settingsFile(home: home)
     static let preferences = FileModelPreferenceStore(url: RaioPaths.modelPreferencesFile(home: home))
+    static let usage = ModelUsageStore(
+        url: RaioPaths.applicationSupport(home: home).appendingPathComponent("model-usage.json")
+    )
+
+    static var usageEnabled: Bool { SettingsStore.load(from: settingsURL).modelUsageEnabled }
+
+    static func recordUsage(_ model: ModelDescriptor, agentName: String? = nil, tokens: ModelTokenUsage? = nil) {
+        guard usageEnabled else { return }
+        let redactor = OneShotCompletion.redactor(secrets: KeychainSecretStore())
+        let provider = agentName ?? model.presetID.flatMap(HTTPPresets.named)?.displayName
+            ?? (model.presetID == "custom" ? "Custom" : nil)
+        let name = provider.map { "\($0) · \(model.displayName)" } ?? model.displayName
+        let id = model.backend == .acp ? "agent/\(model.agentID ?? "unknown")/\(model.wireModelID)" : model.id
+        do {
+            try usage.record(id: redactor.redact(id), name: redactor.redact(name), tokens: tokens)
+            NotificationCenter.default.post(name: .raioUsageChanged, object: nil)
+        } catch {
+            RaioLog.error("Could not record model usage", category: "agent")
+        }
+    }
+
     private let secrets = KeychainSecretStore()
 
     private var oneShot: OneShotCompletion {
@@ -105,22 +142,47 @@ final class AgentSession {
     @ObservationIgnored private var thoughtsBuffer = ""
     @ObservationIgnored private var redactor = SecretRedactor()
 
-    func connect(cwd: String) {
+    func connect(cwd: String, agentID: String? = nil) {
         guard connection == .idle else { return }
         connection = .starting
         directory = cwd
         let settings = SettingsStore.load(from: Self.settingsURL)
+        availableAgents = settings.orderedAgents
+        let candidates = agentID.map { id in availableAgents.filter { $0.id == id } } ?? availableAgents
         customBaseURL = settings.customHTTPBaseURL
         customModelID = settings.customHTTPModel
-        selectedModelID = Self.preferences.lastModelID(projectDirectory: cwd)
+        selectedModelID = agentID == nil ? Self.preferences.lastModelID(projectDirectory: cwd) : nil
         refreshKey()
         let token = generation
-        bootstrap = Task { [weak self] in await self?.start(cwd: cwd, generation: token) }
+        bootstrap = Task { [weak self] in
+            await self?.start(cwd: cwd, candidates: candidates, settings: settings, generation: token)
+        }
+    }
+
+    func connectToTerminal(cwd: String) {
+        guard activeTurn == nil, directory != cwd else { return }
+        if connection != .idle {
+            releaseProcess()
+            connection = .idle
+        }
+        connect(cwd: cwd)
     }
 
     func restart(cwd: String) {
+        let id = connectedAgent?.id
         disconnect()
-        connect(cwd: cwd)
+        connect(cwd: cwd, agentID: id)
+    }
+
+    func selectAgent(_ id: String, cwd: String) {
+        guard activeTurn == nil, !changingModel, connectedAgent?.id != id || isHTTP else { return }
+        releaseProcess()
+        connection = .idle
+        connect(cwd: cwd, agentID: id)
+    }
+
+    func refreshAgents() {
+        availableAgents = SettingsStore.load(from: Self.settingsURL).orderedAgents
     }
 
     func disconnect() {
@@ -155,9 +217,10 @@ final class AgentSession {
             return id
         }
         guard let client, let sessionID else {
-            finishTurn("OpenCode is unavailable.")
+            finishTurn("The agent is unavailable.")
             return nil
         }
+        if let model = selectedModel { Self.recordUsage(model, agentName: agentName) }
         Task { [weak self] in
             do {
                 _ = try await client.prompt(sessionID: sessionID, text: prompt, attachments: outgoingContext, turnID: id)
@@ -175,9 +238,10 @@ final class AgentSession {
 
     func attachOutput(_ output: String, command: String) {
         let redactor = promptRedactor()
-        let title = String(redactor.redact(command).prefix(80))
-        let text = redactor.redact(output)
-        attachments.append(Attachment(title: title, text: "Terminal output for \(title):\n\(text)"))
+        let safeCommand = redactor.redact(command)
+        let text = "Terminal output for \(safeCommand):\n" + redactor.redact(output)
+        guard !attachments.contains(where: { $0.text == text }) else { return }
+        attachments.append(Attachment(title: String(safeCommand.prefix(80)), text: text))
     }
 
     func removeAttachment(_ id: UUID) {
@@ -238,19 +302,28 @@ final class AgentSession {
         }
     }
 
-    func suggestCommand(prefix: String, cwd: String) async -> String? {
-        let redactor = OneShotCompletion.redactor(secrets: secrets, customAccount: oneShot.custom?.keychainAccount)
-        guard prefix == redactor.redact(prefix) else {
-            RaioLog.debug("Skipped model suggestion after redaction", category: "complete")
-            return nil
-        }
+    func suggestCommand(prefix: String, cwd: String, capture: CommandBlockCapture) async -> String? {
+        let settings = SettingsStore.load(from: Self.settingsURL)
+        let custom = settings.customHTTPBaseURL.map(OneShotCompletion.customPreset(baseURL:))
+        let redactor = capture.includingShellSecrets(
+            OneShotCompletion.redactor(secrets: secrets, customAccount: custom?.keychainAccount)
+        )
+        let blocks = capture.blocks
+        guard let messages = RedactingPrompt.commandCompletion(prefix: prefix, cwd: cwd, blocks: blocks, redactor: redactor)
+        else { return nil }
         let smallModels = OneShotCompletion.defaults.filter {
             ["openai/gpt-oss-20b", "gemini-4-hydrogen", "openrouter/free"].contains($0.wireModelID)
         }
-        let choices = [selectedModel].compactMap { $0 }.filter { $0.backend == .http } + smallModels
+        let candidates = OneShotCompletion.defaults + (settings.customHTTPModel.map {
+            [OneShotCompletion.descriptor($0, preset: "custom", model: $0)]
+        } ?? [])
+        let remembered = Self.preferences.lastModelID(projectDirectory: cwd)
+        let preferred = selectedModel.flatMap { $0.backend == .http ? $0 : nil }
+            ?? candidates.first { $0.id == remembered }
+        let choices = [preferred].compactMap { $0 } + smallModels
         var selected: (ModelDescriptor, HTTPProviderPreset)?
         for choice in choices {
-            guard let preset = oneShot.preset(for: choice),
+            guard let preset = choice.presetID == "custom" ? custom : oneShot.preset(for: choice),
                   let key = try? secrets.load(account: preset.keychainAccount), !key.isEmpty
             else { continue }
             selected = (choice, preset)
@@ -260,22 +333,29 @@ final class AgentSession {
         let provider = HTTPProvider(preset: preset, secrets: secrets)
         let request = ChatCompletionBody(
             model: model.wireModelID,
-            messages: [
-                ChatMessage(role: "system", content: "Finish the zsh command. Return the entire command on one line."),
-                ChatMessage(role: "user", content: "Directory: \(redactor.redact(cwd))\nCommand prefix: \(prefix)"),
-            ],
+            messages: messages,
             stream: true, temperature: 0
         )
+        let trackUsage = Self.usageEnabled
         let suggestion = await withTaskGroup(of: String?.self) { group in
             group.addTask {
                 var text = ""
+                var usage: ModelTokenUsage?
                 do {
                     for try await event in provider.complete(body: request, redactor: redactor) {
-                        if case .delta(let delta) = event { text.append(delta) }
-                        if text.count > 256 { return nil }
+                        switch event {
+                        case .delta(let delta): text.append(delta)
+                        case .usage(let tokens): usage = tokens
+                        default: break
+                        }
+                        if text.count > 256 { break }
                     }
-                } catch { return nil }
-                return text.trimmingCharacters(in: .newlines)
+                } catch {
+                    if trackUsage { await Self.recordUsage(model, tokens: usage) }
+                    return nil
+                }
+                if trackUsage { await Self.recordUsage(model, tokens: usage) }
+                return text.count <= 256 ? text.trimmingCharacters(in: .newlines) : nil
             }
             group.addTask {
                 try? await Task.sleep(for: .seconds(2))
@@ -299,20 +379,22 @@ final class AgentSession {
             return
         }
         guard model.backend == .acp, let client, let sessionID else { return }
-        if model.id == currentACPModelID {
+        if model.wireModelID == currentACPModelID || modelConfigID == nil {
             updateSelection(model.id)
             return
         }
+        guard let modelConfigID else { return }
         changingModel = true
         let token = generation
         Task { [weak self] in
             do {
-                let result = try await client.setModel(sessionID: sessionID, model: model.wireModelID)
+                let result = try await client.setModel(sessionID: sessionID, model: model.wireModelID, configID: modelConfigID)
                 guard let self, generation == token else { return }
-                let selected = result.currentModelID ?? model.id
+                let selected = result.currentModelID ?? model.wireModelID
                 currentACPModelID = selected
                 if !result.modelIDs.isEmpty { modelIDs = result.modelIDs }
-                updateSelection(selected)
+                modelNames.merge(result.modelNames) { _, new in new }
+                updateSelection(pickerID(for: selected))
                 changingModel = false
             } catch {
                 guard let self, generation == token else { return }
@@ -388,7 +470,7 @@ final class AgentSession {
     }
 
     func permissionTitle(_ request: ACPPermissionRequest) -> String {
-        redactor.redact(request.toolTitle ?? "OpenCode wants to use a tool.")
+        redactor.redact(request.toolTitle ?? "\(agentName) wants to use a tool.")
     }
 
     func permissionCommand(_ request: ACPPermissionRequest) -> String? {
@@ -402,15 +484,50 @@ final class AgentSession {
             ?? request.options.first { $0.kind == "allow_once" }
     }
 
-    private func start(cwd: String, generation token: UUID) async {
-        do {
-            let home = FileManager.default.homeDirectoryForCurrentUser
-            let inherited = ProcessInfo.processInfo.environment
-            var environment = inherited.filter { name, _ in
-                ["HOME", "USER", "LOGNAME", "PATH", "TMPDIR", "LANG", "LC_ALL", "SHELL"].contains(name)
+    private func start(
+        cwd: String, candidates: [AgentLaunchConfiguration], settings: RaioSettings, generation token: UUID
+    ) async {
+        var failures: [String] = []
+        for candidate in candidates {
+            guard generation == token, !Task.isCancelled else { return }
+            connectedAgent = candidate
+            do {
+                try await startAgent(candidate, cwd: cwd, settings: settings, generation: token)
+                return
+            } catch {
+                guard generation == token, !Task.isCancelled else { return }
+                failures.append(redactor.redact("\(candidate.name): \(error.localizedDescription)"))
+                let previousClient = client
+                let previousTransport = transport
+                client = nil
+                transport = nil
+                await previousClient?.stop()
+                await previousTransport?.stop()
             }
-            let path = environment["PATH", default: "/usr/bin:/bin"] + ":/opt/homebrew/bin:/usr/local/bin"
-            environment["PATH"] = path
+        }
+        guard generation == token, !Task.isCancelled else { return }
+        connectedAgent = nil
+        connection = .failed(failures.isEmpty ? "Choose an agent in Settings." : failures.joined(separator: "\n"))
+    }
+
+    private func startAgent(
+        _ candidate: AgentLaunchConfiguration, cwd: String, settings: RaioSettings, generation token: UUID
+    ) async throws {
+        let home = Self.home
+        let inherited = ProcessInfo.processInfo.environment
+        var environment = inherited.filter { name, _ in
+            ["HOME", "USER", "LOGNAME", "PATH", "TMPDIR", "LANG", "LC_ALL", "SHELL"].contains(name)
+        }
+        let path = environment["PATH", default: "/usr/bin:/bin"] + ":/opt/homebrew/bin:/usr/local/bin"
+        environment["PATH"] = path
+        let fileExists: (String) -> Bool = { FileManager.default.isExecutableFile(atPath: $0) }
+        let openCode = candidate.id == AgentLaunchConfiguration.openCodeID
+        let executable: String
+        let arguments: [String]
+        let redactor = promptRedactor()
+        self.redactor = redactor
+
+        if openCode {
             let support = RaioPaths.applicationSupport(home: home)
             let config = support.appendingPathComponent("opencode-config", isDirectory: true)
             try FileManager.default.createDirectory(at: config, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
@@ -418,70 +535,102 @@ final class AgentSession {
             environment["XDG_DATA_HOME"] = support.appendingPathComponent("opencode-data", isDirectory: true).path
             environment["OPENCODE_DISABLE_PROJECT_CONFIG"] = "true"
             environment["OPENCODE_PERMISSION"] = #"{"*":"ask","bash":"ask","edit":"ask","read":{"*":"ask","*.env":"deny","*.env.*":"deny","*.zsh_history":"deny","*.bash_history":"deny","*fish_history":"deny"}}"#
-
-            let fileExists: (String) -> Bool = { FileManager.default.isExecutableFile(atPath: $0) }
-            let pathHit = path.split(separator: ":").first { directory in
-                directory.hasPrefix("/") && fileExists(String(directory) + "/opencode")
-            }.map { String($0) + "/opencode" }
-            let configured = SettingsStore.load(from: Self.settingsURL).openCodeExecutable
-            let executable: String
-            if let configured, !configured.isEmpty {
-                let override = (configured as NSString).expandingTildeInPath
-                guard override.hasPrefix("/"), fileExists(override) else {
-                    throw ProcessTransportError.executableMissing(override)
-                }
-                executable = override
-            } else if let available = OpenCodeLocator.locate(pathHit: pathHit, home: home, fileExists: fileExists) {
-                executable = available.path
+            if let configured = settings.openCodeExecutable, !configured.isEmpty {
+                executable = try Self.resolveExecutable(configured, path: path, absoluteOnly: true)
             } else {
-                executable = try await OpenCodeInstaller.shared.install(home: home)
-            }
-            guard generation == token, !Task.isCancelled else { return }
-
-            let redactor = OneShotCompletion.redactor(secrets: secrets, customAccount: oneShot.custom?.keychainAccount)
-            self.redactor = redactor
-            let process = ProcessTransport(
-                executable: executable, arguments: ["acp", "--pure", "--cwd", cwd], environment: environment,
-                workingDirectory: URL(fileURLWithPath: cwd, isDirectory: true),
-                inheritEnvironment: false, redactor: redactor
-            )
-            let client = ACPClient(transport: process, redactor: redactor)
-            transport = process
-            self.client = client
-            try await process.start()
-            guard generation == token, !Task.isCancelled else {
-                await process.stop()
-                return
-            }
-            events = Task { [weak self] in
-                for await event in client.events {
-                    guard let self, generation == token else { break }
-                    handle(event)
+                let pathHit = try? Self.resolveExecutable("opencode", path: path)
+                if let available = OpenCodeLocator.locate(pathHit: pathHit, home: home, fileExists: fileExists) {
+                    executable = available.path
+                } else {
+                    executable = try await OpenCodeInstaller.shared.install(home: home)
                 }
             }
+            arguments = ["acp", "--pure", "--cwd", cwd]
+        } else {
+            executable = try Self.resolveExecutable(candidate.executable, path: path)
+            arguments = candidate.arguments
+        }
+        guard generation == token, !Task.isCancelled else { throw CancellationError() }
+        let process = ProcessTransport(
+            executable: executable, arguments: arguments, environment: environment,
+            workingDirectory: URL(fileURLWithPath: cwd, isDirectory: true),
+            inheritEnvironment: false, redactor: redactor
+        )
+        let client = ACPClient(transport: process, redactor: redactor)
+        transport = process
+        self.client = client
+        try await process.start()
+        var timedOut = false
+        let timeout = Task { @MainActor in
+            do { try await Task.sleep(for: .seconds(20)) }
+            catch { return }
+            guard !Task.isCancelled else { return }
+            timedOut = true
+            await client.stop()
+            await process.stop()
+        }
+        defer { timeout.cancel() }
+        guard generation == token, !Task.isCancelled else { throw CancellationError() }
+        let session: ACPNewSessionResult
+        do {
             let initialized = try await client.initialize(clientName: Raio.displayName, clientVersion: Raio.version)
             guard initialized.protocolVersion == 1 else { throw SessionError.version(initialized.protocolVersion) }
-            let session = try await client.newSession(cwd: cwd)
-            let remembered = selectedModelID.flatMap { session.modelIDs.contains($0) ? $0 : nil }
-            let preferred = remembered ?? "opencode/big-pickle"
-            var selected = session.currentModelID
-            var availableModels = session.modelIDs
-            if session.modelIDs.contains(preferred), selected != preferred {
-                let result = try await client.setModel(sessionID: session.sessionID, model: preferred)
+            session = try await client.newSession(cwd: cwd)
+        } catch {
+            if timedOut { throw SessionError.startTimeout }
+            throw error
+        }
+        let remembered = Self.preferences.lastModelID(projectDirectory: cwd)
+        let preferred = session.modelIDs.first { pickerID(for: $0, agentID: candidate.id) == remembered }
+            ?? (openCode ? "opencode/big-pickle" : nil)
+        var selected = session.currentModelID
+        var availableModels = session.modelIDs
+        var names = session.modelNames
+        var configID = session.modelConfigID
+        if let preferred, let id = configID, availableModels.contains(preferred), selected != preferred {
+            do {
+                let result = try await client.setModel(sessionID: session.sessionID, model: preferred, configID: id)
                 selected = result.currentModelID ?? preferred
                 if !result.modelIDs.isEmpty { availableModels = result.modelIDs }
+                names.merge(result.modelNames) { _, new in new }
+                configID = result.modelConfigID ?? id
+            } catch ACPDecodeError.agentError {
+                // The agent may no longer allow a previously saved model.
             }
-            guard generation == token, !Task.isCancelled else { return }
-            sessionID = session.sessionID
-            modelIDs = availableModels
-            currentACPModelID = selected
-            if !isHTTP { selectedModelID = selected }
-            refreshKey()
-            connection = .ready
-        } catch {
-            guard generation == token, !Task.isCancelled else { return }
-            fail(error)
         }
+        if timedOut { throw SessionError.startTimeout }
+        guard generation == token, !Task.isCancelled else { throw CancellationError() }
+        sessionID = session.sessionID
+        modelIDs = availableModels
+        modelNames = names
+        modelConfigID = configID
+        currentACPModelID = selected
+        connection = .ready
+        if !isHTTP {
+            selectedModelID = selected.map { pickerID(for: $0) }
+                ?? availableModels.first.map { pickerID(for: $0) }
+                ?? "acp-default/\(candidate.id)"
+        }
+        refreshKey()
+        events = Task { [weak self] in
+            for await event in client.events {
+                guard let self, generation == token else { break }
+                handle(event)
+            }
+        }
+    }
+
+    private static func resolveExecutable(_ configured: String, path: String, absoluteOnly: Bool = false) throws -> String {
+        let expanded = (configured as NSString).expandingTildeInPath
+        let files = FileManager.default
+        if expanded.hasPrefix("/"), files.isExecutableFile(atPath: expanded) { return expanded }
+        if !absoluteOnly, !expanded.isEmpty, !expanded.contains("/"),
+           let directory = path.split(separator: ":").first(where: {
+               $0.hasPrefix("/") && files.isExecutableFile(atPath: "\($0)/\(expanded)")
+           }) {
+            return "\(directory)/\(expanded)"
+        }
+        throw ProcessTransportError.executableMissing(expanded)
     }
 
     private func handle(_ event: ACPEvent) {
@@ -593,6 +742,9 @@ final class AgentSession {
         sessionID = nil
         currentACPModelID = nil
         modelIDs = []
+        modelNames = [:]
+        modelConfigID = nil
+        connectedAgent = nil
         changingModel = false
         Task {
             await previousClient?.stop()
@@ -603,6 +755,7 @@ final class AgentSession {
     private enum SessionError: LocalizedError {
         case version(Int)
         case disconnected(String)
+        case startTimeout
         case stopTimeout
         case modelRequired
         case commitModelRequired
@@ -610,12 +763,13 @@ final class AgentSession {
 
         var errorDescription: String? {
             switch self {
-            case .version(let version): "OpenCode offered unsupported ACP version \(version)."
+            case .version(let version): "The agent offered unsupported ACP version \(version)."
             case .disconnected(let message): message
             case .modelRequired: "Enter the provider’s model ID."
-            case .commitModelRequired: "Choose a free OpenCode model or an HTTP model in the Agent panel."
+            case .commitModelRequired: "Choose a free OpenCode model or an HTTP model in the agent composer."
             case .busy: "Wait for the current agent turn to finish and try again."
-            case .stopTimeout: "OpenCode did not stop. Restart to open a new session."
+            case .startTimeout: "The agent took too long to open a session."
+            case .stopTimeout: "The agent did not stop. Restart to open a new session."
             }
         }
     }

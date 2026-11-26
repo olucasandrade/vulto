@@ -8,15 +8,15 @@ Primary action **Download for Apple silicon**. Requires macOS 14 Sonoma or later
 
 ## Features
 
-- **Agent panel** opens with ⌘L. Use OpenCode’s free models or connect a supported provider with your own key.
-- **Prompt autocomplete** offers local history and command suggestions at the zsh prompt.
+- **Agent composer** opens with ⌘↩. Use OpenCode’s free models, a local ACP agent, or a provider key. Press ⌃↩ after a failed command to draft a question with its output.
+- **Prompt autocomplete** offers local history and command suggestions at the zsh prompt, with optional AI suggestions based on recent commands.
 - **Quick Open** opens with ⌘P. Find files, directories, branches, snippets, and actions.
 
 ## Screenshot
 
-Use a capture of the released arm64 build showing a real Ghostty prompt and the agent panel. Use a throwaway project and synthetic output so the screenshot contains no personal paths or keys.
+Use a capture of the released arm64 build showing a real Ghostty prompt and the agent composer. Use a throwaway project and synthetic output so the screenshot contains no personal paths or keys.
 
-Suggested alt text is “Raio terminal with a zsh prompt on the left and the agent panel on the right.”
+Suggested alt text is “Raio terminal with a zsh prompt above the agent composer.”
 
 ## Footer
 

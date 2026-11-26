@@ -1,4 +1,5 @@
 import AppKit
+import RaioCore
 import SwiftUI
 
 struct MainWindowView: View {
@@ -6,13 +7,18 @@ struct MainWindowView: View {
 
     var body: some View {
         @Bindable var session = session
-        return HStack(spacing: 0) {
-            BlockOverlay()
-            TerminalHostView()
+        return VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                BlockOverlay()
+                TerminalHostView()
+            }
+            if let block = session.failedCommand {
+                failureAction(block)
+            }
             if session.panelVisible {
                 Divider()
                 AgentPanelView()
-                    .frame(width: 360)
+                    .frame(idealHeight: 278, maxHeight: 310)
             }
         }
         .frame(minWidth: 840, minHeight: 520)
@@ -21,19 +27,38 @@ struct MainWindowView: View {
                 PaletteView()
             }
         }
-        .sheet(isPresented: sheetBinding) {
-            InlineAskView()
-        }
+        .onDisappear { session.agent.disconnect() }
         .sheet(item: $session.commitRequest) { request in
             CommitDraftView(request: request)
         }
     }
 
-    private var sheetBinding: Binding<Bool> {
-        Binding(
-            get: { session.inlineAskVisible },
-            set: { session.inlineAskVisible = $0 }
-        )
+    private func failureAction(_ block: CommandBlock) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: "exclamationmark.circle")
+                .foregroundStyle(.secondary)
+            Text(block.command)
+                .font(.callout.monospaced())
+                .lineLimit(1)
+                .truncationMode(.tail)
+            Spacer(minLength: 8)
+            Button(action: session.askAboutFailure) {
+                Label("Ask why it failed", systemImage: "sparkle")
+            }
+            .help("Draft an agent prompt with this command’s output (⌃↩)")
+            Text("⌃↩")
+                .font(.caption.monospaced())
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+            Button(action: session.dismissFailure) {
+                Image(systemName: "xmark")
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel("Dismiss suggestion")
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 7)
+        .background(.bar)
     }
 }
 
@@ -67,7 +92,8 @@ struct TerminalHostView: NSViewRepresentable {
             current?.blocks.completed(status: status, screen: screen)
         }
         nsView.modelCompletion = { [weak current] prefix, cwd in
-            await current?.agent.suggestCommand(prefix: prefix, cwd: cwd)
+            guard let current else { return nil }
+            return await current.agent.suggestCommand(prefix: prefix, cwd: cwd, capture: current.blocks)
         }
         session.newTab = { newTab() }
     }

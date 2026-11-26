@@ -16,9 +16,9 @@ The pinned `include/ghostty.h` exposes `GHOSTTY_ACTION_COMMAND_FINISHED`, which 
 
 1. Shell history. Local. Budget under 30 ms from keystroke to ghost text on the M2.
 2. Fig-derived command specs, once the first token is a command name. Same budget, shared with history. Specs refine the suggestion. They do not wait on a network.
-3. An optional model suggestion. Debounced 300 ms after the last keystroke. If it arrives late and the prefix changed, drop it.
+3. An optional model suggestion, after 300 ms of idle input, when local completion has no match. A fresh empty prompt can receive a next-command suggestion.
 
-Show the best local candidate immediately. Replace it with the model candidate only when the model string still has the typed prefix and the user has not typed since the request started.
+Show the best local candidate immediately. Accept a model result only while the input is current and the result preserves the typed prefix. Tab or Right Arrow inserts the suggestion for review.
 
 ## History ranking
 
@@ -57,11 +57,11 @@ Match the first token to `CompletionSpec.name`. Later tokens walk `subcommands`.
 
 ## Model suggestion
 
-- The model pass defaults off. Turn on **Suggest with a model** in Raio Settings. It waits for 300 ms of idle input.
+- The model pass defaults off. Turn on **Suggest with AI using recent commands** in Raio Settings. It waits for 300 ms of idle input.
 - One request at a time. Cancel the previous when the prefix changes.
-- Model: the cheapest `free` or `key` model the registry has that is not the side-panel agent, unless the user set one. Default to an HTTP preset when a key exists, otherwise skip. Do not spawn `opencode acp` per keystroke.
-- Prompt contents: the redacted command prefix, the cwd, and nothing else. No env, no history file, no `.env`.
-- Timeout 2 s. On failure, keep the local ghost text.
+- Model: the selected or remembered HTTP model with a Keychain key, otherwise a supported lightweight HTTP preset with a key. Skip the request when no model is available.
+- Prompt contents: the prefix, directory, and up to four redacted completed commands with exit status from that terminal’s current directory. Only command text is included. The history files, command output, and environment stay local.
+- Timeout 2 s. Drop the request on a change of input.
 - Never complete a token that `SecretRedactor` would have removed. If the prefix itself redacts to a different string, skip the model call.
 
 ## Performance

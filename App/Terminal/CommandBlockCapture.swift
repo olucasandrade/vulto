@@ -25,13 +25,19 @@ final class CommandBlockCapture {
         atPrompt = screen
     }
 
+    func includingShellSecrets(_ redactor: SecretRedactor) -> SecretRedactor {
+        SecretRedactor(extraLiterals: redactor.extraLiterals + Array(shellLiterals))
+    }
+
     func started(_ command: String, cwd: String, redactor: SecretRedactor) {
         if active != nil { completed(status: nil, screen: atPrompt) }
         shellLiterals.formUnion(SecretRedactor.exportedLiterals(in: command))
-        let safe = SecretRedactor(extraLiterals: redactor.extraLiterals + Array(shellLiterals))
+        let safe = includingShellSecrets(redactor)
         let block = CommandBlock(command: safe.redact(command), cwd: cwd)
         let protectsOutput = CommandLineTokens.tokenize(command).contains { token in
-            token.split(separator: "/").contains { SecretRedactor.isProtectedFileName(String($0)) }
+            token.split(whereSeparator: { "/|;&<>()".contains($0) }).contains {
+                SecretRedactor.isProtectedFileName(String($0))
+            }
         }
         active = Active(id: block.id, command: command, before: atPrompt, redactor: safe, protectsOutput: protectsOutput)
         blocks.insert(block, at: 0)

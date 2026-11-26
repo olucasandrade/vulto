@@ -26,7 +26,7 @@ sequenceDiagram
   O-->>R: session/prompt result stopReason
 ```
 
-One prompt at a time per session. The panel disables Send while a prompt is running.
+One prompt at a time per session. The composer disables Send while a prompt is running.
 
 The client is the request side for `initialize`, `session/new`, `session/prompt`, `session/set_config_option`, `session/cancel`. The agent is the request side for `fs/read_text_file`, `fs/write_text_file`, and `session/request_permission`. Notifications (`session/update`, `session/cancel`) have no `id`.
 
@@ -64,7 +64,7 @@ OpenCode 2.3.0 and current ACP return `configOptions`, not a `models` field. Git
 {"jsonrpc":"2.0","id":2,"result":{"sessionId":"sess_abc","configOptions":[{"id":"model","name":"Model","type":"select","currentValue":"opencode/big-pickle","options":[{"value":"opencode/big-pickle","name":"Big Pickle"},{"value":"opencode/deepseek-v4.1-flash-free","name":"DeepSeek V4.1 Flash Free"}]},{"id":"effort","name":"Effort","type":"select","currentValue":"medium","options":[]}]}}
 ```
 
-A new session uses the directory's default model. The picker reads `configOptions` where `id == "model"`.
+A new session restores the directory’s model if the agent offers it. The picker uses the first option with category `model`, falling back to the option with ID `model`. It supports flat and grouped values. An agent without a model selector uses its own default.
 
 ## session/set_config_option
 
@@ -74,10 +74,10 @@ This is how Raio selects a model. There is no `--model` on `opencode acp`.
 {"jsonrpc":"2.0","id":3,"method":"session/set_config_option","params":{"sessionId":"sess_abc","configId":"model","value":"opencode/deepseek-v4.1-flash-free"}}
 ```
 
-Response is the updated option:
+The response returns the updated configuration list:
 
 ```json
-{"jsonrpc":"2.0","id":3,"result":{"id":"model","name":"Model","type":"select","currentValue":"opencode/deepseek-v4.1-flash-free","options":[]}}
+{"jsonrpc":"2.0","id":3,"result":{"configOptions":[{"id":"model","name":"Model","type":"select","currentValue":"opencode/deepseek-v4.1-flash-free","options":[]}]}}
 ```
 
 Error `-32601` means that binary does not implement the method. Tell the user the OpenCode build is too old. Do not try to write `opencode.json` to force a model.
@@ -260,6 +260,10 @@ Settings can override the OpenCode executable path. Without an override, Raio lo
 
 ## Other ACP agents
 
+In Raio Settings, choose **Add ACP Agent** and enter a local executable path or command name, then one argument per line. The arrows set startup priority, including the position of OpenCode. Raio tries agents in that order until one creates an ACP session. The composer’s model menu also lets you choose an agent directly. Changing the agent opens a new ACP session.
+
+Raio passes the arguments directly to the executable and starts it in the terminal directory. Use a trusted ACP v1 process or adapter and configure its credentials and tool approval policy outside Raio. Raio displays permission requests received through ACP and holds client-mediated writes for approval.
+
 | Program | Invocation | Note |
 | --- | --- | --- |
 | Gemini CLI | `gemini --acp` | Documented in `docs/cli/acp-mode.md`. Older builds used `--experimental-acp`. `TODO(verify)` with `gemini --help` on the Mac. |
@@ -277,7 +281,7 @@ Not ACP. Docs: https://learn.chatgpt.com/docs/app-server and `codex-rs/app-serve
 - Lines are JSON-RPC shaped but omit `"jsonrpc":"2.0"`. `JSONRPCMessage` already decodes that.
 - Order: `initialize` request, then an `initialized` notification, and only then anything else.
 - `thread/start`, then `turn/start`. Notifications: `turn/started`, `item/*`, `turn/completed`.
-- A separate backend, `AgentProtocolKind.codexAppServer`. Do not reuse `ACPClient` without a translation layer. An optional npm adapter `@agentclientprotocol/codex-acp` exists. Raio does not use it. The native protocol is the one to implement, later, behind the protocol enum.
+- A separate backend, `AgentProtocolKind.codexAppServer`. Do not reuse `ACPClient` without a translation layer. A separately installed ACP adapter can be added in Settings. The native app-server protocol requires its own backend.
 
 Example of a Codex line, so the decoder stays honest:
 

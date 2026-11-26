@@ -29,7 +29,7 @@ final class TerminalAutocomplete {
     func update(_ input: String?, cwd: String) {
         if let input, input == prefix { return }
         invalidate()
-        guard let input, settings.autocompleteEnabled, !input.isEmpty, GhostText.isSafeLine(input) else { return }
+        guard let input, settings.autocompleteEnabled, GhostText.isSafeLine(input) else { return }
         if let dismissedPrefix {
             if dismissedPrefix == input { return }
             self.dismissedPrefix = nil
@@ -46,7 +46,7 @@ final class TerminalAutocomplete {
             install(local, prefix: input)
             RaioLog.debug("Local suggestion completed in \(start.duration(to: .now))", category: "complete")
 
-            guard allowModel, let modelSuggestion else { return }
+            guard allowModel, suffix == nil, let modelSuggestion else { return }
             do { try await Task.sleep(for: .milliseconds(300)) }
             catch { return }
             guard revision == token else { return }
@@ -54,6 +54,16 @@ final class TerminalAutocomplete {
             guard !Task.isCancelled, revision == token else { return }
             if let result { install(result, prefix: input) }
         }
+    }
+
+    func recentCommandsChanged(cwd: String) {
+        invalidate()
+        update("", cwd: cwd)
+    }
+
+    func commandStarted() {
+        dismissedPrefix = nil
+        invalidate()
     }
 
     func invalidate() {

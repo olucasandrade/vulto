@@ -29,11 +29,12 @@ final class WindowSession {
     var commitRequest: CommitDraftRequest?
     var panelVisible = false
     var paletteVisible = false
-    var inlineAskVisible = false
     var paletteQuery = ""
     var agentDraft = ""
+    var agentFocus = 0
+    private var dismissedFailure: UUID?
+    private var promptDirectory: String?
     @ObservationIgnored var newTab: (() -> Void)?
-    @ObservationIgnored private var priorDirectory: String?
     @ObservationIgnored private var saveDirectory: Task<Void, Never>?
     @ObservationIgnored weak var terminal: (any TerminalSurface)?
 
@@ -47,8 +48,8 @@ final class WindowSession {
     }
 
     func recordDirectory(_ directory: String) {
-        guard priorDirectory != directory else { return }
-        priorDirectory = directory
+        guard promptDirectory != directory else { return }
+        promptDirectory = directory
         let previous = saveDirectory
         let index = Self.paletteIndex
         saveDirectory = Task.detached(priority: .utility) {
@@ -82,24 +83,40 @@ final class WindowSession {
         if restoreFocus { DispatchQueue.main.async { [weak self] in self?.terminal?.focus() } }
     }
 
+    var failedCommand: CommandBlock? {
+        guard let block = blocks.blocks.first, block.cwd == promptDirectory,
+              let status = block.result?.exitStatus, status != 0, dismissedFailure != block.id
+        else { return nil }
+        return block
+    }
+
+    func openAgent() {
+        panelVisible = true
+        agentFocus += 1
+    }
+
     func togglePanel() {
-        let show = !panelVisible
-        if let window = (terminal as? NSView)?.window, let available = window.screen?.visibleFrame {
-            var frame = window.frame
-            frame.size.width = show ? min(frame.width + 361, available.width) : frame.width - panelExpansion
-            if show { panelExpansion = frame.width - window.frame.width }
-            frame.origin.x = min(frame.minX, available.maxX - frame.width)
-            panelVisible = show
-            window.setFrame(frame, display: true)
-        } else {
-            panelVisible = show
-        }
-        if !show {
+        if panelVisible {
+            panelVisible = false
             DispatchQueue.main.async { [weak self] in self?.terminal?.focus() }
+        } else {
+            openAgent()
         }
     }
 
-    @ObservationIgnored private var panelExpansion: CGFloat = 0
+    func dismissFailure() {
+        dismissedFailure = failedCommand?.id
+    }
+
+    func askAboutFailure() {
+        guard let block = failedCommand, let result = block.result, let status = result.exitStatus else { return }
+        if agentDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            agentDraft = "Why did this command fail with exit code \(status)? Suggest what to try next."
+        }
+        agent.attachOutput(result.output, command: block.command)
+        dismissFailure()
+        openAgent()
+    }
 }
 
 private struct TerminalWindow: View {
@@ -115,9 +132,19 @@ enum RaioShortcut: String {
     case agent = "l"
     case ask = "k"
     case palette = "p"
+    case agentMode
+    case failedCommand
 
     init?(event: NSEvent) {
         let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
+        if event.keyCode == 36 || event.keyCode == 76 {
+            switch modifiers {
+            case .command: self = .agentMode
+            case .control: self = .failedCommand
+            default: return nil
+            }
+            return
+        }
         guard modifiers == .command, let key = event.charactersIgnoringModifiers?.lowercased() else { return nil }
         self.init(rawValue: key)
     }
@@ -126,7 +153,8 @@ enum RaioShortcut: String {
     func perform(in session: WindowSession) {
         switch self {
         case .agent: session.togglePanel()
-        case .ask: session.inlineAskVisible = true
+        case .ask, .agentMode: session.openAgent()
+        case .failedCommand: session.askAboutFailure()
         case .palette: session.togglePalette()
         }
     }
@@ -135,9 +163,9 @@ enum RaioShortcut: String {
 private struct RaioCommands: Commands {
     var body: some Commands {
         CommandMenu("Raio") {
-            Button("Toggle Agent Panel") { perform(.agent) }
+            Button("Toggle Agent") { perform(.agent) }
                 .keyboardShortcut("l", modifiers: .command)
-            Button("Inline Ask") { perform(.ask) }
+            Button("Ask Agent") { perform(.ask) }
                 .keyboardShortcut("k", modifiers: .command)
             Button("Quick Open") { perform(.palette) }
                 .keyboardShortcut("p", modifiers: .command)

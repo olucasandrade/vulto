@@ -169,15 +169,17 @@ final class GhosttyTerminalSurface: NSView, TerminalSurface, @MainActor NSTextIn
                 onPrompt?(cwd)
                 if let onScreenAtPrompt { onScreenAtPrompt(readScreen()) }
                 autocomplete.prepare()
+                if window?.firstResponder === self { autocomplete.update("", cwd: cwd) }
             }
             detector.onCommand = { [weak self] command in
                 guard let self else { return }
                 flushBlock()
+                autocomplete.commandStarted()
                 onCommandStart?(command, workingDirectory)
             }
             detector.onCommandEnd = { [weak self] in self?.commandFinished(status: $0) }
             detector.onInput = { [weak self] input in
-                guard let self else { return }
+                guard let self, window?.firstResponder === self else { return }
                 autocomplete.update(input, cwd: workingDirectory)
             }
             promptDetector = detector
@@ -227,6 +229,9 @@ final class GhosttyTerminalSurface: NSView, TerminalSurface, @MainActor NSTextIn
             screen = String(screen[..<lastLine])
         }
         onCommandFinish(end, screen)
+        if isInputEmpty, window?.firstResponder === self {
+            autocomplete.recentCommandsChanged(cwd: workingDirectory)
+        }
     }
 
     private func readScreen() -> String {
@@ -261,7 +266,6 @@ final class GhosttyTerminalSurface: NSView, TerminalSurface, @MainActor NSTextIn
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         guard event.type == .keyDown, window?.firstResponder === self,
-              RaioShortcut(event: event) == nil,
               let surface
         else { return false }
         var key = makeKey(event, action: GHOSTTY_ACTION_PRESS, translated: event.modifierFlags)
@@ -276,7 +280,7 @@ final class GhosttyTerminalSurface: NSView, TerminalSurface, @MainActor NSTextIn
     }
 
     override func keyDown(with event: NSEvent) {
-        guard RaioShortcut(event: event) == nil, let surface else { return }
+        guard let surface else { return }
         let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
         if modifiers.isEmpty, isAtPrompt, !hasMarkedText(), (event.keyCode == 48 || event.keyCode == 124),
            let suffix = autocomplete.accept() {
@@ -330,7 +334,7 @@ final class GhosttyTerminalSurface: NSView, TerminalSurface, @MainActor NSTextIn
     }
 
     override func keyUp(with event: NSEvent) {
-        guard RaioShortcut(event: event) == nil, let surface else { return }
+        guard let surface else { return }
         _ = ghostty_surface_key(surface, makeKey(event, action: GHOSTTY_ACTION_RELEASE, translated: event.modifierFlags))
     }
 

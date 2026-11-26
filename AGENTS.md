@@ -8,7 +8,7 @@ If a milestone file conflicts with this file, this file wins on rules and the mi
 
 Raio should feel like Ghostty and add only what Ghostty lacks:
 
-1. A built-in agent panel. Free models and bring-your-own-key models. The agent is not a CLI the user has to look at. OpenBot is the product reference, not a code donor.
+1. An agent composer integrated into the terminal window. Free models and bring-your-own-key models. The agent is not a CLI the user has to look at. OpenBot is the product reference, not a code donor.
 2. Autocomplete at the shell prompt.
 3. A ⌘P quick-open palette.
 4. Later: command blocks, secret redaction on everything that leaves the machine, an AI commit message.
@@ -123,7 +123,7 @@ Codex stays `codex app-server`. A different client. See `docs/ACP.md`.
 - `opencode acp` sets `OPENCODE_CLIENT=acp` itself (`packages/opencode/src/cli/cmd/acp.ts`). Raio does not set that variable to unlock anything.
 - Spawn the agent with a hidden `Process`. Stdout is protocol. Stderr is logs. Do not attach the child to the terminal view.
 - Permission requests default to a visible Approve / Deny. Do not auto-approve file writes or shell commands.
-- Do not send environment dumps, `~/.zsh_history` wholesale, or `.env` files to a model. Autocomplete's AI pass, when it exists, sees the current command prefix after redaction, not the secret store.
+- Do not send environment dumps, `~/.zsh_history` wholesale, or `.env` files to a model. The AI completion pass receives the redacted prefix, directory, and up to four redacted completed commands from that directory. Keep command output and the secret store out of the request.
 
 ## Git
 
@@ -152,7 +152,7 @@ Codex stays `codex app-server`. A different client. See `docs/ACP.md`.
 Milestone prompts:
 
 - [docs/milestones/M0.md](docs/milestones/M0.md) Ghostty surface
-- [docs/milestones/M1.md](docs/milestones/M1.md) OpenCode side panel
+- [docs/milestones/M1.md](docs/milestones/M1.md) OpenCode and ACP agents
 - [docs/milestones/M2.md](docs/milestones/M2.md) Keys, HTTP, model picker
 - [docs/milestones/M3.md](docs/milestones/M3.md) ⌘P
 - [docs/milestones/M4.md](docs/milestones/M4.md) Autocomplete

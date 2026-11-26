@@ -4,14 +4,14 @@ Two backends share one picker.
 
 | Kind | When | Key |
 | --- | --- | --- |
-| ACP | Side panel, inline ask. The child process is the client of record. | Not stored by Raio for OpenCode's free models. |
-| HTTP | One-shot messages in the panel, with the same transport available to completion features. | macOS Keychain, service `sh.raio.app`. |
+| ACP | Terminal composer and failure prompts. The child process is the client of record. | Not stored by Raio for OpenCode's free models. |
+| HTTP | One-shot messages in the composer, with the same transport available to completion features. | macOS Keychain, service `sh.raio.app`. |
 
-`ModelBadge` is `free`, `key`, or `plan`. The picker shows those words. `plan` means the user pays the vendor outside Raio (OpenCode Go, a Gemini CLI login, Codex). Raio still does not have an account system.
+`ModelBadge` is `free`, `key`, or `plan`. The picker groups free and key-based models and lists other ACP models under their agent. ACP agents may use credentials configured outside Raio. Raio still does not have an account system.
 
 ## Design notes
 
-The panel should feel like a local assistant that can use a free model immediately and a paid model when the user pastes a key. That split is the idea worth taking from OpenBot: providers are data, the chat UI is one, tools are approved in the UI, and a key never sits in a source file. The implementation here is `HTTPPresets` plus `AgentCatalog` plus `SecretStore`. OpenBot's repository is not a dependency and its source is not copied.
+The composer should feel like a local assistant that can use a free model immediately and a paid model when the user pastes a key. That split is the idea worth taking from OpenBot: providers are data, the chat UI is one, tools are approved in the UI, and a key never sits in a source file. The implementation here is `HTTPPresets` plus `AgentCatalog` plus `SecretStore`. OpenBot's repository is not a dependency and its source is not copied.
 
 ## HTTP presets
 
@@ -21,7 +21,12 @@ Streaming events `HTTPProvider.parseSSE` understands:
 
 - `data: {"choices":[{"delta":{"content":"..."}}]}` yields `.delta`
 - a `delta.tool_calls` entry yields `.toolCall`
+- an optional `usage` object with prompt and completion tokens yields `.usage`
 - `data: [DONE]` yields `.done`
+
+## Model usage
+
+Raio records each HTTP attempt and ACP prompt for the selected model on this Mac, including autocomplete and commit drafts. HTTP fallbacks count under the model actually called. Raio uses the selected model label for routing aliases and records an agent’s default separately when it exposes no model ID. Reported HTTP input and output token counts are included when the provider supplies both. ACP context-window snapshots describe session state and are excluded from token totals. Raio stores counts and model labels locally, and Settings can turn tracking off or clear the history.
 
 ### OpenRouter
 

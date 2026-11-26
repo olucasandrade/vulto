@@ -39,9 +39,18 @@ struct OneShotCompletion {
         guard let preset = preset(for: model) else { throw HTTPProviderError.invalidEndpoint }
         let provider = HTTPProvider(preset: preset, secrets: secrets)
         let body = ChatCompletionBody(model: model.wireModelID, messages: messages, stream: true)
+        let trackUsage = AgentSession.usageEnabled
+        var usage: ModelTokenUsage?
+        defer {
+            if trackUsage { AgentSession.recordUsage(model, tokens: usage) }
+        }
         for try await event in provider.complete(body: body, redactor: redactor) {
             try Task.checkCancellation()
-            if case .delta(let text) = event { onDelta(text) }
+            switch event {
+            case .delta(let text): onDelta(text)
+            case .usage(let tokens): usage = tokens
+            default: break
+            }
         }
     }
 

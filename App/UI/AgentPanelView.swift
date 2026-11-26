@@ -48,12 +48,18 @@ struct AgentPanelView: View {
             }
             composer
         }
-        .background(Color(nsColor: .windowBackgroundColor))
+        .background(Color(nsColor: .underPageBackgroundColor))
         .task {
-            agent.connect(cwd: session.workingDirectory)
+            agent.refreshAgents()
+            agent.connectToTerminal(cwd: session.workingDirectory)
             inputFocused = true
         }
-        .onDisappear { agent.disconnect() }
+        .onChange(of: session.agentFocus) { _, _ in
+            agent.connectToTerminal(cwd: session.workingDirectory)
+            inputFocused = true
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .raioSettingsChanged)) { _ in agent.refreshAgents() }
+        .onExitCommand { session.togglePanel() }
         .sheet(item: $editingKey) { preset in
             ProviderKeyView(preset: preset, agent: agent)
         }
@@ -61,7 +67,7 @@ struct AgentPanelView: View {
 
     private var header: some View {
         HStack {
-            Text("Agent").font(.headline)
+            Label("Agent", systemImage: "sparkle").font(.callout.weight(.semibold))
             Spacer(minLength: 6)
             ModelPickerView(agent: agent)
             if let preset = agent.selectedPreset, !agent.missingKey {
@@ -78,11 +84,11 @@ struct AgentPanelView: View {
             Button {
                 session.togglePanel()
             } label: {
-                Image(systemName: "sidebar.trailing")
+                Image(systemName: "xmark")
             }
             .buttonStyle(.borderless)
-            .help("Hide Agent Panel (⌘L)")
-            .accessibilityLabel("Hide Agent Panel")
+            .help("Return to Terminal (⌘L)")
+            .accessibilityLabel("Return to Terminal")
         }
         .padding(14)
     }
@@ -102,10 +108,10 @@ struct AgentPanelView: View {
                     } else {
                         switch agent.connection {
                         case .idle, .starting:
-                            ProgressView("Starting OpenCode…")
+                            ProgressView("Starting \(agent.agentName)…")
                                 .controlSize(.small)
                         case .ready where agent.turns.isEmpty:
-                            Text("Ask OpenCode about this directory.")
+                            Text("Ask about this directory.")
                                 .foregroundStyle(.secondary)
                         case .failed(let message):
                             VStack(alignment: .leading, spacing: 8) {
@@ -200,9 +206,9 @@ struct AgentPanelView: View {
     private var composer: some View {
         @Bindable var session = session
         return HStack(alignment: .bottom, spacing: 8) {
-            TextField(agent.isHTTP ? "Message Model" : "Message OpenCode", text: $session.agentDraft, axis: .vertical)
+            TextField("Ask about your terminal", text: $session.agentDraft, axis: .vertical)
                 .textFieldStyle(.roundedBorder)
-                .lineLimit(1...6)
+                .lineLimit(1...3)
                 .focused($inputFocused)
                 .onSubmit(send)
             if agent.activeTurn != nil {
@@ -219,42 +225,8 @@ struct AgentPanelView: View {
 
     private func send() {
         guard agent.maySend, !session.agentDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-        agent.send(session.agentDraft)
+        guard agent.send(session.agentDraft) != nil else { return }
         session.agentDraft = ""
         inputFocused = true
-    }
-}
-
-struct InlineAskView: View {
-    @Environment(WindowSession.self) private var session
-    @FocusState private var inputFocused: Bool
-    @State private var draft = ""
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Ask").font(.headline)
-            TextField("Ask about the terminal", text: $draft)
-                .textFieldStyle(.roundedBorder)
-                .focused($inputFocused)
-                .onSubmit(continueInAgent)
-            HStack {
-                Spacer()
-                Button("Cancel") { session.inlineAskVisible = false }
-                    .keyboardShortcut(.cancelAction)
-                Button("Continue in Agent", action: continueInAgent)
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            }
-        }
-        .padding(20)
-        .frame(width: 420)
-        .task { inputFocused = true }
-    }
-
-    private func continueInAgent() {
-        guard !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-        session.agentDraft = draft
-        session.inlineAskVisible = false
-        if !session.panelVisible { session.togglePanel() }
     }
 }
