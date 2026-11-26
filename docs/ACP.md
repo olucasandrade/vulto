@@ -26,7 +26,7 @@ sequenceDiagram
   O-->>R: session/prompt result stopReason
 ```
 
-One prompt at a time per session. A second `session/prompt` before the first returns is a protocol error. Queue it in the panel.
+One prompt at a time per session. The panel disables Send while a prompt is running.
 
 The client is the request side for `initialize`, `session/new`, `session/prompt`, `session/set_config_option`, `session/cancel`. The agent is the request side for `fs/read_text_file`, `fs/write_text_file`, and `session/request_permission`. Notifications (`session/update`, `session/cancel`) have no `id`.
 
@@ -182,7 +182,7 @@ Deny, and any cancel while a permission is open, sends:
 
 The spec requires that a client which cancels a turn also cancels outstanding permission requests. `ACPClient.permissionCancelled` builds that result. Do not leave the agent blocked.
 
-Default UI is two buttons: Approve (`once`) and Deny (`cancelled`). A third control, "Always for this session", sends `always`. Never pick `always` without a click.
+Approve uses the offered `allow_once` option. OpenCode labels its option `once`. Deny returns `cancelled`.
 
 ## fs/read_text_file and fs/write_text_file
 
@@ -210,13 +210,13 @@ Write:
 {"jsonrpc":"2.0","id":11,"result":{}}
 ```
 
-M1 may answer read for files inside the session cwd and refuse write until the permission card exists. A write outside the cwd is an error, not a silent success:
+Raio serves UTF-8 files up to 512 KiB inside the session directory, redacts text before slicing to the requested lines, and excludes shell histories and credential files such as `.env`. An ACP write in a running turn is held until explicit approval. A write outside the workspace returns an error:
 
 ```json
 {"jsonrpc":"2.0","id":11,"error":{"code":-32603,"message":"path is outside the session directory"}}
 ```
 
-`ACPClient` does not implement these handlers yet. `readTextFileResponse` only builds the result object. M1 attaches them to the read loop.
+The actor opens the resolved path without following new symlinks. An approved write replaces the destination atomically. Deny or Stop returns a write error and leaves the file untouched.
 
 ## Cancellation
 
@@ -238,7 +238,7 @@ No `id`. The in-flight `session/prompt` returns with `stopReason: "cancelled"`. 
 
 | Code | Name | What Raio does |
 | --- | --- | --- |
-| -32700 | Parse error | Stop the child. Show the raw line in the log, not in the panel. |
+| -32700 | Parse error | Stop the child. Show a protocol error without logging the raw line. |
 | -32600 | Invalid request | Same. |
 | -32601 | Method not found | See the model-option note above. |
 | -32602 | Invalid params | Show `message`. |
@@ -248,12 +248,13 @@ No `id`. The in-flight `session/prompt` returns with `stopReason: "cancelled"`. 
 
 Checked against https://opencode.ai/docs/cli/acp/ on 2026-11-26.
 
-- Command: `opencode acp`. No network port. The process is private to the parent. It exits when stdin closes. `ProcessTransport.stop` closes stdin and terminates.
-- stdout is ACP only. Logs go to stderr. `opencode --print-logs acp` turns those logs on. Raio keeps them off unless the user enables a debug toggle. `ProcessTransport` already reads stderr so a noisy child cannot fill the pipe.
+- Raio invokes `opencode acp --pure --cwd <directory>` with private pipes. The pinned command starts an internal server on loopback. `ProcessTransport.stop` closes stdin and terminates the child.
+- stdout carries ACP. `ProcessTransport` drains and redacts stderr line by line before logging.
+- The child uses Raio-owned config and data directories, with project OpenCode configuration and external plugins disabled. Its environment includes launch essentials and requests approval for tool use. Raio does not inject API keys.
 - The binary sets `process.env.OPENCODE_CLIENT = "acp"` in `packages/opencode/src/cli/cmd/acp.ts`. That is not a switch Raio sets, and it is not what unlocks free models. Free models work because the process is the real `opencode` binary. Do not call the HTTP API and do not spoof `User-Agent` or `x-opencode-client`. Issues anomalyco/opencode#42500 and #49756: a client header is not enough.
 - Auth method id `opencode-login` exists for providers that need `opencode auth login`. Free Zen models through this binary do not need a Raio-held key. If the agent sends an auth request, show its URL. Do not scrape tokens.
 - Model ids look like `opencode/big-pickle`. The catalog is the `model` config option on the session, refreshed from https://opencode.ai/docs/zen when the list changes. The scaffold's fallback pair is `opencode/big-pickle` then `opencode/deepseek-v4.1-flash-free`.
-- Pin for the fallback download: GitHub release `v1.19.6`, asset `opencode-darwin-arm64.zip`, sha256 `c0be3f34dde2fdcb31b25120f303c6ed5b69b828f16e5e0fbecff21a882adda1`, size 64493115. `TODO(verify)`: `opencode --version` on the Mac may print a different number than the git tag. Trust the binary you spawn. Re-pin the zip only when you also update `PinnedBinary` and the test that checks the digest length.
+- Pin for the fallback download: GitHub release `v1.19.6`, asset `opencode-darwin-arm64.zip`, sha256 `c0be3f34dde2fdcb31b25120f303c6ed5b69b828f16e5e0fbecff21a882adda1`, size 64493115. The installed binary on the development Mac reports `1.19.5`. It supports the ACP model config options and takes precedence over the fallback. The release manifest still reports the pinned checksum for the `v1.19.6` zip.
 
 Locate, in order: `which opencode`, `~/.opencode/bin/opencode`, `~/Library/Application Support/Raio/agents/opencode-v1.19.6/opencode`.
 

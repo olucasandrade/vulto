@@ -135,7 +135,7 @@ final class GhosttyTerminalSurface: NSView, TerminalSurface, @MainActor NSTextIn
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         guard event.type == .keyDown, window?.firstResponder === self,
-              !isRaioShortcut(event),
+              RaioShortcut(event: event) == nil,
               let surface
         else { return false }
         var key = makeKey(event, action: GHOSTTY_ACTION_PRESS, translated: event.modifierFlags)
@@ -150,7 +150,7 @@ final class GhosttyTerminalSurface: NSView, TerminalSurface, @MainActor NSTextIn
     }
 
     override func keyDown(with event: NSEvent) {
-        guard !isRaioShortcut(event), let surface else { return }
+        guard RaioShortcut(event: event) == nil, let surface else { return }
         let action = event.isARepeat ? GHOSTTY_ACTION_REPEAT : GHOSTTY_ACTION_PRESS
         let adjusted = ghostty_surface_key_translation_mods(surface, Self.mods(event.modifierFlags))
         var translated = event.modifierFlags
@@ -190,14 +190,8 @@ final class GhosttyTerminalSurface: NSView, TerminalSurface, @MainActor NSTextIn
     }
 
     override func keyUp(with event: NSEvent) {
-        guard !isRaioShortcut(event), let surface else { return }
+        guard RaioShortcut(event: event) == nil, let surface else { return }
         _ = ghostty_surface_key(surface, makeKey(event, action: GHOSTTY_ACTION_RELEASE, translated: event.modifierFlags))
-    }
-
-    private func isRaioShortcut(_ event: NSEvent) -> Bool {
-        let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
-        guard modifiers == .command, let key = event.charactersIgnoringModifiers?.lowercased() else { return false }
-        return ["l", "k", "p"].contains(key)
     }
 
     override func flagsChanged(with event: NSEvent) {

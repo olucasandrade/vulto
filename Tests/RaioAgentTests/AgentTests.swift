@@ -151,6 +151,86 @@ final class AgentTests: XCTestCase {
         XCTAssertEqual(model.modelIDs.count, 2)
     }
 
+    func testProcessTransportDeliversShortLineWhileChildIsRunning() async throws {
+        let transport = ProcessTransport(
+            executable: "/bin/sh",
+            arguments: ["-c", #"printf '%s\n' '{"jsonrpc":"2.0","method":"ready"}'; IFS= read -r line"#]
+        )
+        try await transport.start()
+        let timeout = Task {
+            try? await Task.sleep(for: .seconds(3))
+            if !Task.isCancelled { await transport.stop() }
+        }
+        defer { timeout.cancel() }
+        let message = try await transport.receiveNext()
+        XCTAssertEqual(message.method, "ready")
+        await transport.stop()
+    }
+
+    func testACPWorkspaceReadsRedactedTextAndRequiresWriteApproval() async throws {
+        let workspace = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: workspace, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: workspace) }
+        let source = workspace.appendingPathComponent("source.txt")
+        let destination = workspace.appendingPathComponent("output.txt")
+        try "first\ntoken=abcdefgh1234\nthird".write(to: source, atomically: true, encoding: .utf8)
+        let transport = MemoryTransport()
+        let client = ACPClient(transport: transport)
+        var events = client.events.makeAsyncIterator()
+
+        let sessionTask = Task { try await client.newSession(cwd: workspace.path) }
+        let sessionRequest = await transport.nextSent()
+        await transport.enqueue(JSONRPCMessage(id: sessionRequest.id, result: .object(["sessionId": .string("test")])))
+        _ = try await sessionTask.value
+
+        await transport.enqueue(JSONRPCMessage(
+            id: .number(21), method: "fs/read_text_file",
+            params: .object(["sessionId": .string("test"), "path": .string(source.path), "line": .int(2), "limit": .int(1)])
+        ))
+        let read = await transport.nextSent()
+        XCTAssertEqual(read.result?["content"]?.string, "[REDACTED]")
+
+        let turnID = UUID()
+        let prompt = Task { try await client.prompt(sessionID: "test", text: "hello", turnID: turnID) }
+        let promptRequest = await transport.nextSent()
+        await transport.enqueue(JSONRPCMessage(
+            id: .number(22), method: "fs/write_text_file",
+            params: .object(["sessionId": .string("test"), "path": .string(destination.path), "content": .string("approved")])
+        ))
+        guard case .permission(let permission) = await events.next() else {
+            return XCTFail("Expected a pending file approval")
+        }
+        XCTAssertEqual(permission.id, .number(22))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: destination.path))
+        try await client.respond(to: permission, optionID: "once")
+        let written = await transport.nextSent()
+        XCTAssertEqual(written.result, .object([:]))
+        XCTAssertEqual(try String(contentsOf: destination, encoding: .utf8), "approved")
+
+        await transport.enqueue(JSONRPCMessage(id: promptRequest.id, result: .object(["stopReason": .string("end_turn")])))
+        guard case .turnEnded(let finishedID, _) = await events.next() else {
+            return XCTFail("Expected the ordered end of the turn")
+        }
+        XCTAssertEqual(finishedID, turnID)
+        _ = try await prompt.value
+        await client.stop()
+        await transport.fail(CancellationError())
+    }
+
+    func testACPWorkspaceRejectsOutsideAndProtectedFiles() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let workspace = directory.appendingPathComponent("workspace")
+        try FileManager.default.createDirectory(at: workspace, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let outside = directory.appendingPathComponent("outside")
+        try "outside".write(to: outside, atomically: true, encoding: .utf8)
+        let link = workspace.appendingPathComponent("link")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: outside)
+        let scope = ACPWorkspace(cwd: workspace.path)
+        XCTAssertThrowsError(try scope.resolve(link.path))
+        XCTAssertThrowsError(try scope.resolve(workspace.appendingPathComponent(".env.local").path))
+    }
+
     func testHTTPRequestAndSSE() throws {
         let secrets = InMemorySecretStore()
         try secrets.save(account: KeychainAccount.groq, secret: "gsk_test")

@@ -1,6 +1,12 @@
+#if os(Linux)
+import Glibc
+#else
+import Darwin
+#endif
 import Dispatch
 import Foundation
 import RaioCore
+import RaioSecrets
 
 public protocol JSONRPCTransport: Sendable {
     func send(_ message: JSONRPCMessage) async throws
@@ -60,160 +66,180 @@ public actor MemoryTransport: JSONRPCTransport {
     }
 }
 
-public enum ProcessTransportError: Error, Equatable, Sendable {
+public enum ProcessTransportError: LocalizedError, Equatable, Sendable {
     case notStarted
     case alreadyStarted
     case executableMissing(String)
     case processExited
+
+    public var errorDescription: String? {
+        switch self {
+        case .notStarted: "The agent process is not running."
+        case .alreadyStarted: "The agent process is already running."
+        case .executableMissing(let path): "Could not run the agent at \(path)."
+        case .processExited: "The agent process exited."
+        }
+    }
 }
 
-/// Owns one child process and speaks newline-delimited JSON-RPC on its pipes.
-/// stdout is ACP (or Codex app-server). stderr is logged and never parsed as protocol.
+/// Owns one child process and its newline-delimited JSON-RPC stream.
 public actor ProcessTransport: JSONRPCTransport {
     private let executable: String
     private let arguments: [String]
     private let environment: [String: String]?
+    private let workingDirectory: URL?
+    private let inheritEnvironment: Bool
+    private let redactor: SecretRedactor
     private var process: Process?
     private var stdinHandle: FileHandle?
-    private var stdoutHandle: FileHandle?
-    private var stderrHandle: FileHandle?
+    private var readTask: Task<Void, Never>?
+    private var stderrTask: Task<Void, Never>?
     private var framer = NewlineFramer()
     private var buffered: [JSONRPCMessage] = []
     private var waiters: [CheckedContinuation<JSONRPCMessage, any Error>] = []
-    private var readTask: Task<Void, Never>?
-    private var terminated = false
+    private var terminalError: (any Error)?
 
-    public init(executable: String, arguments: [String], environment: [String: String]? = nil) {
+    public init(
+        executable: String,
+        arguments: [String],
+        environment: [String: String]? = nil,
+        workingDirectory: URL? = nil,
+        inheritEnvironment: Bool = true,
+        redactor: SecretRedactor = SecretRedactor()
+    ) {
         self.executable = executable
         self.arguments = arguments
         self.environment = environment
+        self.workingDirectory = workingDirectory
+        self.inheritEnvironment = inheritEnvironment
+        self.redactor = redactor
     }
 
     public func start() throws {
-        if process != nil {
-            throw ProcessTransportError.alreadyStarted
-        }
+        guard process == nil, terminalError == nil else { throw ProcessTransportError.alreadyStarted }
         guard FileManager.default.isExecutableFile(atPath: executable) else {
             throw ProcessTransportError.executableMissing(executable)
         }
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: executable)
-        process.arguments = arguments
-        if let environment {
-            var merged = ProcessInfo.processInfo.environment
-            for (key, value) in environment {
-                merged[key] = value
-            }
-            process.environment = merged
+        let child = Process()
+        child.executableURL = URL(fileURLWithPath: executable)
+        child.arguments = arguments
+        child.currentDirectoryURL = workingDirectory
+        if environment != nil || !inheritEnvironment {
+            let inherited = inheritEnvironment ? ProcessInfo.processInfo.environment : [:]
+            child.environment = inherited.merging(environment ?? [:]) { _, override in override }
         }
         let stdinPipe = Pipe()
         let stdoutPipe = Pipe()
         let stderrPipe = Pipe()
-        process.standardInput = stdinPipe
-        process.standardOutput = stdoutPipe
-        process.standardError = stderrPipe
-        try process.run()
-        self.process = process
+        child.standardInput = stdinPipe
+        child.standardOutput = stdoutPipe
+        child.standardError = stderrPipe
+        try child.run()
+        process = child
         stdinHandle = stdinPipe.fileHandleForWriting
-        stdoutHandle = stdoutPipe.fileHandleForReading
-        stderrHandle = stderrPipe.fileHandleForReading
-        readTask = Task {
-            await self.readLoop()
-        }
+        let stdout = Self.chunks(from: stdoutPipe.fileHandleForReading, label: "agent.stdout")
+        let stderr = Self.chunks(from: stderrPipe.fileHandleForReading, label: "agent.stderr")
+        readTask = Task { await readOutput(stdout) }
+        stderrTask = Task { await readErrors(stderr) }
     }
 
     public func send(_ message: JSONRPCMessage) async throws {
-        guard let stdinHandle, process?.isRunning == true else {
-            throw ProcessTransportError.notStarted
-        }
-        let data = try NewlineFramer.encode(message)
-        try stdinHandle.write(contentsOf: data)
+        if let terminalError { throw terminalError }
+        guard let stdinHandle, process?.isRunning == true else { throw ProcessTransportError.notStarted }
+        try stdinHandle.write(contentsOf: NewlineFramer.encode(message))
     }
 
     public func receiveNext() async throws -> JSONRPCMessage {
-        if !buffered.isEmpty {
-            return buffered.removeFirst()
-        }
-        if terminated {
-            throw ProcessTransportError.processExited
-        }
-        return try await withCheckedThrowingContinuation { continuation in
-            waiters.append(continuation)
-        }
+        if !buffered.isEmpty { return buffered.removeFirst() }
+        if let terminalError { throw terminalError }
+        return try await withCheckedThrowingContinuation { waiters.append($0) }
     }
 
     public func stop() {
-        readTask?.cancel()
-        process?.terminate()
-        terminated = true
-        let pending = waiters
-        waiters.removeAll()
-        for waiter in pending {
-            waiter.resume(throwing: ProcessTransportError.processExited)
-        }
-    }
-
-    private func readLoop() async {
-        guard let stdout = stdoutHandle, let stderr = stderrHandle else {
-            finish(ProcessTransportError.notStarted)
-            return
-        }
-        let stderrTask = Task.detached {
-            Self.drainStderr(stderr)
-        }
-        let chunks = AsyncStream<Data> { continuation in
-            DispatchQueue(label: "sh.raio.app.process-stdout").async {
-                while true {
-                    let data = stdout.readData(ofLength: 4096)
-                    if data.isEmpty {
-                        continuation.finish()
-                        return
-                    }
-                    continuation.yield(data)
-                }
-            }
-        }
-        for await data in chunks {
-            do {
-                let messages = try framer.append(data)
-                for message in messages {
-                    deliver(message)
-                }
-            } catch {
-                finish(error)
-                stderrTask.cancel()
-                return
-            }
-        }
         finish(ProcessTransportError.processExited)
-        stderrTask.cancel()
+        readTask?.cancel()
+        stderrTask?.cancel()
     }
 
-    private func deliver(_ message: JSONRPCMessage) {
-        if waiters.isEmpty {
-            buffered.append(message)
-        } else {
-            waiters.removeFirst().resume(returning: message)
+    private func readOutput(_ chunks: AsyncThrowingStream<Data, any Error>) async {
+        do {
+            for try await data in chunks {
+                for message in try framer.append(data) {
+                    if waiters.isEmpty { buffered.append(message) }
+                    else { waiters.removeFirst().resume(returning: message) }
+                }
+            }
+            finish(ProcessTransportError.processExited)
+        } catch {
+            finish(error)
+        }
+    }
+
+    private func readErrors(_ chunks: AsyncThrowingStream<Data, any Error>) async {
+        // Drain stderr separately. Log complete lines so a secret split across pipe reads is still redacted.
+        var line = Data()
+        var overflow = false
+        do {
+            for try await chunk in chunks {
+                for byte in chunk {
+                    if byte == 10 {
+                        if !overflow { logErrorLine(line) }
+                        line.removeAll(keepingCapacity: true)
+                        overflow = false
+                    } else if line.count < 16_384 {
+                        line.append(byte)
+                    } else {
+                        overflow = true
+                    }
+                }
+            }
+        } catch {
+            RaioLog.debug("Could not read agent stderr", category: "agent")
+        }
+        if !overflow { logErrorLine(line) }
+    }
+
+    private func logErrorLine(_ line: Data) {
+        if let text = String(data: line, encoding: .utf8), !text.isEmpty {
+            RaioLog.debug(redactor.redact(text), category: "agent.stderr")
         }
     }
 
     private func finish(_ error: any Error) {
-        terminated = true
+        guard terminalError == nil else { return }
+        terminalError = error
+        try? stdinHandle?.close()
+        stdinHandle = nil
+        if process?.isRunning == true { process?.terminate() }
         let pending = waiters
         waiters.removeAll()
-        for waiter in pending {
-            waiter.resume(throwing: error)
-        }
+        for waiter in pending { waiter.resume(throwing: error) }
     }
 
-    private static func drainStderr(_ handle: FileHandle) {
-        while true {
-            let data = handle.readData(ofLength: 4096)
-            if data.isEmpty {
-                return
-            }
-            if let text = String(data: data, encoding: .utf8), !text.isEmpty {
-                RaioLog.debug(text, category: "agent.stderr")
+    private static func chunks(
+        from handle: FileHandle,
+        label: String
+    ) -> AsyncThrowingStream<Data, any Error> {
+        AsyncThrowingStream { continuation in
+            DispatchQueue(label: "sh.raio.app." + label).async {
+                defer { try? handle.close() }
+                var buffer = [UInt8](repeating: 0, count: 4096)
+                // The Foundation read APIs can wait to fill a buffer even when a whole RPC line is available.
+                while true {
+                    let count = buffer.withUnsafeMutableBytes {
+                        read(handle.fileDescriptor, $0.baseAddress, $0.count)
+                    }
+                    if count > 0 {
+                        if case .terminated = continuation.yield(Data(buffer.prefix(count))) { return }
+                    } else if count == 0 {
+                        continuation.finish()
+                        return
+                    } else if errno != EINTR {
+                        let error = POSIXErrorCode(rawValue: errno) ?? .EIO
+                        continuation.finish(throwing: POSIXError(error))
+                        return
+                    }
+                }
             }
         }
     }

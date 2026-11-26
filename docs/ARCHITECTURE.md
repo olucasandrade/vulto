@@ -15,8 +15,8 @@ flowchart TB
   Window --> Quick
   Surface -. M0 .-> Ghostty[GhosttySurface]
   Ghostty --> CAPI["ghostty.h"]
-  Panel --> Client[ACPClient]
-  Ask --> Client
+  Panel --> Session[AgentSession]
+  Session --> Client[ACPClient]
   Client --> Transport[ProcessTransport]
   Transport --> OpenCode["opencode acp"]
   Panel --> Registry[ModelRegistry]
@@ -56,8 +56,8 @@ JSON-RPC, ACP, the process transport, the HTTP request builder, and the model li
 - `JSONValue` is a small JSON tree. Integers stay integers so request ids do not become `1.0`.
 - `JSONRPCMessage` is one JSON-RPC object. `jsonrpc` is optional because Codex app-server omits it. `isRequest`, `isResponse`, and `isNotification` follow the spec: a response has an id and no method.
 - `NewlineFramer` is newline-delimited JSON, not LSP `Content-Length` framing. ACP and OpenCode both use newlines. A chunk may contain a partial line. The framer keeps the tail.
-- `JSONRPCTransport` is `send` plus `receiveNext`. `MemoryTransport` is the test double. `ProcessTransport` is the child process. Stderr is drained and logged. It is not parsed.
-- `ACPClient` is an actor. It assigns numeric ids, writes requests, and demuxes responses. `session/update` becomes `updates`. `session/request_permission` becomes `permissionRequests`. The client does not answer a permission by itself.
+- `JSONRPCTransport` is `send` plus `receiveNext`. `MemoryTransport` is the test double. `ProcessTransport` is the child process. Stderr is drained separately and redacted before logging.
+- `ACPClient` is an actor. It assigns numeric ids, writes requests, and demuxes responses. It delivers updates, permissions, turn completion, and disconnection in a single ordered event stream. The panel owns user decisions. The actor bounds client-side file reads and writes to the session directory.
 - `HTTPProvider.makeRequest` builds a POST to `<base>/chat/completions` with `Authorization: Bearer` from the Keychain. It throws `missingKey` rather than sending an empty header. `parseSSE` reads OpenAI-style `data:` lines. The scaffold does not open the socket. M2 does.
 - `ModelRegistry` remembers the last model id per project directory and walks `fallbackIDs` after HTTP 429 or any status >= 500.
 - `AgentCatalog.builtins` is the static command list. Codex is `codexAppServer`, not ACP.
@@ -76,20 +76,20 @@ JSON-RPC, ACP, the process transport, the HTTP request builder, and the model li
 
 ### App
 
-- `RaioApp` plus `AppDelegate`. `WindowSession` holds panel, palette, and inline-ask visibility.
+- `RaioApp` plus `AppDelegate`. Each window has a `WindowSession` with its own terminal reference, agent session, and panel, palette, and inline-ask visibility.
 - Shortcuts live in a `CommandMenu`: ⌘L panel, ⌘K inline ask, ⌘P palette.
-- `TerminalSurface` is the protocol. `PlaceholderTerminalSurface` is the black view. M0 adds a second type that owns a `ghostty_surface_t` and does not delete the protocol.
+- `TerminalSurface` is implemented by the AppKit view that owns the `ghostty_surface_t`. The placeholder is available in the opt-in build.
 
 ## Data flow: a prompt through ACP to OpenCode
 
-1. The panel calls `OpenCodeLocator`. If it returns nil, M1 downloads the pinned zip, checks the sha256, unzips into the agents directory, and locates again. It does not fall through to HTTP.
-2. `ProcessTransport(executable:arguments: ["acp"])` then `start()`. The child is not in the terminal view.
+1. The panel calls `OpenCodeLocator`. If it returns nil, the installer downloads the pinned zip, checks the sha256, unzips into the agents directory, and locates again. It does not fall through to HTTP.
+2. `ProcessTransport` starts `opencode acp` in the terminal directory with private protocol pipes.
 3. `ACPClient.initialize(clientName: "Raio", clientVersion:)`. Capabilities advertise `fs.readTextFile` and `fs.writeTextFile`. `terminal` stays false until a milestone implements `terminal/create`.
 4. `newSession(cwd:)` with an absolute path. OpenCode rejects a relative cwd. The result's `configOptions` entry `model` is the catalog.
 5. `setModel(sessionID:model:)` with `opencode/big-pickle` or whichever free id the user picked. This is `session/set_config_option`, not a CLI flag. `opencode acp` has no `--model` flag.
 6. `prompt(sessionID:text:)`. The text has already been through `SecretRedactor`. Context the user attached (cwd, last command output, selection) is extra `text` blocks, or a `resource` block when the bytes are already in memory. Do not attach files the user did not name.
-7. While the prompt request is outstanding, `updates` yields chunks, thoughts, tool calls, and plans. `permissionRequests` yields Approve / Deny. The UI calls `respond(to:optionID:)` with `once` or `always`, or `deny` which sends outcome `cancelled`.
-8. The prompt method returns when OpenCode sends the response, including `stopReason`. Updates can arrive late (OpenCode issue 17505). Keep accepting `session/update` until the response, and ignore a late chunk that belongs to a finished turn rather than crashing.
+7. While the prompt request is outstanding, the event stream yields chunks, thoughts, tool calls, plans, and permission requests. The UI submits a one-time approval or denies the permission.
+8. The prompt method returns when OpenCode sends the response, including `stopReason`. Updates can arrive late (OpenCode issue 17505). The actor closes the turn when it reads the response, allowing the panel to render previously queued chunks in order and dropping later chunks with no active turn.
 9. `cancel(sessionID:)` sends `session/cancel` with no id. Also answer any pending permission with `permissionCancelled()`.
 
 ## Data flow: a key-based HTTP completion

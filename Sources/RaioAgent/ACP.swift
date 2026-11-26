@@ -110,12 +110,16 @@ public struct ACPPermissionRequest: Equatable, Sendable {
     public var sessionID: String
     public var options: [ACPPermissionOption]
     public var toolTitle: String?
+    public var command: String?
 
-    public init(id: JSONRPCID, sessionID: String, options: [ACPPermissionOption], toolTitle: String?) {
+    public init(
+        id: JSONRPCID, sessionID: String, options: [ACPPermissionOption], toolTitle: String?, command: String? = nil
+    ) {
         self.id = id
         self.sessionID = sessionID
         self.options = options
         self.toolTitle = toolTitle
+        self.command = command
     }
 }
 
@@ -149,9 +153,16 @@ public struct ACPConfigOptionResult: Equatable, Sendable {
     }
 }
 
-public enum ACPDecodeError: Error, Equatable, Sendable {
+public enum ACPDecodeError: LocalizedError, Equatable, Sendable {
     case malformed(String)
     case agentError(code: Int, message: String)
+
+    public var errorDescription: String? {
+        switch self {
+        case .malformed(let message): message
+        case .agentError(_, let message): message
+        }
+    }
 }
 
 public enum ACPMessages {
@@ -203,7 +214,8 @@ public enum ACPMessages {
             id: id,
             sessionID: sessionID,
             options: options,
-            toolTitle: params["toolCall"]?["title"]?.string
+            toolTitle: params["toolCall"]?["title"]?.string,
+            command: params["toolCall"]?["rawInput"]?["command"]?.string
         )
     }
 
