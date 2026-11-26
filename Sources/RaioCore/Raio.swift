@@ -7,6 +7,32 @@ public enum Raio {
     public static let displayName = "Raio"
 }
 
+public struct AgentLaunchConfiguration: Codable, Equatable, Identifiable, Sendable {
+    public var id: String
+    public var name: String
+    public var executable: String
+    public var arguments: [String]
+
+    public init(id: String = UUID().uuidString, name: String, executable: String, arguments: [String] = []) {
+        self.id = id
+        self.name = name
+        self.executable = executable
+        self.arguments = arguments
+    }
+
+    public static let openCodeID = "opencode"
+
+    public static func prioritized(_ custom: [Self], order: [String]) -> [Self] {
+        let agents = custom.filter { $0.id != openCodeID } + [
+            Self(id: openCodeID, name: "OpenCode", executable: "opencode"),
+        ]
+        var seen: Set<String> = []
+        return (order.compactMap { id in agents.first { $0.id == id } } + agents).filter {
+            seen.insert($0.id).inserted
+        }
+    }
+}
+
 public struct RaioSettings: Codable, Equatable, Sendable {
     public var appearanceFollowsGhostty: Bool
     public var agentPanelVisible: Bool
@@ -15,6 +41,13 @@ public struct RaioSettings: Codable, Equatable, Sendable {
     public var customHTTPBaseURL: URL?
     public var customHTTPModel: String?
     public var openCodeExecutable: String?
+    public var customAgents: [AgentLaunchConfiguration]
+    public var agentPriority: [String]
+    public var modelUsageEnabled: Bool
+
+    public var orderedAgents: [AgentLaunchConfiguration] {
+        AgentLaunchConfiguration.prioritized(customAgents, order: agentPriority)
+    }
 
     public init(
         appearanceFollowsGhostty: Bool = true,
@@ -23,7 +56,10 @@ public struct RaioSettings: Codable, Equatable, Sendable {
         aiAutocompleteEnabled: Bool = false,
         customHTTPBaseURL: URL? = nil,
         customHTTPModel: String? = nil,
-        openCodeExecutable: String? = nil
+        openCodeExecutable: String? = nil,
+        customAgents: [AgentLaunchConfiguration] = [],
+        agentPriority: [String] = [],
+        modelUsageEnabled: Bool = true
     ) {
         self.appearanceFollowsGhostty = appearanceFollowsGhostty
         self.agentPanelVisible = agentPanelVisible
@@ -32,11 +68,15 @@ public struct RaioSettings: Codable, Equatable, Sendable {
         self.customHTTPBaseURL = customHTTPBaseURL
         self.customHTTPModel = customHTTPModel
         self.openCodeExecutable = openCodeExecutable
+        self.customAgents = customAgents
+        self.agentPriority = agentPriority
+        self.modelUsageEnabled = modelUsageEnabled
     }
 
     private enum CodingKeys: String, CodingKey {
         case appearanceFollowsGhostty, agentPanelVisible, autocompleteEnabled, aiAutocompleteEnabled
         case customHTTPBaseURL, customHTTPModel, openCodeExecutable
+        case customAgents, agentPriority, modelUsageEnabled
     }
 
     public init(from decoder: any Decoder) throws {
@@ -48,7 +88,10 @@ public struct RaioSettings: Codable, Equatable, Sendable {
             aiAutocompleteEnabled: try values.decodeIfPresent(Bool.self, forKey: .aiAutocompleteEnabled) ?? false,
             customHTTPBaseURL: try values.decodeIfPresent(URL.self, forKey: .customHTTPBaseURL),
             customHTTPModel: try values.decodeIfPresent(String.self, forKey: .customHTTPModel),
-            openCodeExecutable: try values.decodeIfPresent(String.self, forKey: .openCodeExecutable)
+            openCodeExecutable: try values.decodeIfPresent(String.self, forKey: .openCodeExecutable),
+            customAgents: try values.decodeIfPresent([AgentLaunchConfiguration].self, forKey: .customAgents) ?? [],
+            agentPriority: try values.decodeIfPresent([String].self, forKey: .agentPriority) ?? [],
+            modelUsageEnabled: try values.decodeIfPresent(Bool.self, forKey: .modelUsageEnabled) ?? true
         )
     }
 }

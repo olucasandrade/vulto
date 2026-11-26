@@ -127,11 +127,17 @@ public struct ACPNewSessionResult: Equatable, Sendable {
     public var sessionID: String
     public var currentModelID: String?
     public var modelIDs: [String]
+    public var modelConfigID: String?
+    public var modelNames: [String: String]
 
-    public init(sessionID: String, currentModelID: String?, modelIDs: [String]) {
+    public init(sessionID: String, currentModelID: String?, modelIDs: [String],
+        modelConfigID: String? = nil, modelNames: [String: String] = [:]
+    ) {
         self.sessionID = sessionID
         self.currentModelID = currentModelID
         self.modelIDs = modelIDs
+        self.modelConfigID = modelConfigID
+        self.modelNames = modelNames
     }
 }
 
@@ -146,10 +152,16 @@ public struct ACPPromptResult: Equatable, Sendable {
 public struct ACPConfigOptionResult: Equatable, Sendable {
     public var currentModelID: String?
     public var modelIDs: [String]
+    public var modelConfigID: String?
+    public var modelNames: [String: String]
 
-    public init(currentModelID: String?, modelIDs: [String]) {
+    public init(currentModelID: String?, modelIDs: [String],
+        modelConfigID: String? = nil, modelNames: [String: String] = [:]
+    ) {
         self.currentModelID = currentModelID
         self.modelIDs = modelIDs
+        self.modelConfigID = modelConfigID
+        self.modelNames = modelNames
     }
 }
 
@@ -223,13 +235,30 @@ public enum ACPMessages {
         guard let sessionID = result["sessionId"]?.string else {
             throw ACPDecodeError.malformed("session/new result missing sessionId")
         }
-        let models = modelCatalog(result["configOptions"])
-        return ACPNewSessionResult(sessionID: sessionID, currentModelID: models.current, modelIDs: models.ids)
+        let models = configOptionResult(from: result)
+        return ACPNewSessionResult(
+            sessionID: sessionID, currentModelID: models.currentModelID, modelIDs: models.modelIDs,
+            modelConfigID: models.modelConfigID, modelNames: models.modelNames
+        )
     }
 
     public static func configOptionResult(from result: JSONValue) -> ACPConfigOptionResult {
-        let models = modelCatalog(result["configOptions"])
-        return ACPConfigOptionResult(currentModelID: models.current, modelIDs: models.ids)
+        let options = result["configOptions"]?.array ?? []
+        guard let model = options.first(where: { $0["category"]?.string == "model" })
+            ?? options.first(where: { $0["id"]?.string == "model" })
+        else { return ACPConfigOptionResult(currentModelID: nil, modelIDs: []) }
+        let values = (model["options"]?.array ?? []).flatMap { $0["options"]?.array ?? [$0] }
+        var ids: [String] = []
+        var names: [String: String] = [:]
+        for value in values {
+            guard let id = value["value"]?.string ?? value.string, names[id] == nil else { continue }
+            ids.append(id)
+            names[id] = value["name"]?.string ?? id
+        }
+        return ACPConfigOptionResult(
+            currentModelID: model["currentValue"]?.string, modelIDs: ids,
+            modelConfigID: model["id"]?.string, modelNames: names
+        )
     }
 
     public static func permissionResult(optionID: String) -> JSONValue {
@@ -266,17 +295,7 @@ public enum ACPMessages {
         }
     }
 
-    private static func modelCatalog(_ value: JSONValue?) -> (current: String?, ids: [String]) {
-        guard let options = value?.array else { return (nil, []) }
-        guard let model = options.first(where: { $0["id"]?.string == "model" }) else {
-            return (nil, [])
-        }
-        let current = model["currentValue"]?.string
-        let ids = (model["options"]?.array ?? []).compactMap { option -> String? in
-            option["value"]?.string ?? option.string
-        }
-        return (current, ids)
-    }
+
 }
 
 public enum AgentProtocolKind: String, Codable, Sendable {

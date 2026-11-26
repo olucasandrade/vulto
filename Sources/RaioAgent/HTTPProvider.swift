@@ -106,6 +106,7 @@ public struct ChatCompletionBody: Codable, Equatable, Sendable {
 public enum HTTPChatEvent: Equatable, Sendable {
     case delta(String)
     case toolCall(id: String, name: String, arguments: String)
+    case usage(ModelTokenUsage)
     case done
 }
 
@@ -259,6 +260,11 @@ public struct HTTPProvider: Sendable {
                   let json = try? JSONDecoder().decode(JSONValue.self, from: data)
             else {
                 continue
+            }
+            let usage = json["usage"]?.object ?? json["x_groq"]?["usage"]?.object
+            if let input = usage?["prompt_tokens"]?.int, let output = usage?["completion_tokens"]?.int,
+               input >= 0, output >= 0 {
+                events.append(.usage(ModelTokenUsage(input: input, output: output)))
             }
             let choices = json["choices"]?.array ?? []
             for choice in choices {

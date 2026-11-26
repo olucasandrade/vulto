@@ -1,9 +1,70 @@
 import Foundation
 import XCTest
 @testable import RaioAgent
+import RaioCore
 @testable import RaioSecrets
 
 final class AgentTests: XCTestCase {
+    func testCommandCompletionUsesBoundedRedactedContext() throws {
+        let redactor = SecretRedactor(extraLiterals: ["test-private-value"])
+        let commands = [
+            CommandBlock(command: "git commit -m 'test-private-value'", cwd: "/repo", result: .init(exitStatus: 0, output: "unshared-output")),
+            CommandBlock(command: "wrong-directory", cwd: "/else", result: .init(exitStatus: 1, output: "")),
+            CommandBlock(command: "still-running", cwd: "/repo"),
+        ] + (1...5).map { (index: Int) in
+            CommandBlock(command: "echo command-\(index)", cwd: "/repo", result: .init(exitStatus: index, output: ""))
+        }
+        let messages = try XCTUnwrap(RedactingPrompt.commandCompletion(prefix: "", cwd: "/repo", blocks: commands, redactor: redactor))
+        let context = try XCTUnwrap(messages.last?.content)
+        XCTAssertTrue(context.contains("[exit 0] git commit -m '[REDACTED]'"))
+        XCTAssertTrue(context.contains("[exit 3] echo command-3"), context)
+        for excluded in ["test-private-value", "command-4", "wrong-directory", "still-running", "unshared-output"] {
+            XCTAssertFalse(context.contains(excluded))
+        }
+        XCTAssertNil(RedactingPrompt.commandCompletion(prefix: "", cwd: "/empty", blocks: commands, redactor: redactor))
+        XCTAssertNil(RedactingPrompt.commandCompletion(prefix: "echo test-private-value", cwd: "/repo", blocks: commands, redactor: redactor))
+    }
+
+    func testACPModelCatalogUsesCategoryAndGroupedValues() throws {
+        let data = Data("""
+        {"sessionId":"custom","configOptions":[{"id":"engine","category":"model","currentValue":"b",
+          "options":[{"group":"standard","options":[{"value":"a","name":"Small"},{"value":"b","name":"Large"}]}]}]}
+        """.utf8)
+        let session = try ACPMessages.newSessionResult(from: JSONDecoder().decode(JSONValue.self, from: data))
+        XCTAssertEqual(session.modelConfigID, "engine")
+        XCTAssertEqual(session.currentModelID, "b")
+        XCTAssertEqual(session.modelIDs, ["a", "b"])
+        XCTAssertEqual(session.modelNames["a"], "Small")
+    }
+
+    func testModelUsageParsesAndPersistsReportedTokens() throws {
+        let events = HTTPProvider.parseSSE("""
+        data: {"choices":[],"usage":{"prompt_tokens":17,"completion_tokens":3}}
+        data: [DONE]
+        """)
+        let tokens = ModelTokenUsage(input: 17, output: 3)
+        XCTAssertEqual(events, [.usage(tokens), .done])
+        let groq = #"data: {"usage":null,"x_groq":{"usage":{"prompt_tokens":17,"completion_tokens":3}}}"#
+        XCTAssertEqual(HTTPProvider.parseSSE(groq), [.usage(tokens)])
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appendingPathComponent("usage.json")
+        let store = ModelUsageStore(url: url)
+        XCTAssertTrue(try store.snapshot().isEmpty)
+        try store.record(id: "http/a", name: "Model", tokens: tokens)
+        try store.record(id: "http/a", name: "Model")
+        try store.record(id: "acp/b", name: "Agent")
+        let snapshots = try ModelUsageStore(url: url).snapshot()
+        let model = try XCTUnwrap(snapshots.first { $0.id == "http/a" })
+        XCTAssertEqual(model.requests, 2)
+        XCTAssertEqual(model.requestsWithTokenCounts, 1)
+        XCTAssertEqual(model.inputTokens, 17)
+        XCTAssertEqual(model.outputTokens, 3)
+        XCTAssertEqual(snapshots.count, 2)
+        try store.reset()
+        XCTAssertTrue(try store.snapshot().isEmpty)
+    }
+
     func testFramerSplitsChunksAndCRLF() throws {
         var framer = NewlineFramer()
         let first = try framer.append(Data("{\"jsonrpc\":\"2.0\",\"method\":\"session/update\"".utf8))

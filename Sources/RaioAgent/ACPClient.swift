@@ -72,12 +72,12 @@ public actor ACPClient {
         return session
     }
 
-    public func setModel(sessionID: String, model: String) async throws -> ACPConfigOptionResult {
+    public func setModel(sessionID: String, model: String, configID: String = "model") async throws -> ACPConfigOptionResult {
         let result = try await request(
             method: "session/set_config_option",
             params: .object([
                 "sessionId": .string(sessionID),
-                "configId": .string("model"),
+                "configId": .string(configID),
                 "value": .string(model),
             ])
         )
