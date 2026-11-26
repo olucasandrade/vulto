@@ -22,7 +22,8 @@ final class IndexTests: XCTestCase {
         let index = PaletteIndex(support: directory.appendingPathComponent("support"), git: git)
         index.recordDirectory(nested.path)
         let snapshot = index.load(cwd: nested.path, actions: [])
-        XCTAssertEqual(URL(fileURLWithPath: try XCTUnwrap(snapshot.repositoryRoot)).resolvingSymlinksInPath(), root.resolvingSymlinksInPath())
+        let discovered = URL(fileURLWithPath: try XCTUnwrap(snapshot.repositoryRoot), isDirectory: true)
+        XCTAssertEqual(discovered.resolvingSymlinksInPath().pathComponents, root.resolvingSymlinksInPath().pathComponents)
         XCTAssertTrue(snapshot.items.contains { $0.kind == .branch && $0.payload == "qa" })
         XCTAssertTrue(snapshot.items.contains { $0.kind == .file && $0.payload == "sub/tracked file.txt" })
         XCTAssertFalse(snapshot.items.contains { $0.payload == "ignored.log" })
@@ -69,13 +70,7 @@ final class IndexTests: XCTestCase {
     }
 
     private func runGit(_ git: URL, cwd: URL, arguments: [String]) throws {
-        let process = Process()
-        process.executableURL = git
-        process.currentDirectoryURL = cwd
-        process.arguments = arguments
-        process.standardOutput = FileHandle.nullDevice
-        try process.run()
-        process.waitUntilExit()
-        XCTAssertEqual(process.terminationStatus, 0, "Git fixture command failed")
+        let result = try GitProcess.run(git, cwd: cwd.path, arguments: arguments)
+        XCTAssertTrue(result.succeeded, result.errors)
     }
 }

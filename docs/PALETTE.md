@@ -35,7 +35,7 @@ Then subtract `gap / 8`, where `gap` is the number of unmatched characters insid
 
 ## Files
 
-Use `git ls-files -z --cached` at the repository root. When Git is unavailable, a filesystem walk skips repository metadata and applies the repository’s local ignore patterns.
+Use `git ls-files -z --cached` at the repository root. The Git runner drains both output streams on a worker before reaping the child. When Git is unavailable, a filesystem walk skips repository metadata and applies the repository’s local ignore patterns.
 
 Cap the walk at 20_000 paths. If the repo is larger, show the cap in the palette footer and keep typing responsive. Ranking runs on the paths that matched, not on the whole list, after the first few characters. For an empty query, show the first 50 by recency if you have it, otherwise the first 50 from `git ls-files`.
 

@@ -1,4 +1,3 @@
-import Dispatch
 import Foundation
 import RaioCore
 
@@ -256,45 +255,9 @@ public final class PaletteIndex: @unchecked Sendable {
 
     private func run(_ arguments: [String], cwd: String) throws -> String {
         guard let git else { throw PaletteIndexError.gitUnavailable }
-        let process = Process()
-        process.executableURL = git
-        process.arguments = arguments
-        process.currentDirectoryURL = URL(fileURLWithPath: cwd, isDirectory: true)
-        var environment = ProcessInfo.processInfo.environment
-        environment["GIT_OPTIONAL_LOCKS"] = "0"
-        environment["LC_ALL"] = "C"
-        process.environment = environment
-        process.standardInput = FileHandle.nullDevice
-        let output = Pipe()
-        let errors = Pipe()
-        process.standardOutput = output
-        process.standardError = errors
-        try process.run()
-        let result = GitOutput()
-        DispatchQueue.concurrentPerform(iterations: 2) { stream in
-            let pipe = stream == 0 ? output : errors
-            let data = (try? pipe.fileHandleForReading.readToEnd()) ?? Data()
-            result.set(String(decoding: data, as: UTF8.self), error: stream == 1)
-        }
-        process.waitUntilExit()
-        let values = result.values
-        guard process.terminationStatus == 0 else { throw PaletteIndexError.gitFailed(values.error) }
-        return values.output
-    }
-
-    private final class GitOutput: @unchecked Sendable {
-        let lock = NSLock()
-        private var output = ""
-        private var error = ""
-
-        var values: (output: String, error: String) { lock.withLock { (output, error) } }
-
-        func set(_ text: String, error: Bool) {
-            lock.withLock {
-                if error { self.error = text }
-                else { output = text }
-            }
-        }
+        let result = try GitProcess.run(git, cwd: cwd, arguments: arguments)
+        guard result.succeeded else { throw PaletteIndexError.gitFailed(result.errors) }
+        return result.output
     }
 }
 
