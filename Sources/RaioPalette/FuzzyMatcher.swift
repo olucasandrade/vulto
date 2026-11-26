@@ -1,0 +1,163 @@
+import Foundation
+
+public struct FuzzyMatch: Equatable, Sendable {
+    public var score: Int
+    public var ranges: [Range<Int>]
+
+    public init(score: Int, ranges: [Range<Int>]) {
+        self.score = score
+        self.ranges = ranges
+    }
+}
+
+public enum FuzzyMatcher {
+    /// Subsequence match. `nil` means the query is not a subsequence.
+    /// An empty query matches everything with score 0.
+    ///
+    /// Score (higher is better):
+    /// - +1 for each matched character
+    /// - +8 when the match continues the previous character
+    /// - +6 when the match is at the start or a boundary (`/`, `-`, `_`, `.`, space, or camelCase)
+    /// - +1 when the candidate character has the same case as the query
+    /// - minus `gap / 8` where gap is unmatched characters inside the match span
+    public static func score(query: String, candidate: String) -> FuzzyMatch? {
+        if query.isEmpty {
+            return FuzzyMatch(score: 0, ranges: [])
+        }
+        let queryChars = Array(query)
+        let candidateChars = Array(candidate)
+        let queryFolded = Array(query.lowercased())
+        let candidateFolded = Array(candidate.lowercased())
+        var queryIndex = 0
+        var candidateIndex = 0
+        var previousMatch = -2
+        var total = 0
+        var firstMatch = 0
+        var lastMatch = 0
+        var ranges: [Range<Int>] = []
+        var runStart: Int?
+
+        while candidateIndex < candidateFolded.count && queryIndex < queryFolded.count {
+            if candidateFolded[candidateIndex] == queryFolded[queryIndex] {
+                var point = 1
+                if previousMatch == candidateIndex - 1 {
+                    point += 8
+                }
+                if isBoundary(candidateChars, index: candidateIndex) {
+                    point += 6
+                }
+                if queryChars[queryIndex] == candidateChars[candidateIndex] {
+                    point += 1
+                }
+                total += point
+                if queryIndex == 0 {
+                    firstMatch = candidateIndex
+                }
+                lastMatch = candidateIndex
+                if previousMatch == candidateIndex - 1, let start = runStart {
+                    ranges.removeLast()
+                    ranges.append(start..<(candidateIndex + 1))
+                } else {
+                    runStart = candidateIndex
+                    ranges.append(candidateIndex..<(candidateIndex + 1))
+                }
+                previousMatch = candidateIndex
+                queryIndex += 1
+            } else if previousMatch != candidateIndex - 1 {
+                runStart = nil
+            }
+            candidateIndex += 1
+        }
+        guard queryIndex == queryFolded.count else {
+            return nil
+        }
+        let span = lastMatch - firstMatch + 1
+        let gap = max(0, span - queryFolded.count)
+        total -= gap / 8
+        return FuzzyMatch(score: total, ranges: ranges)
+    }
+
+    public static func rank(query: String, candidates: [String], limit: Int) -> [(candidate: String, match: FuzzyMatch)] {
+        var ranked: [(candidate: String, match: FuzzyMatch)] = []
+        ranked.reserveCapacity(candidates.count)
+        for candidate in candidates {
+            if let match = score(query: query, candidate: candidate) {
+                ranked.append((candidate, match))
+            }
+        }
+        ranked.sort { lhs, rhs in
+            if lhs.match.score != rhs.match.score {
+                return lhs.match.score > rhs.match.score
+            }
+            return lhs.candidate < rhs.candidate
+        }
+        if limit >= 0, ranked.count > limit {
+            return Array(ranked.prefix(limit))
+        }
+        return ranked
+    }
+
+    private static func isBoundary(_ chars: [Character], index: Int) -> Bool {
+        if index == 0 {
+            return true
+        }
+        let previous = chars[index - 1]
+        let current = chars[index]
+        if previous == "/" || previous == "-" || previous == "_" || previous == "." || previous == " " {
+            return true
+        }
+        return previous.isLowercase && current.isUppercase
+    }
+}
+
+public enum PaletteKind: String, Codable, Sendable {
+    case file
+    case directory
+    case branch
+    case command
+    case action
+}
+
+public struct PaletteItem: Equatable, Sendable, Identifiable {
+    public var id: String
+    public var title: String
+    public var subtitle: String
+    public var kind: PaletteKind
+    public var payload: String
+
+    public init(id: String, title: String, subtitle: String, kind: PaletteKind, payload: String) {
+        self.id = id
+        self.title = title
+        self.subtitle = subtitle
+        self.kind = kind
+        self.payload = payload
+    }
+}
+
+public struct PaletteSearch {
+    public var limit: Int
+
+    public init(limit: Int = 50) {
+        self.limit = limit
+    }
+
+    public func search(query: String, items: [PaletteItem]) -> [PaletteItem] {
+        let ranked = FuzzyMatcher.rank(query: query, candidates: items.map(\.title), limit: items.count)
+        var byTitle: [String: [PaletteItem]] = [:]
+        for item in items {
+            byTitle[item.title, default: []].append(item)
+        }
+        var results: [PaletteItem] = []
+        var seen: Set<String> = []
+        for entry in ranked {
+            for item in byTitle[entry.candidate, default: []] where !seen.contains(item.id) {
+                seen.insert(item.id)
+                results.append(item)
+                if results.count == limit {
+                    return results
+                }
+            }
+        }
+        return results
+    }
+}

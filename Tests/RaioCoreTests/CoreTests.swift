@@ -1,0 +1,55 @@
+import Foundation
+import XCTest
+@testable import RaioCore
+
+final class CoreTests: XCTestCase {
+    func testGhosttyConfigOrder() {
+        let home = URL(fileURLWithPath: "/Users/lucas", isDirectory: true)
+        let paths = RaioPaths.ghosttyConfigCandidates(home: home).map(\.path)
+        XCTAssertEqual(
+            paths,
+            [
+                "/Users/lucas/.config/ghostty/config.ghostty",
+                "/Users/lucas/.config/ghostty/config",
+                "/Users/lucas/Library/Application Support/com.mitchellh.ghostty/config.ghostty",
+                "/Users/lucas/Library/Application Support/com.mitchellh.ghostty/config",
+            ]
+        )
+    }
+
+    func testSettingsRoundTrip() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let url = directory.appendingPathComponent("settings.json")
+        var settings = RaioSettings()
+        settings.aiAutocompleteEnabled = true
+        try SettingsStore.save(settings, to: url)
+        let loaded = SettingsStore.load(from: url)
+        XCTAssertTrue(loaded.aiAutocompleteEnabled)
+        XCTAssertTrue(loaded.appearanceFollowsGhostty)
+    }
+
+    func testOpenCodeLocatorOrder() {
+        let home = URL(fileURLWithPath: "/Users/lucas", isDirectory: true)
+        let existing = Set([
+            "/opt/homebrew/bin/opencode",
+            "/Users/lucas/.opencode/bin/opencode",
+            "/Users/lucas/Library/Application Support/Raio/agents/opencode-v1.19.6/opencode",
+        ])
+        let fromPath = OpenCodeLocator.locate(pathHit: "/opt/homebrew/bin/opencode", home: home) { existing.contains($0) }
+        XCTAssertEqual(fromPath?.source, .path)
+        let fromHome = OpenCodeLocator.locate(pathHit: nil, home: home) { existing.contains($0) }
+        XCTAssertEqual(fromHome?.source, .userInstall)
+        let vendoredOnly: Set<String> = [
+            "/Users/lucas/Library/Application Support/Raio/agents/opencode-v1.19.6/opencode",
+        ]
+        let fromSupport = OpenCodeLocator.locate(pathHit: nil, home: home) { vendoredOnly.contains($0) }
+        XCTAssertEqual(fromSupport?.source, .applicationSupport)
+        XCTAssertNil(OpenCodeLocator.locate(pathHit: nil, home: home) { _ in false })
+    }
+
+    func testPinnedChecksumIs64Hex() {
+        XCTAssertEqual(PinnedBinary.openCodeDarwinArm64SHA256.count, 64)
+        XCTAssertTrue(PinnedBinary.openCodeDarwinArm64SHA256.allSatisfy(\.isHexDigit))
+        XCTAssertEqual(PinnedBinary.openCodeVersion, "v1.19.6")
+    }
+}
