@@ -237,6 +237,7 @@ final class GhosttyTerminalSurface: NSView, TerminalSurface, @MainActor NSTextIn
                 onCommandStart?(command, workingDirectory)
             }
             detector.onCommandEnd = { [weak self] in self?.commandFinished(status: $0) }
+            detector.onCommands = { [weak self] in self?.autocomplete.shellCommands = $0 }
             detector.onInput = { [weak self] in self?.refreshCompletion() }
             promptDetector = detector
             surface = detector.withEnvironment { pairs, count in

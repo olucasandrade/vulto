@@ -16,6 +16,29 @@ final class CompleteTests: XCTestCase {
         XCTAssertNil(GhostText.correction(for: "git cnmoit -m 'open", specs: specs))
     }
 
+    func testCorrectionsUseInstalledCommandsNestedSpecsFlagsAndHistory() {
+        let specs = MemoryCompletionSpecStore(specs: [
+            CompletionSpec(name: "git", subcommands: [.init(name: "commit", children: [.init(name: "--amend")])]),
+            CompletionSpec(name: "swift", subcommands: [.init(name: "package", children: [.init(name: "resolve")])]),
+        ])
+        XCTAssertEqual(GhostText.correction(for: "git cnmonit", specs: specs), "git commit")
+        XCTAssertEqual(GhostText.correction(for: "pythno3 script.py", specs: specs, commands: ["python3"]), "python3 script.py")
+        XCTAssertEqual(GhostText.correction(for: "swift package resovle", specs: specs), "swift package resolve")
+        XCTAssertEqual(GhostText.correction(for: "git commit -m 'two words' --amned", specs: specs), "git commit -m 'two words' --amend")
+        XCTAssertEqual(
+            GhostText.correction(for: "kubectl geet pods --ouptut=json", specs: specs, history: ["kubectl get pods --output=yaml"]),
+            "kubectl get pods --ouptut=json"
+        )
+        XCTAssertEqual(
+            GhostText.correction(for: "kubectl get pods --ouptut=json", specs: specs, history: ["kubectl get pods --output yaml"]),
+            "kubectl get pods --output=json"
+        )
+        XCTAssertNil(GhostText.correction(for: "git commit -- --amned", specs: specs))
+        XCTAssertNil(GhostText.correction(for: "git commit documet.txt", specs: specs))
+        XCTAssertNil(GhostText.correction(for: "pythno3 | cat", specs: specs, commands: ["python3"]))
+        XCTAssertNil(GhostText.correction(for: "gittt", specs: specs, commands: ["git;"]))
+    }
+
     func testStagedCommandOnlyTriggersAfterSuccess() {
         let staged = CommandBlock(command: "git add Readme.md", cwd: "/repo", result: .init(exitStatus: 0, output: ""))
         let failed = CommandBlock(command: "git add unknown", cwd: "/repo", result: .init(exitStatus: 1, output: ""))

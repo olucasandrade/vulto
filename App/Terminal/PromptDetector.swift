@@ -14,6 +14,8 @@ final class PromptDetector {
     private(set) var visibleSuffix: String?
     private let environment: [String: String]
     private var pending = Data()
+    private var pendingCommands = Set<String>()
+    var onCommands: ((Set<String>) -> Void)?
     private(set) var isAtPrompt = false
     private(set) var input: String?
     var isInputEmpty: Bool { input == "" }
@@ -140,7 +142,16 @@ final class PromptDetector {
 
     private func handle(_ record: String) {
         let prompt = "\u{1b}]133;B\u{7}"
-        if record.hasPrefix("shown:"), isAtPrompt {
+        if record == "commands:start" {
+            pendingCommands.removeAll(keepingCapacity: true)
+        } else if record.hasPrefix("commands:batch:") {
+            for name in record.dropFirst("commands:batch:".count).split(separator: " ")
+                where name.utf8.count <= 32 && !name.hasPrefix("_") {
+                pendingCommands.insert(String(name))
+            }
+        } else if record == "commands:end" {
+            onCommands?(pendingCommands)
+        } else if record.hasPrefix("shown:"), isAtPrompt {
             let parts = record.dropFirst("shown:".count).split(separator: "\t", maxSplits: 1, omittingEmptySubsequences: false)
             guard parts.count == 2, parts[0] == promptNumber else { return }
             visibleSuffix = parts[1].isEmpty ? nil : String(parts[1])

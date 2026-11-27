@@ -24,24 +24,79 @@ public enum GhostText {
         return nil
     }
 
-    public static func correction(for input: String, specs: any CompletionSpecStore) -> String? {
+    public static func correction(
+        for input: String, specs: any CompletionSpecStore, commands: Set<String> = [], history: [String] = []
+    ) -> String? {
         guard isSafeLine(input), input.utf8.count <= 1_024 else { return nil }
         let scanned = CommandLineTokens.scan(input)
-        let words = input.split(maxSplits: 2, whereSeparator: \.isWhitespace)
-        guard !scanned.hasOperators, !scanned.unclosedQuote, words.count >= 2,
-              let spec = specs.spec(named: String(words[0]))
+        guard !scanned.hasOperators, !scanned.unclosedQuote, let command = scanned.tokens.first,
+              let commandRange = scanned.ranges.first, input[commandRange] == command
         else { return nil }
-        let typo = words[1]
-        guard (3 ... 32).contains(typo.count), typo.allSatisfy({ $0.isASCII && ($0.isLetter || $0 == "-") })
-        else { return nil }
-        let names = Set(spec.subcommands.map(\.name))
-        guard !names.contains(where: { $0.hasPrefix(typo) }) else { return nil }
 
-        let limit = typo.count >= 5 ? 2 : 1
+        let spec = specs.spec(named: command)
+        let examples = history.prefix(200)
+            .filter { $0.utf8.count <= 1_024 && isSafeLine($0) }
+            .map(CommandLineTokens.scan)
+            .filter { !$0.hasOperators && !$0.unclosedQuote && $0.tokens.first == command }
+        if spec == nil, examples.isEmpty, !commands.contains(command) {
+            return closest(to: command, in: commands).map {
+                input.replacingCharacters(in: commandRange, with: $0)
+            }
+        }
+
+        var nodes = spec?.subcommands ?? []
+        var options = Set(spec?.options.map(\.name) ?? [])
+        for index in scanned.tokens.indices.dropFirst() {
+            let token = scanned.tokens[index]
+            let range = scanned.ranges[index]
+            guard input[range] == token else {
+                nodes = []
+                continue
+            }
+            if token == "--" { break }
+            if token.hasPrefix("-") {
+                let flag = token.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)[0]
+                if flag.hasPrefix("--") {
+                    let observed = examples.flatMap { $0.tokens.prefix { $0 != "--" } }
+                        .filter { $0.hasPrefix("--") }
+                        .map { String($0.prefix { $0 != "=" }) }
+                    if let corrected = closest(to: String(flag), in: options.union(observed)) {
+                        let end = input.index(range.lowerBound, offsetBy: flag.count)
+                        return input.replacingCharacters(in: range.lowerBound ..< end, with: corrected)
+                    }
+                }
+                nodes = []
+                continue
+            }
+            if let node = nodes.first(where: { $0.name == token }) {
+                options.formUnion(node.children.filter { $0.name.hasPrefix("--") }.map(\.name))
+                nodes = node.children.filter { !$0.name.hasPrefix("-") }
+                continue
+            }
+            let observed = index == 1 && spec == nil
+                ? examples.compactMap { $0.tokens.dropFirst().first }.filter { !$0.hasPrefix("-") }
+                : []
+            let candidates = Set(nodes.map(\.name)).union(observed)
+            if let corrected = closest(to: token, in: candidates, extended: !nodes.isEmpty) {
+                return input.replacingCharacters(in: range, with: corrected)
+            }
+            nodes = []
+        }
+        return nil
+    }
+
+    private static func closest(to typo: String, in candidates: Set<String>, extended: Bool = false) -> String? {
+        guard (3 ... 32).contains(typo.count), isCommandToken(typo),
+              !candidates.contains(where: { $0.hasPrefix(typo) })
+        else { return nil }
+
+        let typoCharacters = Array(typo)
+        let limit = extended && typo.count >= 7 ? 3 : typo.count >= 5 ? 2 : 1
         var best: String?
         var bestDistance = limit + 1
-        for name in names where abs(name.count - typo.count) <= limit {
-            let distance = editDistance(Array(typo), Array(name))
+        for name in candidates where abs(name.count - typo.count) <= limit && isCommandToken(name) {
+            let distance = editDistance(typoCharacters, Array(name))
+            guard distance <= limit, distance < 3 || name.first == typo.first else { continue }
             if distance < bestDistance {
                 bestDistance = distance
                 best = name
@@ -49,8 +104,11 @@ public enum GhostText {
                 best = nil
             }
         }
-        guard let best else { return nil }
-        return input.replacingCharacters(in: typo.startIndex ..< typo.endIndex, with: best)
+        return best
+    }
+
+    private static func isCommandToken(_ token: String) -> Bool {
+        !token.isEmpty && token.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || "_-.".contains($0)) }
     }
 
     private static func editDistance(_ input: [Character], _ target: [Character]) -> Int {
@@ -119,6 +177,7 @@ public actor HistoryCompletionCache {
         let inode: UInt64?
         let prefixes: [String: [HistoryCommand]]
         let successors: [String: [HistoryCommand]]
+        let byCommand: [String: [String]]
     }
 
     private let files: [(source: HistorySource, url: URL)]
@@ -138,6 +197,21 @@ public actor HistoryCompletionCache {
         refresh()
         let candidates = files.flatMap { cache[$0.url]?.prefixes[key] ?? [] }
         return GhostText.suggest(prefix: prefix, cwd: cwd, history: candidates, specs: specs, now: now)
+    }
+
+    public func correction(
+        for input: String, specs: any CompletionSpecStore, commands: Set<String>, afterFailure: Bool = false
+    ) -> String? {
+        refresh()
+        guard let executable = input.split(maxSplits: 1, whereSeparator: \.isWhitespace).first else { return nil }
+        let entries = files.compactMap { cache[$0.url] }
+        var names = entries.reduce(into: commands) { $0.formUnion($1.byCommand.keys) }
+        var examples = entries.flatMap { $0.byCommand[String(executable)]?.suffix(65) ?? [] }
+        if afterFailure {
+            examples.removeAll { $0 == input }
+            if examples.isEmpty && !commands.contains(String(executable)) { names.remove(String(executable)) }
+        }
+        return GhostText.correction(for: input, specs: specs, commands: names, history: examples)
     }
 
     public func following(_ command: String, cwd: String, now: Date = Date()) -> String? {
@@ -170,7 +244,11 @@ public actor HistoryCompletionCache {
                 successors[previous.command, default: []].append(next)
             }
             var prefixes: [String: [HistoryCommand]] = [:]
+            var byCommand: [String: [String]] = [:]
             for command in recent {
+                if let executable = command.command.split(maxSplits: 1, whereSeparator: \.isWhitespace).first {
+                    byCommand[String(executable), default: []].append(command.command)
+                }
                 if let initial = command.command.first {
                     prefixes[String(initial), default: []].append(command)
                     if command.command.count >= 2 {
@@ -179,7 +257,7 @@ public actor HistoryCompletionCache {
                 }
             }
             cache[file.url] = Entry(
-                modification: date, size: size, inode: inode, prefixes: prefixes, successors: successors
+                modification: date, size: size, inode: inode, prefixes: prefixes, successors: successors, byCommand: byCommand
             )
         }
     }

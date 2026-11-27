@@ -31,6 +31,7 @@ final class TerminalAutocomplete {
     }
     var onChange: ((Suggestion?) -> Void)?
     var nextCommandContext: ((String) -> (last: CommandBlock?, inGitRepository: Bool))?
+    var shellCommands = Set<String>()
     var modelSuggestion: ((String, String) async -> String?)?
 
     func prepare() {
@@ -58,17 +59,23 @@ final class TerminalAutocomplete {
             guard let last = context?.last, last.result?.exitStatus != nil else { return nil }
             return await history.following(last.command, cwd: cwd)
         }
-        if let last = context?.last, let status = last.result?.exitStatus, status != 0,
-           install(GhostText.correction(for: last.command, specs: store), prefix: input) { return }
         if let context {
             install(GhostText.immediateAction(after: context.last, inGitRepository: context.inGitRepository), prefix: input)
         }
+        let commands = shellCommands
         worker = Task { [weak self] in
+            if let last = context?.last, let status = last.result?.exitStatus, status != 0 {
+                let correction = await history.correction(for: last.command, specs: store, commands: commands, afterFailure: true)
+                guard let self, !Task.isCancelled, revision == token else { return }
+                if install(correction, prefix: input) { return }
+            }
             let local = await localCandidate()
             guard let self, !Task.isCancelled, revision == token else { return }
             if !input.isEmpty {
                 if install(local, prefix: input) { return }
-                if install(GhostText.correction(for: input, specs: store), prefix: input, allowsReplacement: true) { return }
+                let correction = await history.correction(for: input, specs: store, commands: commands)
+                guard !Task.isCancelled, revision == token else { return }
+                if install(correction, prefix: input, allowsReplacement: true) { return }
             }
             if input.isEmpty, suggestion == nil, !install(local, prefix: input), let context {
                 let fallback = GhostText.nextCommand(after: context.last, inGitRepository: context.inGitRepository)

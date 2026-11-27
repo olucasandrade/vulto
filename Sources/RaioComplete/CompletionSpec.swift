@@ -91,6 +91,7 @@ public final class JSONCompletionSpecStore: CompletionSpecStore, @unchecked Send
 public enum CommandLineTokens {
     struct Line {
         var tokens: [String] = []
+        var ranges: [Range<String.Index>] = []
         var endsInSeparator = false
         var unclosedQuote = false
         var hasOperators = false
@@ -104,10 +105,12 @@ public enum CommandLineTokens {
     static func scan(_ line: String) -> Line {
         var result = Line()
         var token = ""
-        var started = false
+        var start: String.Index?
         var quote: Character?
         var escaped = false
-        for character in line {
+        for index in line.indices {
+            let character = line[index]
+            if start == nil, !character.isWhitespace { start = index }
             if escaped {
                 token.append(character)
                 escaped = false
@@ -120,9 +123,12 @@ public enum CommandLineTokens {
                     token.append(character)
                 }
             } else if character.isWhitespace {
-                if started { result.tokens.append(token) }
+                if let start {
+                    result.tokens.append(token)
+                    result.ranges.append(start ..< index)
+                }
                 token = ""
-                started = false
+                start = nil
                 result.endsInSeparator = true
                 continue
             } else if character == "'" || character == "\"" {
@@ -133,10 +139,12 @@ public enum CommandLineTokens {
                 if "|;&<>".contains(character) { result.hasOperators = true }
                 token.append(character)
             }
-            started = true
             result.endsInSeparator = false
         }
-        if started { result.tokens.append(token) }
+        if let start {
+            result.tokens.append(token)
+            result.ranges.append(start ..< line.endIndex)
+        }
         result.unclosedQuote = quote != nil || escaped
         return result
     }

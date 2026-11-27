@@ -15,7 +15,8 @@ if [[ -o interactive && -p "$_raio_fifo" ]]; then
     'builtin' 'exec' {_raio_prompt_fd}>"$_raio_fifo"
 
     'builtin' 'typeset' '-gi' _raio_command_running=0 _raio_prompt_number=0
-    'builtin' 'typeset' _raio_rendered='' _raio_rendered_prefix=''
+    'builtin' 'typeset' _raio_rendered='' _raio_rendered_prefix='' _raio_command_path=''
+    'builtin' 'zmodload' zsh/parameter
     if [[ -p "$_raio_suggestions" ]]; then
         'builtin' 'zmodload' zsh/system
         'builtin' 'sysopen' -r -o cloexec -u _raio_suggestion_fd -- "$_raio_suggestions"
@@ -72,12 +73,26 @@ if [[ -o interactive && -p "$_raio_fifo" ]]; then
         fi
     }
 
+    _raio_report_commands() {
+        [[ "$_raio_command_path" == "$PATH" ]] && return
+        _raio_command_path=$PATH
+        'builtin' 'local' -aU names
+        'builtin' 'local' -i offset
+        names=( "${(@k)commands}" "${(@k)builtins}" "${(@k)aliases}" "${(@k)functions}" )
+        'builtin' 'print' '-rn' '-u' "$_raio_prompt_fd" '--' $'commands:start\0'
+        for (( offset = 1; offset <= ${#names}; offset += 100 )); do
+            'builtin' 'print' '-rn' '-u' "$_raio_prompt_fd" '--' "commands:batch:${(j: :)names[offset,offset+99]}"$'\0'
+        done
+        'builtin' 'print' '-rn' '-u' "$_raio_prompt_fd" '--' $'commands:end\0'
+    }
+
     _raio_prompt_start() {
         'builtin' 'local' _raio_exit=$?
         if (( _raio_command_running )); then
             _raio_command_running=0
             'builtin' 'print' '-rn' '-u' "$_raio_prompt_fd" '--' $'\e]133;D;'"$_raio_exit"$'\a\0'
         fi
+        _raio_report_commands
         (( _raio_prompt_number += 1 ))
         'builtin' 'print' '-rn' '-u' "$_raio_prompt_fd" '--' $'\e]133;B\a'"$_raio_prompt_number"$'\t'"$PWD"$'\0'
         # The private FIFO does not update Ghostty's screen. Advertise prompt
