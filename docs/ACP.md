@@ -1,6 +1,6 @@
-# Agent Client Protocol in Raio
+# Agent Client Protocol in Vulto
 
-ACP is JSON-RPC 2.0, one JSON object per line, on the agent's stdin and stdout. It is not LSP framing. There is no `Content-Length` header. `NewlineFramer` in `Sources/RaioAgent/JSONRPC.swift` is the parser. A `\r\n` line ending is accepted. A chunk may split a line.
+ACP is JSON-RPC 2.0, one JSON object per line, on the agent's stdin and stdout. It is not LSP framing. There is no `Content-Length` header. `NewlineFramer` in `Sources/VultoAgent/JSONRPC.swift` is the parser. A `\r\n` line ending is accepted. A chunk may split a line.
 
 Spec: https://agentclientprotocol.com/protocol/v1/schema
 Turn shape: https://agentclientprotocol.com/protocol/v1/prompt-turn
@@ -11,7 +11,7 @@ Turn shape: https://agentclientprotocol.com/protocol/v1/prompt-turn
 
 ```mermaid
 sequenceDiagram
-  participant R as Raio ACPClient
+  participant R as Vulto ACPClient
   participant O as opencode acp
   R->>O: initialize
   O-->>R: initialize result
@@ -34,19 +34,19 @@ The client is the request side for `initialize`, `session/new`, `session/prompt`
 
 AI Connections lists configurable executables. Usage verifies an ACP session before listing a local agent and its advertised models. It uses `agy acp --disable-telemetry` for Antigravity, `kimi acp` for Kimi Code, and `cursor-agent acp` for Cursor. When Cursor ACP rejects the session, a read-only `cursor-agent status --format json` can still confirm the CLI sign-in. Claude's print adapter does not verify a session at startup, so it does not supply an account or models to Usage. The Codex app-server supplies quota windows independently of the ACP model catalog.
 
-Raio uses `OPENCODE_DB=:memory:` for OpenCode sessions to avoid CLI and desktop schema conflicts. OpenCode still resolves its existing provider credentials through its own data directory.
+Vulto uses `OPENCODE_DB=:memory:` for OpenCode sessions to avoid CLI and desktop schema conflicts. OpenCode still resolves its existing provider credentials through its own data directory.
 
 ## initialize
 
-Raio to the agent:
+Vulto to the agent:
 
 ```json
-{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":1,"clientInfo":{"name":"Raio","version":"0.0.1"},"clientCapabilities":{"fs":{"readTextFile":true,"writeTextFile":true},"terminal":false}}}
+{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":1,"clientInfo":{"name":"Vulto","version":"0.0.1"},"clientCapabilities":{"fs":{"readTextFile":true,"writeTextFile":true},"terminal":false}}}
 ```
 
 `protocolVersion` is the integer 1. OpenCode's ACP doc says it speaks protocol version 1.
 
-Agent to Raio:
+Agent to Vulto:
 
 ```json
 {"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1,"agentInfo":{"name":"opencode","version":"1.19.6"},"agentCapabilities":{"loadSession":false,"promptCapabilities":{"image":false,"audio":false,"embeddedContext":true}}}}
@@ -59,7 +59,7 @@ If the agent asks for a version we do not speak, stop and show the number. Do no
 ## session/new
 
 ```json
-{"jsonrpc":"2.0","id":2,"method":"session/new","params":{"cwd":"/Users/lucas/src/raio","mcpServers":[]}}
+{"jsonrpc":"2.0","id":2,"method":"session/new","params":{"cwd":"/Users/lucas/src/vulto","mcpServers":[]}}
 ```
 
 `cwd` must be absolute. OpenCode returns an error for a relative path.
@@ -74,7 +74,7 @@ A new session restores the directory’s model if the agent offers it. The picke
 
 ## session/set_config_option
 
-This is how Raio selects a model. There is no `--model` on `opencode acp`.
+This is how Vulto selects a model. There is no `--model` on `opencode acp`.
 
 ```json
 {"jsonrpc":"2.0","id":3,"method":"session/set_config_option","params":{"sessionId":"sess_abc","configId":"model","value":"opencode/deepseek-v4.1-flash-free"}}
@@ -97,13 +97,13 @@ Error `-32601` means that binary does not implement the method. Tell the user th
 Attached context is more blocks in `prompt`, in this order: the user's words, then each attachment they checked (cwd as text, last command output as text, selection as text). Redact first.
 
 ```json
-{"type":"text","text":"Working directory: /Users/lucas/src/raio"}
+{"type":"text","text":"Working directory: /Users/lucas/src/vulto"}
 ```
 
 A file the user explicitly attached, when you already have the bytes:
 
 ```json
-{"type":"resource","resource":{"uri":"file:///Users/lucas/src/raio/Package.swift","text":"// contents","mimeType":"text/plain"}}
+{"type":"resource","resource":{"uri":"file:///Users/lucas/src/vulto/Package.swift","text":"// contents","mimeType":"text/plain"}}
 ```
 
 Do not put a secret-bearing file in a resource block. Run `SecretRedactor` on `text`.
@@ -197,7 +197,7 @@ Only advertised because `initialize` set the flags. If you set them false, the a
 Read request from the agent:
 
 ```json
-{"jsonrpc":"2.0","id":10,"method":"fs/read_text_file","params":{"sessionId":"sess_abc","path":"/Users/lucas/src/raio/Package.swift","line":1,"limit":200}}
+{"jsonrpc":"2.0","id":10,"method":"fs/read_text_file","params":{"sessionId":"sess_abc","path":"/Users/lucas/src/vulto/Package.swift","line":1,"limit":200}}
 ```
 
 Response:
@@ -209,14 +209,14 @@ Response:
 Write:
 
 ```json
-{"jsonrpc":"2.0","id":11,"method":"fs/write_text_file","params":{"sessionId":"sess_abc","path":"/Users/lucas/src/raio/note.txt","content":"hello"}}
+{"jsonrpc":"2.0","id":11,"method":"fs/write_text_file","params":{"sessionId":"sess_abc","path":"/Users/lucas/src/vulto/note.txt","content":"hello"}}
 ```
 
 ```json
 {"jsonrpc":"2.0","id":11,"result":{}}
 ```
 
-Raio serves UTF-8 files up to 512 KiB inside the session directory, redacts text before slicing to the requested lines, and excludes shell histories and credential files such as `.env`. An ACP write in a running turn is held until explicit approval. A write outside the workspace returns an error:
+Vulto serves UTF-8 files up to 512 KiB inside the session directory, redacts text before slicing to the requested lines, and excludes shell histories and credential files such as `.env`. An ACP write in a running turn is held until explicit approval. A write outside the workspace returns an error:
 
 ```json
 {"jsonrpc":"2.0","id":11,"error":{"code":-32603,"message":"path is outside the session directory"}}
@@ -242,7 +242,7 @@ No `id`. The in-flight `session/prompt` returns with `stopReason: "cancelled"`. 
 {"jsonrpc":"2.0","id":4,"error":{"code":-32602,"message":"cwd must be absolute"}}
 ```
 
-| Code | Name | What Raio does |
+| Code | Name | What Vulto does |
 | --- | --- | --- |
 | -32700 | Parse error | Stop the child. Show a protocol error without logging the raw line. |
 | -32600 | Invalid request | Same. |
@@ -254,21 +254,21 @@ No `id`. The in-flight `session/prompt` returns with `stopReason: "cancelled"`. 
 
 Checked against https://opencode.ai/docs/cli/acp/ on 2026-11-26.
 
-- Raio invokes `opencode acp` with private pipes and sets the process working directory. It sets `OPENCODE_PURE=true` for compatible releases. OpenCode v2 ACP starts an isolated server without a port or the shared background service. `ProcessTransport.stop` closes stdin and terminates the child.
+- Vulto invokes `opencode acp` with private pipes and sets the process working directory. It sets `OPENCODE_PURE=true` for compatible releases. OpenCode v2 ACP starts an isolated server without a port or the shared background service. `ProcessTransport.stop` closes stdin and terminates the child.
 - stdout carries ACP. `ProcessTransport` drains and redacts stderr line by line before logging.
-- The child uses Raio-owned config and data directories, with project OpenCode configuration and external plugins disabled. Its environment includes launch essentials and requests approval for tool use. Raio does not inject API keys.
-- The binary sets `process.env.OPENCODE_CLIENT = "acp"` in `packages/opencode/src/cli/cmd/acp.ts`. That is not a switch Raio sets, and it is not what unlocks free models. Free models work because the process is the real `opencode` binary. Do not call the HTTP API and do not spoof `User-Agent` or `x-opencode-client`. Issues anomalyco/opencode#42500 and #49756: a client header is not enough.
-- Auth method id `opencode-login` exists for providers that need `opencode auth login`. Free Zen models through this binary do not need a Raio-held key. If the agent sends an auth request, show its URL. Do not scrape tokens.
+- The child uses Vulto-owned config and data directories, with project OpenCode configuration and external plugins disabled. Its environment includes launch essentials and requests approval for tool use. Vulto does not inject API keys.
+- The binary sets `process.env.OPENCODE_CLIENT = "acp"` in `packages/opencode/src/cli/cmd/acp.ts`. That is not a switch Vulto sets, and it is not what unlocks free models. Free models work because the process is the real `opencode` binary. Do not call the HTTP API and do not spoof `User-Agent` or `x-opencode-client`. Issues anomalyco/opencode#42500 and #49756: a client header is not enough.
+- Auth method id `opencode-login` exists for providers that need `opencode auth login`. Free Zen models through this binary do not need a Vulto-held key. If the agent sends an auth request, show its URL. Do not scrape tokens.
 - Model ids look like `opencode/big-pickle`. The catalog is the `model` config option on the session, refreshed from https://opencode.ai/docs/zen when the list changes. The scaffold's fallback pair is `opencode/big-pickle` then `opencode/deepseek-v4.1-flash-free`.
 - Pin for the fallback download: GitHub release `v1.19.6`, asset `opencode-darwin-arm64.zip`, sha256 `c0be3f34dde2fdcb31b25120f303c6ed5b69b828f16e5e0fbecff21a882adda1`, size 64493115. The installed binary on the development Mac reports `1.19.5`. It supports the ACP model config options and takes precedence over the fallback. The release manifest still reports the pinned checksum for the `v1.19.6` zip.
 
-Settings can override the OpenCode executable path. Without an override, Raio locates the binary in this order: PATH, `~/.opencode/bin/opencode`, `~/Library/Application Support/Raio/agents/opencode-v1.19.6/opencode`.
+Settings can override the OpenCode executable path. Without an override, Vulto locates the binary in this order: PATH, `~/.opencode/bin/opencode`, `~/Library/Application Support/Vulto/agents/opencode-v1.19.6/opencode`.
 
 ## Other ACP agents
 
-In Raio Settings, choose **Add ACP Agent** and enter a local executable path or command name, then one argument per line. The arrows set startup priority, including the position of OpenCode. Raio tries agents in that order until one creates an ACP session. The composer’s model menu also lets you choose an agent directly. Changing the agent opens a new ACP session.
+In Vulto Settings, choose **Add ACP Agent** and enter a local executable path or command name, then one argument per line. The arrows set startup priority, including the position of OpenCode. Vulto tries agents in that order until one creates an ACP session. The composer’s model menu also lets you choose an agent directly. Changing the agent opens a new ACP session.
 
-Raio passes the arguments directly to the executable and starts it in the terminal directory. Use a trusted ACP v1 process or adapter and configure its credentials and tool approval policy outside Raio. Raio displays permission requests received through ACP and holds client-mediated writes for approval.
+Vulto passes the arguments directly to the executable and starts it in the terminal directory. Use a trusted ACP v1 process or adapter and configure its credentials and tool approval policy outside Vulto. Vulto displays permission requests received through ACP and holds client-mediated writes for approval.
 
 | Program | Invocation | Note |
 | --- | --- | --- |
@@ -287,7 +287,7 @@ Not ACP. Docs: https://learn.chatgpt.com/docs/app-server and `codex-rs/app-serve
 - Lines are JSON-RPC shaped but omit `"jsonrpc":"2.0"`. `JSONRPCMessage` already decodes that.
 - Order: `initialize` request, then an `initialized` notification, and only then anything else.
 - `thread/start`, then `turn/start`. Notifications: `turn/started`, `item/*`, `turn/completed`.
-- A separate backend, `AgentProtocolKind.codexAppServer`. Do not reuse `ACPClient` without a translation layer. A separately installed ACP adapter can be added in Settings. Raio uses a separate native app-server client for detected Codex CLI installations. It checks the CLI account through `account/read` without refreshing credentials, uses a read-only sandbox, and surfaces command and file approval requests.
+- A separate backend, `AgentProtocolKind.codexAppServer`. Do not reuse `ACPClient` without a translation layer. A separately installed ACP adapter can be added in Settings. Vulto uses a separate native app-server client for detected Codex CLI installations. It checks the CLI account through `account/read` without refreshing credentials, uses a read-only sandbox, and surfaces command and file approval requests.
 
 Example of a Codex line, so the decoder stays honest:
 
@@ -300,7 +300,7 @@ Example of a Codex line, so the decoder stays honest:
 
 ## Installed CLI sign-ins
 
-Raio discovers installed agents on PATH and in common macOS CLI locations. In **AI Connections**, move an installed agent higher in the startup order, or select one from the composer. Codex uses its local app server. OpenCode and ACP adapters use their CLI credential stores. When an installed Claude Code ACP adapter is available, Raio uses it. Otherwise its native headless stream supports chat with tools and project customizations disabled. Raio never imports login tokens into its Keychain.
+Vulto discovers installed agents on PATH and in common macOS CLI locations. In **AI Connections**, move an installed agent higher in the startup order, or select one from the composer. Codex uses its local app server. OpenCode and ACP adapters use their CLI credential stores. When an installed Claude Code ACP adapter is available, Vulto uses it. Otherwise its native headless stream supports chat with tools and project customizations disabled. Vulto never imports login tokens into its Keychain.
 
 T3 Code’s provider adapters demonstrate account probing and delegation to the native CLI. [T3 Code provider implementation](https://github.com/pingdotgg/t3code/tree/main/apps/server/src/provider)
 
@@ -308,6 +308,6 @@ T3 Code’s provider adapters demonstrate account probing and delegation to the 
 
 Each ordinary chat request carries the working directory and up to four recent commands from that pane, including exit statuses and short redacted output excerpts. Environment dumps and protected files are excluded. Autocomplete and commit drafting have their own context rules.
 
-Models are asked to put commands the user can run in fenced shell blocks. Raio displays an Insert in Terminal button for each standalone command. Insertion updates the ZLE buffer for review and requires Return to execute. Existing input is replaced only after confirmation.
+Models are asked to put commands the user can run in fenced shell blocks. Vulto displays an Insert in Terminal button for each standalone command. Insertion updates the ZLE buffer for review and requires Return to execute. Existing input is replaced only after confirmation.
 
 Use a local tool-capable agent for filesystem investigation and edits. ACP protocol file writes are resolved within the session workspace and ask for approval before being applied. Codex app-server starts in read-only mode and sends escalation requests to the user reviewer. HTTP presets and the Claude print adapter are chat-only.

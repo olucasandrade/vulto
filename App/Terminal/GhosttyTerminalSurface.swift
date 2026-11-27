@@ -1,10 +1,10 @@
-#if !RAIO_SKIP_GHOSTTY
+#if !VULTO_SKIP_GHOSTTY
 import AppKit
 import CoreText
 import GhosttyKit
 import QuartzCore
-import RaioAgent
-import RaioCore
+import VultoAgent
+import VultoCore
 
 @MainActor
 final class GhosttyTerminalSurface: NSView, TerminalSurface, @MainActor NSTextInputClient {
@@ -74,7 +74,7 @@ final class GhosttyTerminalSurface: NSView, TerminalSurface, @MainActor NSTextIn
             self, selector: #selector(windowScreenChanged(_:)), name: NSWindow.didChangeScreenNotification, object: window
         )
         NotificationCenter.default.addObserver(
-            self, selector: #selector(settingsChanged(_:)), name: .raioSettingsChanged, object: nil
+            self, selector: #selector(settingsChanged(_:)), name: .vultoSettingsChanged, object: nil
         )
         updateGeometry()
         focus()
@@ -268,7 +268,7 @@ final class GhosttyTerminalSurface: NSView, TerminalSurface, @MainActor NSTextIn
         } else {
             promptDetector?.stop()
             promptDetector = nil
-            RaioLog.error("Could not create terminal surface", category: "surface")
+            VultoLog.error("Could not create terminal surface", category: "surface")
         }
     }
 

@@ -1,6 +1,6 @@
-name: Raio
+name: Vulto
 options:
-  bundleIdPrefix: sh.raio
+  bundleIdPrefix: sh.vulto
   deploymentTarget:
     macOS: "14.0"
   createIntermediateGroups: true
@@ -11,50 +11,52 @@ settings:
     MACOSX_DEPLOYMENT_TARGET: "14.0"
     SWIFT_STRICT_CONCURRENCY: complete
 packages:
-  Raio:
+  Vulto:
     path: .
 targets:
-  Raio:
+  Vulto:
     type: application
     platform: macOS
     sources:
       - path: App
+      - path: Resources/Assets.xcassets
       - path: LICENSE
         buildPhase: resources
       - path: THIRD_PARTY_NOTICES.md
         buildPhase: resources
-      - path: Resources/raio-zshenv
+      - path: Resources/vulto-zshenv
         buildPhase: resources
       - path: Resources/completion-specs
         type: folder
         buildPhase: resources
     dependencies:
-      - package: Raio
-        product: RaioCore
-      - package: Raio
-        product: RaioAgent
-      - package: Raio
-        product: RaioComplete
-      - package: Raio
-        product: RaioPalette
-      - package: Raio
-        product: RaioSecrets
+      - package: Vulto
+        product: VultoCore
+      - package: Vulto
+        product: VultoAgent
+      - package: Vulto
+        product: VultoComplete
+      - package: Vulto
+        product: VultoPalette
+      - package: Vulto
+        product: VultoSecrets
     settings:
       base:
         ARCHS: arm64
-        RAIO_SKIP_GHOSTTY: "0"
+        VULTO_SKIP_GHOSTTY: "0"
         GHOSTTY_SLICE: $(SRCROOT)/Vendor/GhosttyKit.xcframework/macos-arm64
-        RAIO_SWIFT_FLAGS_0: '-I "$(GHOSTTY_SLICE)/Headers"'
-        RAIO_SWIFT_FLAGS_1: -D RAIO_SKIP_GHOSTTY
-        RAIO_LINK_FLAGS_0: '"$(GHOSTTY_SLICE)/libghostty-internal.a" -lc++ -framework Carbon -framework Metal -framework CoreText -framework CoreGraphics -framework QuartzCore -framework IOSurface -framework IOKit'
-        OTHER_SWIFT_FLAGS: $(inherited) $(RAIO_SWIFT_FLAGS_$(RAIO_SKIP_GHOSTTY))
-        OTHER_LDFLAGS: $(inherited) $(RAIO_LINK_FLAGS_$(RAIO_SKIP_GHOSTTY))
-        PRODUCT_BUNDLE_IDENTIFIER: sh.raio.app
-        PRODUCT_NAME: raio
+        VULTO_SWIFT_FLAGS_0: '-I "$(GHOSTTY_SLICE)/Headers"'
+        VULTO_SWIFT_FLAGS_1: -D VULTO_SKIP_GHOSTTY
+        VULTO_LINK_FLAGS_0: '"$(GHOSTTY_SLICE)/libghostty-internal.a" -lc++ -framework Carbon -framework Metal -framework CoreText -framework CoreGraphics -framework QuartzCore -framework IOSurface -framework IOKit'
+        OTHER_SWIFT_FLAGS: $(inherited) $(VULTO_SWIFT_FLAGS_$(VULTO_SKIP_GHOSTTY))
+        OTHER_LDFLAGS: $(inherited) $(VULTO_LINK_FLAGS_$(VULTO_SKIP_GHOSTTY))
+        PRODUCT_BUNDLE_IDENTIFIER: sh.vulto.app
+        PRODUCT_NAME: Vulto
         MARKETING_VERSION: "0.0.1"
         CURRENT_PROJECT_VERSION: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         GENERATE_INFOPLIST_FILE: YES
-        INFOPLIST_KEY_CFBundleDisplayName: Raio
+        INFOPLIST_KEY_CFBundleDisplayName: Vulto
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.developer-tools
         INFOPLIST_KEY_NSHumanReadableCopyright: "Copyright © 2026 Lucas Andrade. MIT License."
         CODE_SIGN_STYLE: Automatic
@@ -66,7 +68,7 @@ targets:
         basedOnDependencyAnalysis: false
         script: |
           set -eu
-          if [ "$RAIO_SKIP_GHOSTTY" = 1 ]; then exit 0; fi
+          if [ "$VULTO_SKIP_GHOSTTY" = 1 ]; then exit 0; fi
           source="$SRCROOT/Vendor/ghostty-share"
           destination="$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH"
           if [ ! -f "$source/terminfo/78/xterm-ghostty" ] || [ ! -d "$source/ghostty/shell-integration" ]; then
@@ -76,9 +78,9 @@ targets:
           ditto "$source/ghostty" "$destination/ghostty"
           ditto "$source/terminfo" "$destination/terminfo"
 schemes:
-  Raio:
+  Vulto:
     build:
       targets:
-        Raio: all
+        Vulto: all
     run:
       config: Debug

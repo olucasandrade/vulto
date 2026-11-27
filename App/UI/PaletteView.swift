@@ -1,6 +1,6 @@
 import AppKit
-import RaioPalette
-import RaioSecrets
+import VultoPalette
+import VultoSecrets
 import SwiftUI
 
 struct PaletteView: View {
@@ -387,7 +387,7 @@ struct PaletteView: View {
                     error = "The terminal directory changed. Reopen Quick Open."
                     return
                 }
-                let command = #"if ( raio_quick_open_status=$(git status --porcelain) && [ -z "$raio_quick_open_status" ] ); then git checkout "#
+                let command = #"if ( vulto_quick_open_status=$(git status --porcelain) && [ -z "$vulto_quick_open_status" ] ); then git checkout "#
                     + PaletteIndex.quote(branch)
                     + "; else printf '%s\\n' 'Commit or stash your changes before switching branches.'; fi"
                 insert(command + "\n", requiresEmptyInput: true)

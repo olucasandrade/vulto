@@ -1,6 +1,6 @@
 # Kimi
 
-Read [AGENTS.md](AGENTS.md) before editing anything. It is the source of truth for Raio: vision, module rules, security, build, and how to take a milestone.
+Read [AGENTS.md](AGENTS.md) before editing anything. It is the source of truth for Vulto: vision, module rules, security, build, and how to take a milestone.
 
 Then open the milestone you were asked to do:
 

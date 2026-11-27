@@ -1,7 +1,7 @@
 import AppKit
 import Carbon.HIToolbox
 import QuartzCore
-import RaioCore
+import VultoCore
 import SwiftUI
 
 @MainActor
@@ -86,7 +86,7 @@ final class QuickTerminalController {
         let mouse = NSEvent.mouseLocation
         guard let screen = NSScreen.screens.first(where: { $0.frame.contains(mouse) }) ?? window.screen ?? NSScreen.main
         else { return }
-        let settingsURL = RaioPaths.settingsFile(home: FileManager.default.homeDirectoryForCurrentUser)
+        let settingsURL = VultoPaths.settingsFile(home: FileManager.default.homeDirectoryForCurrentUser)
         let edge = SettingsStore.load(from: settingsURL).quickTerminalEdge
         let destination = Self.frame(for: edge, in: screen.visibleFrame)
         let outside = Self.outsideFrame(for: edge, shown: destination, screen: screen.frame)

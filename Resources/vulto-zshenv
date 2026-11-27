@@ -1,0 +1,163 @@
+# Ghostty sources this as the original .zshenv. Restore the real ZDOTDIR
+# before loading the user's startup so zprofile, zshrc, and zlogin are unchanged.
+'builtin' 'typeset' _vulto_fifo=${VULTO_PROMPT_FIFO-} _vulto_suggestions=${VULTO_SUGGESTION_FIFO-}
+if [[ ${VULTO_ZDOTDIR_WAS_SET-} == 1 ]]; then
+    'builtin' 'export' ZDOTDIR="$VULTO_ORIGINAL_ZDOTDIR"
+else
+    'builtin' 'unset' ZDOTDIR
+fi
+'builtin' 'unset' VULTO_PROMPT_FIFO VULTO_SUGGESTION_FIFO VULTO_ZDOTDIR_WAS_SET VULTO_ORIGINAL_ZDOTDIR
+if [[ -r "${ZDOTDIR-$HOME}/.zshenv" ]]; then
+    'builtin' 'source' '--' "${ZDOTDIR-$HOME}/.zshenv"
+fi
+
+if [[ -o interactive && -p "$_vulto_fifo" ]]; then
+    'builtin' 'exec' {_vulto_prompt_fd}>"$_vulto_fifo"
+
+    'builtin' 'typeset' '-gi' _vulto_command_running=0 _vulto_prompt_number=0 _vulto_widgets_installed=0
+    'builtin' 'typeset' _vulto_rendered='' _vulto_rendered_prefix='' _vulto_command_path=''
+    'builtin' 'zmodload' zsh/parameter
+    if [[ -p "$_vulto_suggestions" ]]; then
+        'builtin' 'zmodload' zsh/system
+        'builtin' 'sysopen' -r -o cloexec -u _vulto_suggestion_fd -- "$_vulto_suggestions"
+    fi
+
+    _vulto_clear_suggestion() {
+        if [[ -n "$_vulto_rendered" ]]; then
+            if [[ "$POSTDISPLAY" == "$_vulto_rendered" ]]; then POSTDISPLAY=''; fi
+            _vulto_rendered=''
+            'builtin' 'print' '-rn' '-u' "$_vulto_prompt_fd" '--' "shown:$_vulto_prompt_number"$'\t\0'
+        fi
+        region_highlight=("${(@)region_highlight:#* memo=vulto}")
+    }
+
+    _vulto_receive_suggestion() {
+        'builtin' 'local' frame remainder number action prefix suffix
+        IFS= 'builtin' 'read' '-r' '-u' "$_vulto_suggestion_fd" frame || return
+        number=${frame%%$'\t'*}
+        remainder=${frame#*$'\t'}
+        action=${remainder%%$'\t'*}
+        remainder=${remainder#*$'\t'}
+        prefix=${remainder%%$'\t'*}
+        suffix=${remainder#*$'\t'}
+        [[ "$number" == "$_vulto_prompt_number" ]] || return
+        if [[ "$action" == replace || "$action" == insert ]]; then
+            if [[ "$BUFFER" == "$prefix" ]] &&
+               [[ "$action" == insert || ( "$CURSOR" -eq "${#BUFFER}" && "$KEYMAP" != vicmd &&
+                   "$_vulto_rendered_prefix" == "$prefix" &&
+                   "$_vulto_rendered" == "  →  $suffix" && "$POSTDISPLAY" == "$_vulto_rendered" ) ]]; then
+                _vulto_clear_suggestion
+                BUFFER=$suffix
+                CURSOR=${#BUFFER}
+                _vulto_prompt_buffer
+                'builtin' 'zle' '-R'
+            fi
+            return
+        fi
+        [[ "$action" == show ]] || return
+        _vulto_clear_suggestion
+        if [[ -n "$suffix" && ( -z "$POSTDISPLAY" || -z "$prefix" ) && "$prefix" == "$BUFFER" && "$CURSOR" -eq "${#BUFFER}" && "$KEYMAP" != vicmd ]]; then
+            _vulto_rendered=$suffix
+            _vulto_rendered_prefix=$prefix
+            POSTDISPLAY=$suffix
+            region_highlight+=("${#BUFFER} $(( ${#BUFFER} + ${#suffix} )) fg=8 memo=vulto")
+            'builtin' 'print' '-rn' '-u' "$_vulto_prompt_fd" '--' "shown:$_vulto_prompt_number"$'\t'"$suffix"$'\0'
+        fi
+        'builtin' 'zle' '-R'
+    }
+
+    _vulto_suspend_suggestions() {
+        _vulto_clear_suggestion
+        # ZLE may already have dropped the watcher when an editor widget exits.
+        if [[ -n ${_vulto_suggestion_fd-} ]]; then
+            'builtin' 'zle' '-F' "$_vulto_suggestion_fd" 2>/dev/null || true
+        fi
+    }
+
+    _vulto_report_commands() {
+        [[ "$_vulto_command_path" == "$PATH" ]] && return
+        _vulto_command_path=$PATH
+        'builtin' 'local' -aU names
+        'builtin' 'local' -i offset
+        names=( "${(@k)commands}" "${(@k)builtins}" "${(@k)aliases}" "${(@k)functions}" )
+        'builtin' 'print' '-rn' '-u' "$_vulto_prompt_fd" '--' $'commands:start\0'
+        for (( offset = 1; offset <= ${#names}; offset += 100 )); do
+            'builtin' 'print' '-rn' '-u' "$_vulto_prompt_fd" '--' "commands:batch:${(j: :)names[offset,offset+99]}"$'\0'
+        done
+        'builtin' 'print' '-rn' '-u' "$_vulto_prompt_fd" '--' $'commands:end\0'
+    }
+
+    _vulto_install_widgets() {
+        (( _vulto_widgets_installed )) && return
+        # .zshrc can replace ZLE widgets after .zshenv, including Oh My Zsh's line-init widget.
+        'builtin' 'zle' '-N' '_vulto_prompt_buffer'
+        'builtin' 'zle' '-N' '_vulto_input_start'
+        'builtin' 'zle' '-N' '_vulto_receive_suggestion'
+        'builtin' 'zle' '-N' '_vulto_suspend_suggestions'
+        add-zle-hook-widget line-init _vulto_input_start
+        add-zle-hook-widget line-finish _vulto_suspend_suggestions
+        add-zle-hook-widget line-pre-redraw _vulto_prompt_buffer
+        _vulto_widgets_installed=1
+    }
+
+    _vulto_prompt_start() {
+        'builtin' 'local' _vulto_exit=$?
+        _vulto_install_widgets
+        if (( _vulto_command_running )); then
+            _vulto_command_running=0
+            'builtin' 'print' '-rn' '-u' "$_vulto_prompt_fd" '--' $'\e]133;D;'"$_vulto_exit"$'\a\0'
+        fi
+        _vulto_report_commands
+        (( _vulto_prompt_number += 1 ))
+        'builtin' 'print' '-rn' '-u' "$_vulto_prompt_fd" '--' $'\e]133;B\a'"$_vulto_prompt_number"$'\t'"$PWD"$'\0'
+        # The private FIFO does not update Ghostty's screen. Advertise prompt
+        # clicks before drawing, including when the theme replaces Ghostty's PS1.
+        'builtin' 'print' '-rn' '--' $'\e]133;A;cl=line\a'
+        if [[ -o prompt_percent && "$PS1" != *$'\e]133;B'* ]]; then
+            if [[ "$PS1" == % || "$PS1" == *[^%]% ]]; then PS1+=%; fi
+            PS1+=$'%{\e]133;B\a%}'
+        fi
+    }
+
+    _vulto_input_start() {
+        if [[ -n ${_vulto_suggestion_fd-} ]]; then
+            'builtin' 'zle' '-F' '-w' "$_vulto_suggestion_fd" _vulto_receive_suggestion
+        fi
+        if [[ ! -o prompt_percent || "$PS1" != *$'\e]133;B'* ]]; then
+            'builtin' 'print' '-rn' '--' $'\e]133;B\a'
+        fi
+        _vulto_prompt_buffer
+    }
+
+    _vulto_command_start() {
+        _vulto_command_running=1
+        if (( ! $+functions[_ghostty_preexec] )); then
+            'builtin' 'print' '-rn' '--' $'\e]133;C\a'
+        fi
+        'builtin' 'print' '-rn' '-u' "$_vulto_prompt_fd" '--' $'\e]133;C\a'"${1[1,3072]}"$'\0'
+    }
+
+    _vulto_prompt_buffer() {
+        # An asynchronous shell suggestion can finish after ZLE has reset to an empty prompt.
+        if [[ -z "$BUFFER" && -z "$_vulto_rendered_prefix" && -n "$_vulto_rendered" && "$KEYMAP" != vicmd &&
+              "$POSTDISPLAY" != "$_vulto_rendered" ]]; then
+            POSTDISPLAY=$_vulto_rendered
+            region_highlight=("${(@)region_highlight:#* memo=vulto}")
+            region_highlight+=("0 ${#_vulto_rendered} fg=8 memo=vulto")
+        fi
+        if [[ -n "$_vulto_rendered" ]] &&
+            [[ "$BUFFER" != "$_vulto_rendered_prefix" || "$POSTDISPLAY" != "$_vulto_rendered" || "$CURSOR" -ne "${#BUFFER}" || "$KEYMAP" == vicmd ]]; then
+            _vulto_clear_suggestion
+        fi
+        if [[ "$KEYMAP" == vicmd || "$CURSOR" -ne "${#BUFFER}" || "${#BUFFER}" -gt 1024 ]]; then
+            'builtin' 'print' '-rn' '-u' "$_vulto_prompt_fd" '--' $'input:hidden\0'
+        else
+            'builtin' 'print' '-rn' '-u' "$_vulto_prompt_fd" '--' $'input:buffer:'"$BUFFER"$'\0'
+        fi
+    }
+
+    'builtin' 'autoload' '-Uz' 'add-zsh-hook' 'add-zle-hook-widget'
+    add-zsh-hook precmd _vulto_prompt_start
+    add-zsh-hook preexec _vulto_command_start
+fi
+'builtin' 'unset' _vulto_fifo _vulto_suggestions

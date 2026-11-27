@@ -1,5 +1,5 @@
 import AppKit
-import RaioAgent
+import VultoAgent
 import SwiftUI
 
 struct AgentPanelView: View {
@@ -42,7 +42,7 @@ struct AgentPanelView: View {
         .onChange(of: agent.activeTurn) { previous, current in
             if previous != nil, current == nil { agent.connectToTerminal(cwd: session.workingDirectory) }
         }
-        .onReceive(NotificationCenter.default.publisher(for: .raioSettingsChanged)) { _ in agent.refreshSettings() }
+        .onReceive(NotificationCenter.default.publisher(for: .vultoSettingsChanged)) { _ in agent.refreshSettings() }
         .onExitCommand {
             if session.modelPickerVisible { session.modelPickerVisible = false }
             else { session.togglePanel() }

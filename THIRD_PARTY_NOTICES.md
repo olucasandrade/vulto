@@ -1,6 +1,6 @@
 # Third-party notices
 
-Raio's own code is MIT. See [LICENSE](LICENSE).
+Vulto's own code is MIT. See [LICENSE](LICENSE).
 
 ## Ghostty
 
@@ -33,9 +33,9 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-Ghostty's `include/ghostty.h` says the C API is an internal embedder API aimed at Ghostty's own macOS app, not a stable public SDK. Raio vendors a pinned commit anyway, and re-reads the header at that commit before calling a symbol. Mitchell Hashimoto has said GhosttyKit is not a supported package for third parties. Using it is a deliberate choice, with the pin as the compatibility boundary.
+Ghostty's `include/ghostty.h` says the C API is an internal embedder API aimed at Ghostty's own macOS app, not a stable public SDK. Vulto vendors a pinned commit anyway, and re-reads the header at that commit before calling a symbol. Mitchell Hashimoto has said GhosttyKit is not a supported package for third parties. Using it is a deliberate choice, with the pin as the compatibility boundary.
 
-`libghostty-vt` (https://lib.ghostty.org/vt/) is a separate, documented library. Raio does not link it for the window. See [docs/GHOSTTY_EMBEDDING.md](docs/GHOSTTY_EMBEDDING.md).
+`libghostty-vt` (https://lib.ghostty.org/vt/) is a separate, documented library. Vulto does not link it for the window. See [docs/GHOSTTY_EMBEDDING.md](docs/GHOSTTY_EMBEDDING.md).
 
 ## Fig completion specs
 
@@ -68,5 +68,5 @@ SOFTWARE.
 ## Not included
 
 - https://github.com/manaflow-ai/cmux is GPL-3.0. It is a reference for "a macOS app can host libghostty and read the Ghostty config." None of its source is in this repository. Do not copy it.
-- https://github.com/nightly-labs/OpenBot is noncommercial. [docs/PROVIDERS.md](docs/PROVIDERS.md) describes the same ideas in Raio's words. None of its source is in this repository. Do not copy it.
-- OpenCode, Gemini CLI, Goose, Qwen Code, Cline, and Codex are external programs Raio may spawn. Their licenses stay with those programs. Raio does not vendor them.
+- https://github.com/nightly-labs/OpenBot is noncommercial. [docs/PROVIDERS.md](docs/PROVIDERS.md) describes the same ideas in Vulto's words. None of its source is in this repository. Do not copy it.
+- OpenCode, Gemini CLI, Goose, Qwen Code, Cline, and Codex are external programs Vulto may spawn. Their licenses stay with those programs. Vulto does not vendor them.

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Linux and CI: swift test.
-# Mac, after GhosttyKit is vendored: regenerate the Xcode project and build Raio.app.
+# Mac, after GhosttyKit is vendored: regenerate the Xcode project and build Vulto.app.
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -19,10 +19,10 @@ fi
 
 xcodegen generate
 xcodebuild \
-  -project Raio.xcodeproj \
-  -scheme Raio \
+  -project Vulto.xcodeproj \
+  -scheme Vulto \
   -destination 'platform=macOS,arch=arm64' \
   -configuration Debug \
-  RAIO_SKIP_GHOSTTY="${RAIO_SKIP_GHOSTTY:-0}" \
+  VULTO_SKIP_GHOSTTY="${VULTO_SKIP_GHOSTTY:-0}" \
   build
 swift test

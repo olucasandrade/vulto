@@ -1,15 +1,15 @@
 import AppKit
-import RaioAgent
-import RaioCore
+import VultoAgent
+import VultoCore
 import SwiftUI
 
 extension Notification.Name {
-    static let raioSettingsChanged = Notification.Name("sh.raio.app.settingsChanged")
+    static let vultoSettingsChanged = Notification.Name("sh.vulto.app.settingsChanged")
 }
 
 struct SettingsView: View {
     private static let home = FileManager.default.homeDirectoryForCurrentUser
-    private static let url = RaioPaths.settingsFile(home: home)
+    private static let url = VultoPaths.settingsFile(home: home)
 
     private enum Page: String, CaseIterable {
         case general = "General"
@@ -127,12 +127,12 @@ struct SettingsView: View {
             settings = SettingsStore.load(from: Self.url)
             executable = settings.openCodeExecutable ?? ""
             settingsAgent.refreshSettings()
-            #if !RAIO_SKIP_GHOSTTY
+            #if !VULTO_SKIP_GHOSTTY
             appearance = (try? String(contentsOf: GhosttyRuntime.appearanceFile, encoding: .utf8)) ?? ""
             theme = GhosttyRuntime.shared.appearance
             #endif
         }
-        .onReceive(NotificationCenter.default.publisher(for: .raioSettingsChanged)) { _ in settingsAgent.refreshSettings() }
+        .onReceive(NotificationCenter.default.publisher(for: .vultoSettingsChanged)) { _ in settingsAgent.refreshSettings() }
     }
 
     @ViewBuilder
@@ -221,7 +221,7 @@ struct SettingsView: View {
                 Button("Add ACP Agent…") {
                     editingAgent = AgentLaunchConfiguration(name: "", executable: "")
                 }
-                Text("Raio starts with the first available agent. Installed agents can use their existing CLI sign-ins.")
+                Text("Vulto starts with the first available agent. Installed agents can use their existing CLI sign-ins.")
                     .font(.caption)
                     .foregroundStyle(muted)
 
@@ -246,7 +246,7 @@ struct SettingsView: View {
                     providerRow(preset, index: index)
                 }
                 Button("Configure Custom Endpoint…") { editingEndpoint = true }
-                Text("The selected HTTP model has first priority for AI autocomplete. The provider order applies when Raio chooses a fallback.")
+                Text("The selected HTTP model has first priority for AI autocomplete. The provider order applies when Vulto chooses a fallback.")
                     .font(.caption)
                     .foregroundStyle(muted)
             }
@@ -256,7 +256,7 @@ struct SettingsView: View {
     private var appearanceTab: some View {
         VStack(alignment: .leading, spacing: 26) {
             settingsGroup("Ghostty Appearance Overrides") {
-                Text("Raio applies these settings on top of your Ghostty configuration.")
+                Text("Vulto applies these settings on top of your Ghostty configuration.")
                 TextEditor(text: $appearance)
                     .font(.system(.body, design: .monospaced))
                     .scrollContentBackground(.hidden)
@@ -266,7 +266,7 @@ struct SettingsView: View {
                 Text("Enter one Ghostty option per line. For example, font-size = 15 or background = #171c23.")
                     .font(.caption)
                     .foregroundStyle(muted)
-                #if !RAIO_SKIP_GHOSTTY
+                #if !VULTO_SKIP_GHOSTTY
                 Button("Apply Appearance") {
                     do {
                         try GhosttyRuntime.shared.saveAppearance(appearance)
@@ -362,7 +362,7 @@ struct SettingsView: View {
         let xdg = ProcessInfo.processInfo.environment["XDG_CONFIG_HOME"].flatMap {
             $0.hasPrefix("/") ? URL(fileURLWithPath: $0, isDirectory: true) : nil
         }
-        return RaioPaths.ghosttyConfigCandidates(home: Self.home, xdgConfigHome: xdg).last {
+        return VultoPaths.ghosttyConfigCandidates(home: Self.home, xdgConfigHome: xdg).last {
             FileManager.default.fileExists(atPath: $0.path)
         }
     }
@@ -387,7 +387,7 @@ struct SettingsView: View {
             try SettingsStore.save(latest, to: Self.url)
             settings = latest
             status = "Settings saved."
-            NotificationCenter.default.post(name: .raioSettingsChanged, object: nil)
+            NotificationCenter.default.post(name: .vultoSettingsChanged, object: nil)
         } catch {
             status = "Could not save settings."
         }

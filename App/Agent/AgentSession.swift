@@ -1,10 +1,10 @@
 import Foundation
 import Observation
-import RaioAgent
-import RaioComplete
-import RaioCore
-import RaioPalette
-import RaioSecrets
+import VultoAgent
+import VultoComplete
+import VultoCore
+import VultoPalette
+import VultoSecrets
 
 @MainActor
 @Observable
@@ -117,10 +117,10 @@ final class AgentSession {
     }
 
     private static let home = FileManager.default.homeDirectoryForCurrentUser
-    private static let settingsURL = RaioPaths.settingsFile(home: home)
-    static let preferences = FileModelPreferenceStore(url: RaioPaths.modelPreferencesFile(home: home))
+    private static let settingsURL = VultoPaths.settingsFile(home: home)
+    static let preferences = FileModelPreferenceStore(url: VultoPaths.modelPreferencesFile(home: home))
     static let usage = ModelUsageStore(
-        url: RaioPaths.applicationSupport(home: home).appendingPathComponent("model-usage.json")
+        url: VultoPaths.applicationSupport(home: home).appendingPathComponent("model-usage.json")
     )
 
     static var usageEnabled: Bool { SettingsStore.load(from: settingsURL).modelUsageEnabled }
@@ -135,7 +135,7 @@ final class AgentSession {
         do {
             try usage.record(id: redactor.redact(id), name: redactor.redact(name), tokens: tokens)
         } catch {
-            RaioLog.error("Could not record model usage", category: "agent")
+            VultoLog.error("Could not record model usage", category: "agent")
         }
     }
 
@@ -250,7 +250,7 @@ final class AgentSession {
         let outgoingContext = body.messages.dropFirst().map(\.content)
         if includeAttachments { attachments = [] }
         if body.didRedact || body.messages.contains(where: { $0.content.contains(SecretRedactor.placeholder) }) {
-            RaioLog.debug("Prepared model prompt with [REDACTED] replacements", category: "agent")
+            VultoLog.debug("Prepared model prompt with [REDACTED] replacements", category: "agent")
         }
         activeTurn = id
         replyBuffer = ""
@@ -544,7 +544,7 @@ final class AgentSession {
         try secrets.save(account: account, secret: key)
         refreshAvailableHTTPModels()
         refreshKey()
-        NotificationCenter.default.post(name: .raioSettingsChanged, object: nil)
+        NotificationCenter.default.post(name: .vultoSettingsChanged, object: nil)
     }
 
     func configureCustom(base: String, model: String) throws {
@@ -563,7 +563,7 @@ final class AgentSession {
         customModelID = model
         refreshAvailableHTTPModels()
         selectModel(OneShotCompletion.descriptor(model, preset: "custom", model: model))
-        NotificationCenter.default.post(name: .raioSettingsChanged, object: nil)
+        NotificationCenter.default.post(name: .vultoSettingsChanged, object: nil)
     }
 
     private func updateSelection(_ id: String) {
@@ -630,7 +630,7 @@ final class AgentSession {
     }
 
     private func start(
-        cwd: String, candidates: [AgentLaunchConfiguration], settings: RaioSettings, generation token: UUID
+        cwd: String, candidates: [AgentLaunchConfiguration], settings: VultoSettings, generation token: UUID
     ) async {
         var failures: [String] = []
         for candidate in candidates {
@@ -656,7 +656,7 @@ final class AgentSession {
     }
 
     private func startAgent(
-        _ candidate: AgentLaunchConfiguration, cwd: String, settings: RaioSettings, generation token: UUID,
+        _ candidate: AgentLaunchConfiguration, cwd: String, settings: VultoSettings, generation token: UUID,
         inventoryOnly: Bool = false
     ) async throws {
         let home = Self.home
@@ -675,7 +675,7 @@ final class AgentSession {
         self.redactor = redactor
 
         if openCode {
-            let support = RaioPaths.applicationSupport(home: home)
+            let support = VultoPaths.applicationSupport(home: home)
             let config = support.appendingPathComponent("opencode-config", isDirectory: true)
             try FileManager.default.createDirectory(at: config, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
             environment["XDG_CONFIG_HOME"] = config.path
@@ -738,7 +738,7 @@ final class AgentSession {
         guard generation == token, !Task.isCancelled else { throw CancellationError() }
         let session: ACPNewSessionResult
         do {
-            let initialized = try await client.initialize(clientName: Raio.displayName, clientVersion: Raio.version)
+            let initialized = try await client.initialize(clientName: Vulto.displayName, clientVersion: Vulto.version)
             guard initialized.protocolVersion == 1 else { throw SessionError.version(initialized.protocolVersion) }
             session = try await client.newSession(cwd: cwd)
         } catch {
@@ -807,7 +807,7 @@ final class AgentSession {
         }
     }
 
-    private static func probeInventory(_ candidate: AgentLaunchConfiguration, settings: RaioSettings) async {
+    private static func probeInventory(_ candidate: AgentLaunchConfiguration, settings: VultoSettings) async {
         let probe = AgentSession()
         probe.connectedAgent = candidate
         let token = probe.generation
@@ -823,7 +823,7 @@ final class AgentSession {
         probe.releaseProcess()
     }
 
-    static func configuredAgents(_ settings: RaioSettings) -> [AgentLaunchConfiguration] {
+    static func configuredAgents(_ settings: VultoSettings) -> [AgentLaunchConfiguration] {
         let path = agentSearchPath
         var agents = settings.customAgents
         for entry in AgentCatalog.builtins where entry.id != AgentLaunchConfiguration.openCodeID {

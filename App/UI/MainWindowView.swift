@@ -1,5 +1,5 @@
 import AppKit
-import RaioCore
+import VultoCore
 import SwiftUI
 
 struct MainWindowView: View {
@@ -147,7 +147,7 @@ struct MainWindowView: View {
         .transition(.opacity)
     }
 
-    private var terminalActions: [(title: String, keys: String, shortcut: RaioShortcut)] {
+    private var terminalActions: [(title: String, keys: String, shortcut: VultoShortcut)] {
         [("New Tab", "⌘T", .tab), ("New Window", "⌘N", .window),
          ("Split Right", "⌘D", .splitRight), ("Split Down", "⇧⌘D", .splitDown)]
     }
@@ -203,7 +203,7 @@ struct MainWindowView: View {
 struct TerminalHostView: NSViewRepresentable {
     @Environment(WindowSession.self) private var session
 
-    #if !RAIO_SKIP_GHOSTTY
+    #if !VULTO_SKIP_GHOSTTY
     @Environment(\.openWindow) private var openWindow
     @Environment(\.isQuickTerminal) private var isQuickTerminal
 

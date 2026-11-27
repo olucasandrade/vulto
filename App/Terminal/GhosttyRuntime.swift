@@ -1,7 +1,7 @@
-#if !RAIO_SKIP_GHOSTTY
+#if !VULTO_SKIP_GHOSTTY
 import AppKit
 import GhosttyKit
-import RaioCore
+import VultoCore
 import SwiftUI
 
 @MainActor
@@ -12,7 +12,7 @@ final class GhosttyRuntime {
     private(set) var appearance = TerminalAppearance()
     let surfaces = NSHashTable<GhosttyTerminalSurface>.weakObjects()
 
-    static let appearanceFile = RaioPaths.applicationSupport(home: FileManager.default.homeDirectoryForCurrentUser)
+    static let appearanceFile = VultoPaths.applicationSupport(home: FileManager.default.homeDirectoryForCurrentUser)
         .appendingPathComponent("GhosttyAppearance.conf")
 
     private init() {
@@ -21,7 +21,7 @@ final class GhosttyRuntime {
         guard ghostty_init(UInt(CommandLine.argc), CommandLine.unsafeArgv) == GHOSTTY_SUCCESS,
               let config = ghostty_config_new()
         else {
-            RaioLog.error("Ghostty initialization failed", category: "surface")
+            VultoLog.error("Ghostty initialization failed", category: "surface")
             return
         }
         defer { ghostty_config_free(config) }

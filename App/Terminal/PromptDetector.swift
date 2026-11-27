@@ -1,4 +1,4 @@
-#if !RAIO_SKIP_GHOSTTY
+#if !VULTO_SKIP_GHOSTTY
 import Darwin
 import Dispatch
 import Foundation
@@ -25,9 +25,9 @@ final class PromptDetector {
     var onCommandEnd: ((Int) -> Void)?
 
     init?() {
-        guard let script = Bundle.main.url(forResource: "raio-zshenv", withExtension: nil) else { return nil }
+        guard let script = Bundle.main.url(forResource: "vulto-zshenv", withExtension: nil) else { return nil }
         let manager = FileManager.default
-        let directory = manager.temporaryDirectory.appendingPathComponent("raio-prompt-\(UUID())", isDirectory: true)
+        let directory = manager.temporaryDirectory.appendingPathComponent("vulto-prompt-\(UUID())", isDirectory: true)
         let fifo = directory.appendingPathComponent("events")
         let suggestionFIFO = directory.appendingPathComponent("suggestions")
         do {
@@ -55,10 +55,10 @@ final class PromptDetector {
         let existing = ProcessInfo.processInfo.environment["ZDOTDIR"]
         environment = [
             "ZDOTDIR": directory.path,
-            "RAIO_PROMPT_FIFO": fifo.path,
-            "RAIO_SUGGESTION_FIFO": suggestionFIFO.path,
-            "RAIO_ZDOTDIR_WAS_SET": existing == nil ? "0" : "1",
-            "RAIO_ORIGINAL_ZDOTDIR": existing ?? "",
+            "VULTO_PROMPT_FIFO": fifo.path,
+            "VULTO_SUGGESTION_FIFO": suggestionFIFO.path,
+            "VULTO_ZDOTDIR_WAS_SET": existing == nil ? "0" : "1",
+            "VULTO_ORIGINAL_ZDOTDIR": existing ?? "",
         ]
         source = DispatchSource.makeReadSource(fileDescriptor: descriptor, queue: .main)
         source.setEventHandler { [weak self] in

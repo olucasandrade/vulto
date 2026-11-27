@@ -4,10 +4,10 @@ Two backends share one picker.
 
 | Kind | When | Key |
 | --- | --- | --- |
-| ACP | Terminal composer and failure prompts. The child process is the client of record. | Not stored by Raio for OpenCode's free models. |
+| ACP | Terminal composer and failure prompts. The child process is the client of record. | Not stored by Vulto for OpenCode's free models. |
 | HTTP | One-shot messages in the composer, with the same transport available to completion features. | macOS Keychain, service `sh.raio.app`. |
 
-`ModelBadge` is `free`, `key`, or `plan`. The picker groups free and key-based models and lists other ACP models under their agent. ACP agents may use credentials configured outside Raio. Raio still does not have an account system.
+`ModelBadge` is `free`, `key`, or `plan`. The picker groups free and key-based models and lists other ACP models under their agent. ACP agents may use credentials configured outside Vulto. Vulto still does not have an account system.
 
 ## Design notes
 
@@ -26,13 +26,13 @@ Streaming events `HTTPProvider.parseSSE` understands:
 
 ## Model usage
 
-Raio records each HTTP attempt and ACP prompt for the selected model on this Mac, including autocomplete and commit drafts. HTTP fallbacks count under the model actually called. Raio uses the selected model label for routing aliases and records an agent’s default separately when it exposes no model ID. Reported HTTP input and output token counts are included when the provider supplies both. ACP context-window snapshots describe session state and are excluded from token totals. Raio stores counts and model labels locally, and Settings can turn local tracking off.
+Vulto records each HTTP attempt and ACP prompt for the selected model on this Mac, including autocomplete and commit drafts. HTTP fallbacks count under the model actually called. Vulto uses the selected model label for routing aliases and records an agent’s default separately when it exposes no model ID. Reported HTTP input and output token counts are included when the provider supplies both. ACP context-window snapshots describe session state and are excluded from token totals. Vulto stores counts and model labels locally, and Settings can turn local tracking off.
 
 ### OpenRouter
 
 - Base URL: `https://openrouter.ai/api/v1` (verified at https://openrouter.ai/docs/guides/features/compatibility).
 - Keychain account: `provider.openrouter`.
-- Extra headers, optional: `X-OpenRouter-Title: Raio`, `HTTP-Referer: https://raio.sh`.
+- Extra headers, optional: `X-OpenRouter-Title: Vulto`.
 - Model ids are `author/model`. A model whose id ends in `:free` gets badge `free`.
 - The chat route returned HTTP 401 for a dummy key. An authenticated OpenRouter completion requires a user-provided key.
 - Rate limit: HTTP 429. `ModelRegistry.fallback` hops once to the next id in `fallbackIDs`.
@@ -75,9 +75,9 @@ Raio records each HTTP attempt and ACP prompt for the selected model on this Mac
 
 `ModelDescriptor` identifies the model in the picker and stores a separate wire ID when provider entries need disambiguation. OpenCode supplies current free choices from the session's model config option. HTTP choices use the preset catalog and any configured custom endpoint. Codex appears disabled in the Plan section.
 
-`ModelPreferenceStore` remembers the last selection per directory in `~/Library/Application Support/Raio/model-preferences.json`. It stores identifiers only.
+`ModelPreferenceStore` remembers the last selection per directory in `~/Library/Application Support/Vulto/model-preferences.json`. It stores identifiers only.
 
-HTTP streams SSE as it arrives. Raio retries once using the configured fallback after HTTP 429 or 5xx. HTTP 401 reports a rejected key. Missing keys are detected before the request and open the provider key prompt. The transport redacts messages and rejects redirects before another endpoint receives a request.
+HTTP streams SSE as it arrives. Vulto retries once using the configured fallback after HTTP 429 or 5xx. HTTP 401 reports a rejected key. Missing keys are detected before the request and open the provider key prompt. The transport redacts messages and rejects redirects before another endpoint receives a request.
 
 ## Free models via OpenCode
 

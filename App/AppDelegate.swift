@@ -1,5 +1,5 @@
 import AppKit
-import RaioCore
+import VultoCore
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var shortcutMonitor: Any?
@@ -30,7 +30,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     }
                 }
                 if session.paletteVisible, !session.hasDialog, session.paletteKeyDown?(event) == true { return true }
-                guard let shortcut = RaioShortcut(event: event), !session.hasDialog else { return false }
+                guard let shortcut = VultoShortcut(event: event), !session.hasDialog else { return false }
                 if shortcut == .failedCommand {
                     guard session.latestFailure != nil, !session.paletteVisible else { return false }
                 }
@@ -44,7 +44,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             return handled ? nil : event
         }
-        RaioLog.info("Raio \(Raio.version) launched", category: "app")
+        VultoLog.info("Vulto \(Vulto.version) launched", category: "app")
     }
 
     func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool {
@@ -53,12 +53,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidBecomeActive(_ notification: Notification) {
         QuickTerminalController.shared.registerHotKey()
-        #if !RAIO_SKIP_GHOSTTY
+        #if !VULTO_SKIP_GHOSTTY
         GhosttyRuntime.shared.setActive(true)
         #endif
     }
 
-    #if !RAIO_SKIP_GHOSTTY
+    #if !VULTO_SKIP_GHOSTTY
     func applicationDidResignActive(_ notification: Notification) {
         GhosttyRuntime.shared.setActive(false)
     }
@@ -67,7 +67,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         QuickTerminalController.shared.unregisterHotKey()
         if let shortcutMonitor { NSEvent.removeMonitor(shortcutMonitor) }
-        #if !RAIO_SKIP_GHOSTTY
+        #if !VULTO_SKIP_GHOSTTY
         GhosttyRuntime.shared.shutdown()
         #endif
     }

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Checks the Mac toolchain Raio needs and prints the exact install command
+# Checks the Mac toolchain Vulto needs and prints the exact install command
 # for anything missing. Exits 0 when the machine can build the app scaffold.
 # GhosttyKit itself is built by scripts/build-ghosttykit.sh, not by this script.
 set -euo pipefail
@@ -13,13 +13,13 @@ bad() { printf 'MISS %s\n' "$1"; fail=1; }
 if [[ "$(uname -s)" != "Darwin" ]]; then
   echo "bootstrap.sh is for Lucas's Mac (macOS arm64)."
   echo "This machine is $(uname -s) $(uname -m). Run 'swift test' for the packages."
-  echo "The Raio.app target cannot be built here."
+  echo "The Vulto.app target cannot be built here."
   exit 1
 fi
 
 arch="$(uname -m)"
 if [[ "$arch" != "arm64" ]]; then
-  bad "CPU is $arch; Raio's first build is arm64. Universal is later."
+  bad "CPU is $arch; Vulto's first build is arm64. Universal is later."
 else
   ok "arm64"
 fi

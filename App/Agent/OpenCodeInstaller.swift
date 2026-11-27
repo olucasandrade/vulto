@@ -1,6 +1,6 @@
 import CryptoKit
 import Foundation
-import RaioCore
+import VultoCore
 
 actor OpenCodeInstaller {
     static let shared = OpenCodeInstaller()
@@ -16,7 +16,7 @@ actor OpenCodeInstaller {
 
     private static func installPinnedBinary(home: URL) async throws -> String {
         let files = FileManager.default
-        let agents = RaioPaths.agentsDirectory(home: home)
+        let agents = VultoPaths.agentsDirectory(home: home)
         let destination = agents.appendingPathComponent("opencode-\(PinnedBinary.openCodeVersion)", isDirectory: true)
         let executable = destination.appendingPathComponent("opencode").path
         if files.isExecutableFile(atPath: executable) { return executable }

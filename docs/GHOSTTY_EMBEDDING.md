@@ -1,10 +1,10 @@
 # Embedding Ghostty
 
-The window's terminal is Ghostty's renderer, linked as `GhosttyKit.xcframework`. Raio does not reimplement cell drawing.
+The window's terminal is Ghostty's renderer, linked as `GhosttyKit.xcframework`. Vulto does not reimplement cell drawing.
 
 ## Why not libghostty-vt
 
-https://lib.ghostty.org/vt/ is the documented C library. It parses a stream and can hand you render state so you draw the cells. It does not include Ghostty's Metal renderer, the macOS window, the PTY integration the app uses, or the config loader the app uses. A Raio built on it would look like a different terminal. The header in `third_party/ghostty/include/ghostty.h` says external embedders should use libghostty-vt. That warning is real: the C API below is the one Ghostty's own macOS app uses, and Mitchell Hashimoto has said GhosttyKit is not a supported third-party package (ghostty-org/ghostty#8998 and discussion #9075). Raio uses it anyway, pinned, because visual parity is the product. When the pin moves, re-read the header. Do not assume a symbol survived.
+https://lib.ghostty.org/vt/ is the documented C library. It parses a stream and can hand you render state so you draw the cells. It does not include Ghostty's Metal renderer, the macOS window, the PTY integration the app uses, or the config loader the app uses. A Vulto built on it would look like a different terminal. The header in `third_party/ghostty/include/ghostty.h` says external embedders should use libghostty-vt. That warning is real: the C API below is the one Ghostty's own macOS app uses, and Mitchell Hashimoto has said GhosttyKit is not a supported third-party package (ghostty-org/ghostty#8998 and discussion #9075). Vulto uses it anyway, pinned, because visual parity is the product. When the pin moves, re-read the header. Do not assume a symbol survived.
 
 cmux (https://github.com/manaflow-ai/cmux, GPL-3.0) shows that a third-party AppKit app can host this library and read the user's config. Do not open its source and do not copy it. The steps below come from Ghostty's MIT files.
 
@@ -51,8 +51,8 @@ Why each flag, from `src/build/Config.zig` at the pin:
 
 - `-Demit-xcframework=true` builds the framework.
 - `-Demit-macos-app=false` is required. The default of `emit_macos_app` is `!emit_lib_vt and emit_xcframework`, so asking for the xcframework otherwise also builds Ghostty.app.
-- `-Dxcframework-target=native` builds the host slice only. `universal` also builds iOS. Raio is a Mac app. Stay on `native` so an arm64 Mac produces an arm64 framework.
-- `-Doptimize=ReleaseFast` matches a daily driver. Debug builds of the framework are for a Ghostty bug, not for Raio's first run.
+- `-Dxcframework-target=native` builds the host slice only. `universal` also builds iOS. Vulto is a Mac app. Stay on `native` so an arm64 Mac produces an arm64 framework.
+- `-Doptimize=ReleaseFast` matches a daily driver. Debug builds of the framework are for a Ghostty bug, not for Vulto's first run.
 
 `src/build/GhosttyXCFramework.zig` sets the product name to `GhosttyKit` and the output to `macos/GhosttyKit.xcframework` under the source tree. The script also looks in `zig-out/macos/` and `zig-out/` because that path is an implementation detail.
 
@@ -67,15 +67,15 @@ The pinned Git checkout built on arm64 with Zig 0.17.0 and Xcode 26.6. Use the [
 - `share/terminfo`
 - `share/ghostty/shell-integration`
 
-`src/os/resourcesdir.zig` checks `GHOSTTY_RESOURCES_DIR` first in release builds. On macOS it also searches parent directories for `terminfo/78/xterm-ghostty`. The pinned build emitted both resource trees under `zig-out/share`. Raio copies them into the app alongside each other.
+`src/os/resourcesdir.zig` checks `GHOSTTY_RESOURCES_DIR` first in release builds. On macOS it also searches parent directories for `terminfo/78/xterm-ghostty`. The pinned build emitted both resource trees under `zig-out/share`. Vulto copies them into the app alongside each other.
 
 ```
-raio.app/Contents/Resources/terminfo/78/xterm-ghostty
-raio.app/Contents/Resources/ghostty/shell-integration/
-raio.app/Contents/Resources/ghostty/themes/
+vulto.app/Contents/Resources/terminfo/78/xterm-ghostty
+vulto.app/Contents/Resources/ghostty/shell-integration/
+vulto.app/Contents/Resources/ghostty/themes/
 ```
 
-Raio sets `GHOSTTY_RESOURCES_DIR` to `Contents/Resources/ghostty` before initializing the library. In `src/termio/Exec.zig`, Ghostty sets `TERMINFO` to the sibling `terminfo` directory.
+Vulto sets `GHOSTTY_RESOURCES_DIR` to `Contents/Resources/ghostty` before initializing the library. In `src/termio/Exec.zig`, Ghostty sets `TERMINFO` to the sibling `terminfo` directory.
 
 Shell integration auto-loads when the resources dir is set:
 
@@ -103,7 +103,7 @@ OSC 133 letters in `src/shell-integration/zsh/ghostty-integration`:
 
 The verified arm64 slice exports the Clang module `GhosttyKit` from `Headers/module.modulemap` and ships `libghostty-internal.a`. The app links that archive and copies the resources during the Xcode build. The archive is static.
 
-Set `RAIO_SKIP_GHOSTTY=1` when running `scripts/dev.sh` to build the placeholder for UI development without the archive or resources.
+Set `VULTO_SKIP_GHOSTTY=1` when running `scripts/dev.sh` to build the placeholder for UI development without the archive or resources.
 
 ## Creating a surface
 
@@ -113,8 +113,8 @@ There is no per-frame Metal entry point on the surface in that header, other tha
 
 Sequence, matching `macos/Sources/Ghostty/Ghostty.App.swift`, `Ghostty.Config.swift`, and `Surface View/SurfaceView.swift` plus `SurfaceView_AppKit.swift`:
 
-1. Build a `ghostty_runtime_config_t`. Set `userdata` to your app object. Set `wakeup` to a function that does `DispatchQueue.main.async { ghostty_app_tick(app) }`. Set `action` so close and new-tab requests reach Swift. Set clipboard read, confirm, and write if you want paste to work on day one. Leave `supports_selection_clipboard` false on macOS. Ghostty's Swift uses force unwraps (`NSScreen.main!`). Raio does not. Use the window's `backingScaleFactor`, and `2.0` if the window has no screen yet.
-2. `ghostty_config_new`. Then `ghostty_config_load_default_files` so the user's files load in Ghostty's order. Then `ghostty_config_load_recursive_files` if you want `config-file` includes. Then `ghostty_config_finalize`. Optional later: `ghostty_config_load_file` for a Raio-specific override. Do not hard-code `~/.config/ghostty/config`.
+1. Build a `ghostty_runtime_config_t`. Set `userdata` to your app object. Set `wakeup` to a function that does `DispatchQueue.main.async { ghostty_app_tick(app) }`. Set `action` so close and new-tab requests reach Swift. Set clipboard read, confirm, and write if you want paste to work on day one. Leave `supports_selection_clipboard` false on macOS. Ghostty's Swift uses force unwraps (`NSScreen.main!`). Vulto does not. Use the window's `backingScaleFactor`, and `2.0` if the window has no screen yet.
+2. `ghostty_config_new`. Then `ghostty_config_load_default_files` so the user's files load in Ghostty's order. Then `ghostty_config_load_recursive_files` if you want `config-file` includes. Then `ghostty_config_finalize`. Optional later: `ghostty_config_load_file` for a Vulto-specific override. Do not hard-code `~/.config/ghostty/config`.
 3. `ghostty_app_new(runtime, config)`.
 4. Create an `NSView` that is the surface. On `layout` and on first attach, fill a `ghostty_surface_config_t` from `ghostty_surface_config_new`:
    - `platform_tag` = `GHOSTTY_PLATFORM_MACOS`
@@ -140,11 +140,11 @@ The pinned `src/config/Config.zig` loads the user's files in this order. Later f
 3. `~/Library/Application Support/com.mitchellh.ghostty/config` (legacy)
 4. `~/Library/Application Support/com.mitchellh.ghostty/config.ghostty`
 
-`RaioPaths.ghosttyConfigCandidates` lists these paths for the settings screen. The renderer loads them through `ghostty_config_load_default_files`.
+`VultoPaths.ghosttyConfigCandidates` lists these paths for the settings screen. The renderer loads them through `ghostty_config_load_default_files`.
 
 ## Input and focus
 
-The surface view must be first responder to receive keys. ⌘L, ⌘K, and ⌘P are Raio commands in the SwiftUI `CommandMenu`. They must not also be inserted into the terminal. If Ghostty's config binds one of those chords, Raio's command wins for the three shortcuts. Document that in the settings screen at M5 rather than silently changing Ghostty behavior for every other chord.
+The surface view must be first responder to receive keys. ⌘L, ⌘K, and ⌘P are Vulto commands in the SwiftUI `CommandMenu`. They must not also be inserted into the terminal. If Ghostty's config binds one of those chords, Vulto's command wins for the three shortcuts. Document that in the settings screen at M5 rather than silently changing Ghostty behavior for every other chord.
 
 ## Pitfalls
 
@@ -152,7 +152,7 @@ The surface view must be first responder to receive keys. ⌘L, ⌘K, and ⌘P a
 - Calling `ghostty_*` from a background queue. Wakeup must bounce to main.
 - Building a universal xcframework out of habit and waiting through an iOS slice.
 - Linking the framework in the scaffold before it exists, which breaks `scripts/dev.sh` on a clean Mac. Add the link in M0, after the script has run.
-- Copying a large chunk of `macos/Sources/Ghostty/` into Raio. Read it, cite it, write a smaller view that calls the same C functions. Ghostty's MIT notice stays in `THIRD_PARTY_NOTICES.md`.
+- Copying a large chunk of `macos/Sources/Ghostty/` into Vulto. Read it, cite it, write a smaller view that calls the same C functions. Ghostty's MIT notice stays in `THIRD_PARTY_NOTICES.md`.
 - Treating libghostty-vt's render state as a shortcut to "the same pixels". It is a different pipeline.
 - A black view after `ghostty_surface_new`. Check resources, scale, and that the `NSView` pointer was the real view. Then, and only then, look at `ghostty_surface_draw`.
 

@@ -1,7 +1,7 @@
 import Foundation
-import RaioAgent
-import RaioCore
-import RaioSecrets
+import VultoAgent
+import VultoCore
+import VultoSecrets
 
 @MainActor
 struct OneShotCompletion {
@@ -57,7 +57,7 @@ struct OneShotCompletion {
     static func fromFreeOpenCode(
         executable: String, path: String, messages: [ChatMessage], redactor: SecretRedactor
     ) async -> String? {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("raio-predict-" + UUID().uuidString)
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("vulto-predict-" + UUID().uuidString)
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
         } catch { return nil }
@@ -88,7 +88,7 @@ struct OneShotCompletion {
                     do {
                         try Task.checkCancellation()
                         try await transport.start()
-                        _ = try await client.initialize(clientName: Raio.displayName, clientVersion: Raio.version)
+                        _ = try await client.initialize(clientName: Vulto.displayName, clientVersion: Vulto.version)
                         let session = try await client.newSession(cwd: directory.path)
                         let freeModels = session.modelIDs.filter {
                             $0.hasPrefix("opencode/") && HTTPProvider.isFreeOpenCodeModel($0)

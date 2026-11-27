@@ -1,7 +1,7 @@
 import Foundation
-import RaioComplete
-import RaioCore
-import RaioSecrets
+import VultoComplete
+import VultoCore
+import VultoSecrets
 
 @MainActor
 final class TerminalAutocomplete {
@@ -18,7 +18,7 @@ final class TerminalAutocomplete {
     private let specs = JSONCompletionSpecStore(
         directory: (Bundle.main.resourceURL ?? Bundle.main.bundleURL).appendingPathComponent("completion-specs")
     )
-    private var settings = RaioSettings()
+    private var settings = VultoSettings()
     private var worker: Task<Void, Never>?
     private var revision = UUID()
     private var prefix: String?
@@ -35,7 +35,7 @@ final class TerminalAutocomplete {
     var modelSuggestion: ((String, String) async -> String?)?
 
     func prepare() {
-        settings = SettingsStore.load(from: RaioPaths.settingsFile(home: Self.home))
+        settings = SettingsStore.load(from: VultoPaths.settingsFile(home: Self.home))
         let history = Self.history
         Task(priority: .utility) { await history.prepare() }
     }

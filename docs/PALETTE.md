@@ -11,13 +11,13 @@ The view is `PaletteView`. `PaletteIndex` builds a snapshot when it opens. `Pale
 | `directory` | A folder from the current directory or its descendants, Spotlight, a typed path, or recent terminal history | Change directories in the active terminal at an empty zsh prompt. |
 | `branch` | A git branch in the current repo | `git checkout <name>` at an empty zsh prompt. A dirty tree leaves Quick Open open and shows the Git status. |
 | `command` | A saved snippet | Insert the snippet. |
-| `action` | A Raio command | Run it. Actions include opening Settings, toggling the agent composer, opening a terminal tab, drafting an inline question, and drafting a commit subject from staged changes. |
+| `action` | A Vulto command | Run it. Actions include opening Settings, toggling the agent composer, opening a terminal tab, drafting an inline question, and drafting a commit subject from staged changes. |
 
 An empty query puts actions first. New Tab, New Window, Split Right, Split Down, Ask AI, and Settings appear alongside the current workspace items. Folder mode opens with the subfolders of the active terminal’s current directory.
 
 ## Fuzzy score
 
-`FuzzyMatcher.score` in `Sources/RaioPalette/FuzzyMatcher.swift`.
+`FuzzyMatcher.score` in `Sources/VultoPalette/FuzzyMatcher.swift`.
 
 The query must be a subsequence of the title, case-insensitive. Otherwise nil.
 
@@ -38,7 +38,7 @@ Typing a folder name searches recursively from the active terminal directory or 
 
 ## Recent directories
 
-Record the initial shell directory and subsequent directory changes when zsh reports a real prompt. A failed `cd` leaves the current directory unchanged. Store at most 50, newest first, in `~/Library/Application Support/Raio/recent-directories.json`. Do not store this in the Ghostty config.
+Record the initial shell directory and subsequent directory changes when zsh reports a real prompt. A failed `cd` leaves the current directory unchanged. Store at most 50, newest first, in `~/Library/Application Support/Vulto/recent-directories.json`. Do not store this in the Ghostty config.
 
 ## Keybindings
 
@@ -52,8 +52,8 @@ Record the initial shell directory and subsequent directory changes when zsh rep
 | Return | Activate a result or change to the selected folder in the terminal |
 | ⌘Return or Option-Return | Insert the selected folder path |
 
-Raio consumes ⌘P before terminal input. Quick Open uses the shell prompt hook for terminal actions, including an empty-buffer check before running commands.
+Vulto consumes ⌘P before terminal input. Quick Open uses the shell prompt hook for terminal actions, including an empty-buffer check before running commands.
 
 ## Tests
 
-`Tests/RaioPaletteTests/FuzzyTests.swift` covers a miss, an empty query, consecutive versus sparse, stable ranking, and kind filtering. Add a test if you change the weights.
+`Tests/VultoPaletteTests/FuzzyTests.swift` covers a miss, an empty query, consecutive versus sparse, stable ranking, and kind filtering. Add a test if you change the weights.

@@ -1,4 +1,4 @@
-import RaioAgent
+import VultoAgent
 import SwiftUI
 
 struct ModelButtonAnchor: PreferenceKey {
@@ -147,7 +147,7 @@ struct ProviderKeyView: View {
                 .background(.foreground.opacity(0.08))
                 .onSubmit(save)
                 .task { inputFocused = true }
-            Text("Raio stores this key in your Mac’s Keychain.")
+            Text("Vulto stores this key in your Mac’s Keychain.")
                 .foregroundStyle(.secondary)
             if let error { Text(error).foregroundStyle(.red) }
             HStack {

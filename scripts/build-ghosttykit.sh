@@ -21,7 +21,7 @@ if [[ "$(uname -s)" != "Darwin" ]]; then
   exit 1
 fi
 if [[ "$(uname -m)" != "arm64" ]]; then
-  echo "Refusing to build on $(uname -m). Raio's first slice is arm64."
+  echo "Refusing to build on $(uname -m). Vulto's first slice is arm64."
   echo "A Rosetta zig binary produces the wrong slice and the failure looks like a missing module."
   exit 1
 fi
@@ -100,4 +100,4 @@ fi
 echo "Vendored $vendor/GhosttyKit.xcframework"
 echo "Resources (if the build emitted them): $vendor/ghostty-share"
 echo "Next: scripts/dev.sh"
-echo "M0 copies ghostty-share into Raio.app/Contents/Resources/ghostty so shell integration and terminfo resolve."
+echo "M0 copies ghostty-share into Vulto.app/Contents/Resources/ghostty so shell integration and terminfo resolve."

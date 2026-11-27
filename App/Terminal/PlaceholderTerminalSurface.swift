@@ -2,7 +2,7 @@ import AppKit
 
 @MainActor
 final class PlaceholderTerminalSurface: NSView, TerminalSurface {
-    private let promptLabel = NSTextField(labelWithString: "lucas@raio ~ %")
+    private let promptLabel = NSTextField(labelWithString: "lucas@vulto ~ %")
     private let noteLabel = NSTextField(wrappingLabelWithString: "")
 
     var workingDirectory: String = FileManager.default.currentDirectoryPath

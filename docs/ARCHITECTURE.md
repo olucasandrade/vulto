@@ -1,6 +1,6 @@
 # Architecture
 
-Raio is a macOS app plus five Swift packages. The app is the only target that can see AppKit, SwiftUI, and GhosttyKit. The packages are what `swift test` runs on Linux.
+Vulto is a macOS app plus five Swift packages. The app is the only target that can see AppKit, SwiftUI, and GhosttyKit. The packages are what `swift test` runs on Linux.
 
 ```mermaid
 flowchart TB
@@ -29,27 +29,27 @@ flowchart TB
 
 ## Modules
 
-### RaioCore
+### VultoCore
 
 Paths, settings, logging, and where the OpenCode binary lives.
 
-- `Raio.bundleIdentifier` is `sh.raio.app`. `Raio.version` is the scaffold version.
-- `RaioSettings` is the JSON file at `~/Library/Application Support/Raio/settings.json`. `SettingsStore.load` returns defaults when the file is missing.
-- `RaioPaths.ghosttyConfigCandidates(home:xdgConfigHome:)` lists the four files Ghostty documents, XDG first, then `~/Library/Application Support/com.mitchellh.ghostty/`. The current name is `config.ghostty`. `config` is the pre-1.2.3 name. The list is for the UI. The library loads config itself through `ghostty_config_load_default_files`. Do not parse the file in Swift to theme the terminal.
-- `RaioPaths.applicationSupport(home:)` and `agentsDirectory(home:)` are under `~/Library/Application Support/Raio/`.
-- `OpenCodeLocator.locate(pathHit:home:fileExists:)` checks a PATH hit, then `~/.opencode/bin/opencode`, then `Application Support/Raio/agents/opencode-<version>/opencode`.
+- `Vulto.bundleIdentifier` is `sh.vulto.app`. `Vulto.version` is the scaffold version.
+- `VultoSettings` is the JSON file at `~/Library/Application Support/Vulto/settings.json`. `SettingsStore.load` returns defaults when the file is missing.
+- `VultoPaths.ghosttyConfigCandidates(home:xdgConfigHome:)` lists the four files Ghostty documents, XDG first, then `~/Library/Application Support/com.mitchellh.ghostty/`. The current name is `config.ghostty`. `config` is the pre-1.2.3 name. The list is for the UI. The library loads config itself through `ghostty_config_load_default_files`. Do not parse the file in Swift to theme the terminal.
+- `VultoPaths.applicationSupport(home:)` and `agentsDirectory(home:)` use `~/Library/Application Support/Vulto/` for new installations. If that folder is absent and the original `~/Library/Application Support/Raio/` folder exists, Vulto keeps using the original data.
+- `OpenCodeLocator.locate(pathHit:home:fileExists:)` checks a PATH hit, then `~/.opencode/bin/opencode`, then `Application Support/Vulto/agents/opencode-<version>/opencode`.
 - `PinnedBinary` holds the fallback zip URL and sha256.
-- `RaioLog.debug/info/error` is the package logger.
+- `VultoLog.debug/info/error` is the package logger.
 
-### RaioSecrets
+### VultoSecrets
 
 - `SecretStore` with `save`, `load`, `delete`.
 - `InMemorySecretStore` for tests and for the Linux build.
-- `KeychainSecretStore` only when `os(macOS)` and `Security` import. Service `sh.raio.app`. Accessible after first unlock. `load` returns nil for a missing item.
+- `KeychainSecretStore` only when `os(macOS)` and `Security` import. The stable service `sh.raio.app` preserves existing keys across the rename. Accessible after first unlock. `load` returns nil for a missing item.
 - `KeychainAccount` names: `provider.openrouter`, `provider.groq`, `provider.gemini`, `provider.deepseek`, `provider.opencode`, `provider.custom`, plus `provider.custom.<id>`.
 - `SecretRedactor.redact(_:)` replaces assignment-style secrets, PEM blocks, and a few well-known token shapes with `[REDACTED]`. Extra literals must be at least 8 characters.
 
-### RaioAgent
+### VultoAgent
 
 JSON-RPC, ACP, the process transport, the HTTP request builder, and the model list.
 
@@ -60,24 +60,24 @@ JSON-RPC, ACP, the process transport, the HTTP request builder, and the model li
 - `ACPClient` is an actor. It assigns numeric ids, writes requests, and demuxes responses. It delivers updates, permissions, turn completion, and disconnection in a single ordered event stream. The composer owns user decisions. The actor bounds client-side file reads and writes to the session directory.
 - `HTTPProvider.makeRequest` builds a POST to `<base>/chat/completions` with `Authorization: Bearer` from the Keychain. It throws `missingKey` rather than sending an empty header. `parseSSE` reads OpenAI-style `data:` lines. The macOS transport streams SSE with URLSession.
 - `ModelRegistry` remembers the last model id per project directory and walks `fallbackIDs` after HTTP 429 or any status >= 500.
-- Custom ACP executables and their startup priority are saved in Raio Settings. The native Codex app-server uses its own protocol.
+- Custom ACP executables and their startup priority are saved in Vulto Settings. The native Codex app-server uses its own protocol.
 - `ModelUsageStore` keeps request totals and reported HTTP token totals in local Application Support.
 
-### RaioComplete
+### VultoComplete
 
 - `HistoryParser` reads zsh extended history (`: <unix>:0;<command>`), bash history with `#<unix>` timestamps, and fish's YAML-like history (`- cmd:`, `when:`, `paths:`).
 - `HistoryRanker.rank` groups by command string. See [AUTOCOMPLETE.md](AUTOCOMPLETE.md) for the formula. It is the formula in `History.swift`.
 - `CompletionSpec` is the JSON shape M4 generates from Fig specs. `CompletionSpecStore` loads one spec by command name. `CommandLineTokens.suggestions` is a whitespace split. It does not understand quotes yet. M4 replaces the splitter before relying on it.
 
-### RaioPalette
+### VultoPalette
 
 - `FuzzyMatcher.score` is a subsequence score. Nil means the query is not a subsequence. Empty query scores 0.
-- `PaletteItem` is a file, directory, branch, command, or Raio action.
+- `PaletteItem` is a file, directory, branch, command, or Vulto action.
 - `PaletteSearch` ranks by title. `PaletteIndex` supplies repository paths, branches, recent directories, and snippets.
 
 ### App
 
-- `RaioApp` plus `AppDelegate`. Each window has a `WindowSession` with its own terminal reference, agent session, and composer and palette state.
+- `VultoApp` plus `AppDelegate`. Each window has a `WindowSession` with its own terminal reference, agent session, and composer and palette state.
 - The app routes ⌘↩ from the terminal to the composer, ⌃↩ from an empty prompt to a failure draft, and ⌘P to Quick Open.
 - `TerminalSurface` is implemented by the AppKit view that owns the `ghostty_surface_t`. The placeholder is available in the opt-in build.
 
@@ -85,7 +85,7 @@ JSON-RPC, ACP, the process transport, the HTTP request builder, and the model li
 
 1. When startup reaches OpenCode in the configured agent order, the app calls `OpenCodeLocator`. If it returns nil, the installer downloads the pinned zip, checks the sha256, unzips into the agents directory, and locates again. It does not fall through to HTTP.
 2. `ProcessTransport` starts `opencode acp` in the terminal directory with private protocol pipes.
-3. `ACPClient.initialize(clientName: "Raio", clientVersion:)`. Capabilities advertise `fs.readTextFile` and `fs.writeTextFile`. `terminal` stays false until a milestone implements `terminal/create`.
+3. `ACPClient.initialize(clientName: "Vulto", clientVersion:)`. Capabilities advertise `fs.readTextFile` and `fs.writeTextFile`. `terminal` stays false until a milestone implements `terminal/create`.
 4. `newSession(cwd:)` with an absolute path. OpenCode rejects a relative cwd. The result's `configOptions` entry `model` is the catalog.
 5. `setModel(sessionID:model:)` with `opencode/big-pickle` or whichever free id the user picked. This is `session/set_config_option`, not a CLI flag. `opencode acp` has no `--model` flag.
 6. `prompt(sessionID:text:)`. The text has already been through `SecretRedactor`. Context the user attached (cwd, last command output, selection) is extra `text` blocks, or a `resource` block when the bytes are already in memory. Do not attach files the user did not name.
@@ -136,4 +136,4 @@ The zsh hook reports command start and exit status over the local prompt pipe. T
 
 Draft Commit Message is available from Quick Open. It reads the staged diff, redacts before truncating, and asks the selected model for a one-line subject. The confirmation inserts a shell-quoted command at an empty prompt in the same directory. The user runs it with Return.
 
-OpenCode runs its own tools and model calls inside the external process. Permissions cover those actions. Raio redacts the prompts, attachments, workspace file responses, and process logs that it handles.
+OpenCode runs its own tools and model calls inside the external process. Permissions cover those actions. Vulto redacts the prompts, attachments, workspace file responses, and process logs that it handles.

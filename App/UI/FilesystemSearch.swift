@@ -1,5 +1,5 @@
 import Foundation
-import RaioPalette
+import VultoPalette
 
 enum FilesystemSearch {
     static func isPath(_ query: String) -> Bool {
