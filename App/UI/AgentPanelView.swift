@@ -13,8 +13,8 @@ struct AgentPanelView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             header
-            if !agent.turns.isEmpty { transcript }
-            if let request = agent.permissions.first { permissionBlock(request) }
+            if !agent.turns.isEmpty || !agent.permissions.isEmpty { transcript }
+            else { Spacer(minLength: 0) }
             connectionStatus
             if let error = agent.modelError { Text(error).foregroundStyle(secondary) }
             if !agent.attachments.isEmpty { attachments }
@@ -79,12 +79,13 @@ struct AgentPanelView: View {
                     ForEach(agent.turns) { turn in
                         turnView(turn)
                     }
+                    if let request = agent.permissions.first { permissionBlock(request) }
                     Color.clear.frame(height: 1).id("transcript-end")
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .frame(maxHeight: 230)
             .defaultScrollAnchor(.bottom)
+            .onChange(of: agent.permissions.first?.id) { _, _ in proxy.scrollTo("transcript-end", anchor: .bottom) }
             .onChange(of: agent.activeTurn) { _, _ in proxy.scrollTo("transcript-end", anchor: .bottom) }
             .onChange(of: agent.turns.last?.reply) { _, _ in proxy.scrollTo("transcript-end", anchor: .bottom) }
         }

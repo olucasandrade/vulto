@@ -5,7 +5,6 @@ import SwiftUI
 
 struct PaletteView: View {
     @Environment(WindowSession.self) private var session
-    @Environment(\.openSettings) private var openSettings
 
     private var foreground: Color { session.terminalAppearance.foreground }
     private var muted: Color { foreground.opacity(0.68) }
@@ -284,7 +283,7 @@ struct PaletteView: View {
                 session.openAgent()
             case "settings":
                 session.closePalette()
-                openSettings()
+                session.openSettings?()
             case "commit":
                 session.closePalette(restoreFocus: false)
                 session.commitRequest = CommitDraftRequest(cwd: session.workingDirectory)

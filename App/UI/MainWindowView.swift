@@ -7,14 +7,28 @@ struct MainWindowView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        @Bindable var session = session
-        return VStack(spacing: 0) {
-            TerminalHostView()
-            if let block = session.failedCommand { failureAction(block) }
-            commandBar
-            if session.panelVisible {
-                AgentPanelView().background(session.terminalAppearance.background)
-                    .transition(.opacity)
+        GeometryReader { geometry in
+            let maximum = max(0, geometry.size.height - 94)
+            let minimum = min(maximum, 144)
+            VStack(spacing: 0) {
+                TerminalHostView()
+                if let block = session.failedCommand { failureAction(block) }
+                commandBar
+                if session.panelVisible {
+                    TerminalResizeHandle(
+                        vertical: false, length: geometry.size.width, appearance: session.terminalAppearance,
+                        label: "Resize AI Chat"
+                    ) { delta in
+                        let current = min(max(session.agentHeight, minimum), maximum)
+                        session.agentHeight = min(max(current - delta, minimum), maximum)
+                    }
+                    .frame(height: 9)
+                    AgentPanelView()
+                        .frame(height: min(max(session.agentHeight, minimum), maximum))
+                        .clipped()
+                        .background(session.terminalAppearance.background)
+                        .transition(.opacity)
+                }
             }
         }
         .font(session.terminalAppearance.font)
@@ -150,7 +164,7 @@ struct MainWindowView: View {
                 Button(action: session.openAgent) { Text("Ask AI  ⌘A") }
                     .help("Open the agent prompt")
             }
-            SettingsLink {
+            Button { session.openSettings?() } label: {
                 Image(systemName: "gearshape")
                     .accessibilityLabel("Settings")
             }
@@ -191,6 +205,7 @@ struct TerminalHostView: NSViewRepresentable {
 
     #if !RAIO_SKIP_GHOSTTY
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.isQuickTerminal) private var isQuickTerminal
 
     func makeNSView(context: Context) -> GhosttyTerminalSurface {
         let view = GhosttyTerminalSurface(frame: NSRect(x: 0, y: 0, width: 800, height: 500))
@@ -202,7 +217,8 @@ struct TerminalHostView: NSViewRepresentable {
     func updateNSView(_ nsView: GhosttyTerminalSurface, context: Context) {
         session.attachTerminal(nsView)
         let action = openWindow
-        nsView.openWindow = { action(id: "terminal") }
+        let openTerminal = isQuickTerminal ? (QuickTerminalController.shared.openTerminal ?? {}) : { action(id: "terminal") }
+        nsView.openWindow = openTerminal
         let current = session
         nsView.onFocus = { [weak current] in current?.didFocus() }
         nsView.onSplit = { [weak current] direction in current?.split?(direction) }
@@ -212,8 +228,8 @@ struct TerminalHostView: NSViewRepresentable {
             let redactor = current.blocks.includingShellSecrets(current.agent.promptRedactor())
             current.presentDialog(.terminalActions(selection.map { String(redactor.redact($0).prefix(24_000)) }, at: point))
         }
-        session.newWindow = { action(id: "terminal") }
-        let newTab = { [weak current] in current?.requestTab { action(id: "terminal") } }
+        session.newWindow = openTerminal
+        let newTab = { [weak current] in current?.requestTab(openWindow: openTerminal) }
         nsView.openTab = { newTab() }
         nsView.onWindowAttached = { WindowSession.attachPendingTab($0) }
         nsView.onPrompt = { [weak current] in current?.recordDirectory($0) }

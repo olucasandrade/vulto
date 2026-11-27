@@ -14,7 +14,7 @@ fi
 if [[ -o interactive && -p "$_raio_fifo" ]]; then
     'builtin' 'exec' {_raio_prompt_fd}>"$_raio_fifo"
 
-    'builtin' 'typeset' '-gi' _raio_command_running=0 _raio_prompt_number=0
+    'builtin' 'typeset' '-gi' _raio_command_running=0 _raio_prompt_number=0 _raio_widgets_installed=0
     'builtin' 'typeset' _raio_rendered='' _raio_rendered_prefix='' _raio_command_path=''
     'builtin' 'zmodload' zsh/parameter
     if [[ -p "$_raio_suggestions" ]]; then
@@ -55,7 +55,7 @@ if [[ -o interactive && -p "$_raio_fifo" ]]; then
         fi
         [[ "$action" == show ]] || return
         _raio_clear_suggestion
-        if [[ -n "$suffix" && -z "$POSTDISPLAY" && "$prefix" == "$BUFFER" && "$CURSOR" -eq "${#BUFFER}" && "$KEYMAP" != vicmd ]]; then
+        if [[ -n "$suffix" && ( -z "$POSTDISPLAY" || -z "$prefix" ) && "$prefix" == "$BUFFER" && "$CURSOR" -eq "${#BUFFER}" && "$KEYMAP" != vicmd ]]; then
             _raio_rendered=$suffix
             _raio_rendered_prefix=$prefix
             POSTDISPLAY=$suffix
@@ -86,8 +86,22 @@ if [[ -o interactive && -p "$_raio_fifo" ]]; then
         'builtin' 'print' '-rn' '-u' "$_raio_prompt_fd" '--' $'commands:end\0'
     }
 
+    _raio_install_widgets() {
+        (( _raio_widgets_installed )) && return
+        # .zshrc can replace ZLE widgets after .zshenv, including Oh My Zsh's line-init widget.
+        'builtin' 'zle' '-N' '_raio_prompt_buffer'
+        'builtin' 'zle' '-N' '_raio_input_start'
+        'builtin' 'zle' '-N' '_raio_receive_suggestion'
+        'builtin' 'zle' '-N' '_raio_suspend_suggestions'
+        add-zle-hook-widget line-init _raio_input_start
+        add-zle-hook-widget line-finish _raio_suspend_suggestions
+        add-zle-hook-widget line-pre-redraw _raio_prompt_buffer
+        _raio_widgets_installed=1
+    }
+
     _raio_prompt_start() {
         'builtin' 'local' _raio_exit=$?
+        _raio_install_widgets
         if (( _raio_command_running )); then
             _raio_command_running=0
             'builtin' 'print' '-rn' '-u' "$_raio_prompt_fd" '--' $'\e]133;D;'"$_raio_exit"$'\a\0'
@@ -123,6 +137,13 @@ if [[ -o interactive && -p "$_raio_fifo" ]]; then
     }
 
     _raio_prompt_buffer() {
+        # An asynchronous shell suggestion can finish after ZLE has reset to an empty prompt.
+        if [[ -z "$BUFFER" && -z "$_raio_rendered_prefix" && -n "$_raio_rendered" && "$KEYMAP" != vicmd &&
+              "$POSTDISPLAY" != "$_raio_rendered" ]]; then
+            POSTDISPLAY=$_raio_rendered
+            region_highlight=("${(@)region_highlight:#* memo=raio}")
+            region_highlight+=("0 ${#_raio_rendered} fg=8 memo=raio")
+        fi
         if [[ -n "$_raio_rendered" ]] &&
             [[ "$BUFFER" != "$_raio_rendered_prefix" || "$POSTDISPLAY" != "$_raio_rendered" || "$CURSOR" -ne "${#BUFFER}" || "$KEYMAP" == vicmd ]]; then
             _raio_clear_suggestion
@@ -135,13 +156,6 @@ if [[ -o interactive && -p "$_raio_fifo" ]]; then
     }
 
     'builtin' 'autoload' '-Uz' 'add-zsh-hook' 'add-zle-hook-widget'
-    'builtin' 'zle' '-N' '_raio_prompt_buffer'
-    'builtin' 'zle' '-N' '_raio_input_start'
-    'builtin' 'zle' '-N' '_raio_receive_suggestion'
-    'builtin' 'zle' '-N' '_raio_suspend_suggestions'
-    add-zle-hook-widget line-init _raio_input_start
-    add-zle-hook-widget line-finish _raio_suspend_suggestions
-    add-zle-hook-widget line-pre-redraw _raio_prompt_buffer
     add-zsh-hook precmd _raio_prompt_start
     add-zsh-hook preexec _raio_command_start
 fi

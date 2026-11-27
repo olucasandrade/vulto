@@ -31,13 +31,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
                 guard let shortcut = RaioShortcut(event: event), !session.hasDialog else { return false }
                 if shortcut == .failedCommand {
-                    guard session.failedCommand != nil, !session.paletteVisible,
-                          session.terminal?.isAtPrompt == true, session.terminal?.isInputEmpty == true,
-                          event.window?.firstResponder === (session.terminal as? NSView)
-                    else { return false }
+                    guard session.latestFailure != nil, !session.paletteVisible else { return false }
                 }
                 if shortcut == .agentMode {
-                    guard !session.paletteVisible, event.window?.firstResponder === (session.terminal as? NSView)
+                    guard !session.paletteVisible, (event.window ?? NSApp.keyWindow)?.firstResponder === (session.terminal as? NSView)
                     else { return false }
                 }
                 if session.paletteVisible && (shortcut == .splitRight || shortcut == .splitDown) { return false }
@@ -53,11 +50,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         true
     }
 
-    #if !RAIO_SKIP_GHOSTTY
     func applicationDidBecomeActive(_ notification: Notification) {
+        QuickTerminalController.shared.registerHotKey()
+        #if !RAIO_SKIP_GHOSTTY
         GhosttyRuntime.shared.setActive(true)
+        #endif
     }
 
+    #if !RAIO_SKIP_GHOSTTY
     func applicationDidResignActive(_ notification: Notification) {
         GhosttyRuntime.shared.setActive(false)
     }

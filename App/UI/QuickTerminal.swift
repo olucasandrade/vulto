@@ -1,19 +1,22 @@
 import AppKit
 import Carbon.HIToolbox
+import QuartzCore
 import RaioCore
 import SwiftUI
 
 @MainActor
 final class QuickTerminalController {
-    static let sceneID = "quick-terminal"
     static let shared = QuickTerminalController()
 
-    var open: (() -> Void)?
-    private weak var window: NSWindow?
+    var openTerminal: (() -> Void)?
+    var openSettings: (() -> Void)?
+    private(set) var window: NSWindow?
     private var previousApp: NSRunningApplication?
     private var hotKey: EventHotKeyRef?
     private var eventHandler: EventHandlerRef?
-    private var opening = false
+    private var wantsVisible = false
+    private var animation = UUID()
+    private var hiddenFrame: CGRect?
 
     func registerHotKey() {
         guard hotKey == nil else { return }
@@ -43,53 +46,95 @@ final class QuickTerminalController {
         eventHandler = nil
     }
 
-    func attach(_ window: NSWindow) {
-        guard self.window !== window else { return }
-        self.window = window
-        opening = false
+    private func createWindow() -> NSWindow {
+        let window = QuickTerminalWindow(
+            contentRect: CGRect(x: 0, y: 0, width: 650, height: 300),
+            styleMask: .borderless, backing: .buffered, defer: false
+        )
+        window.isReleasedWhenClosed = false
         window.tabbingMode = .disallowed
-        for button in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
-            window.standardWindowButton(button)?.isHidden = true
-        }
         window.level = .floating
         window.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
-        place(window)
+        window.animationBehavior = .none
+        window.contentViewController = NSHostingController(rootView: TerminalWindow(isQuickTerminal: true))
+        self.window = window
+        return window
     }
 
     func detach(_ window: NSWindow) {
-        if self.window === window { self.window = nil }
+        guard self.window === window else { return }
+        self.window = nil
+        wantsVisible = false
+        hiddenFrame = nil
+        animation = UUID()
     }
 
     func toggle() {
-        if let window, window.isVisible {
-            window.orderOut(nil)
-            previousApp?.activate()
-            previousApp = nil
+        wantsVisible.toggle()
+        if !wantsVisible {
+            if let window { hide(window) }
             return
         }
 
         let front = NSWorkspace.shared.frontmostApplication
-        if front?.processIdentifier != ProcessInfo.processInfo.processIdentifier {
-            previousApp = front
-        }
-        if let window {
-            place(window)
-            NSApp.activate()
-            window.makeKeyAndOrderFront(nil)
-        } else if !opening, let open {
-            opening = true
-            NSApp.activate()
-            open()
-        }
+        if front?.processIdentifier != ProcessInfo.processInfo.processIdentifier { previousApp = front }
+        let target = window ?? createWindow()
+        show(target, fromEdge: !target.isVisible)
     }
 
-    private func place(_ window: NSWindow) {
+    private func show(_ window: NSWindow, fromEdge: Bool) {
         let mouse = NSEvent.mouseLocation
         guard let screen = NSScreen.screens.first(where: { $0.frame.contains(mouse) }) ?? window.screen ?? NSScreen.main
         else { return }
         let settingsURL = RaioPaths.settingsFile(home: FileManager.default.homeDirectoryForCurrentUser)
         let edge = SettingsStore.load(from: settingsURL).quickTerminalEdge
-        window.setFrame(Self.frame(for: edge, in: screen.visibleFrame), display: true)
+        let destination = Self.frame(for: edge, in: screen.visibleFrame)
+        let outside = Self.outsideFrame(for: edge, shown: destination, screen: screen.frame)
+        hiddenFrame = outside
+        if fromEdge, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            window.setFrame(outside, display: false)
+        }
+        window.alphaValue = 1
+        NSApp.activate()
+        window.makeKeyAndOrderFront(nil)
+        animate(window, to: destination, showing: true)
+    }
+
+    private func hide(_ window: NSWindow) {
+        guard let hiddenFrame, window.isVisible else {
+            window.orderOut(nil)
+            return
+        }
+        animate(window, to: hiddenFrame, showing: false)
+    }
+
+    private func animate(_ window: NSWindow, to frame: CGRect, showing: Bool) {
+        let token = UUID()
+        animation = token
+        let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = reduceMotion ? 0 : showing ? 0.24 : 0.19
+            context.timingFunction = CAMediaTimingFunction(name: showing ? .easeOut : .easeIn)
+            window.animator().setFrame(frame, display: true)
+        } completionHandler: { [weak self, weak window] in
+            DispatchQueue.main.async {
+                guard let self, let window, self.animation == token else { return }
+                if !showing {
+                    window.orderOut(nil)
+                    self.previousApp?.activate()
+                    self.previousApp = nil
+                }
+            }
+        }
+    }
+
+    static func outsideFrame(for edge: QuickTerminalEdge, shown: CGRect, screen: CGRect) -> CGRect {
+        switch edge {
+        case .top: CGRect(origin: CGPoint(x: shown.minX, y: screen.maxY), size: shown.size)
+        case .bottom: CGRect(origin: CGPoint(x: shown.minX, y: screen.minY - shown.height), size: shown.size)
+        case .left: CGRect(origin: CGPoint(x: screen.minX - shown.width, y: shown.minY), size: shown.size)
+        case .right: CGRect(origin: CGPoint(x: screen.maxX, y: shown.minY), size: shown.size)
+        }
     }
 
     static func frame(for edge: QuickTerminalEdge, in screen: CGRect) -> CGRect {
@@ -108,23 +153,23 @@ final class QuickTerminalController {
     }
 }
 
-struct QuickTerminalWindowReader: NSViewRepresentable {
-    func makeNSView(context: Context) -> Reader { Reader(frame: .zero) }
-    func updateNSView(_ nsView: Reader, context: Context) {}
+private final class QuickTerminalWindow: NSWindow {
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { true }
 
-    final class Reader: NSView {
-        override func viewDidMoveToWindow() {
-            super.viewDidMoveToWindow()
-            NotificationCenter.default.removeObserver(self, name: NSWindow.willCloseNotification, object: nil)
-            guard let window else { return }
-            NotificationCenter.default.addObserver(
-                self, selector: #selector(windowWillClose(_:)), name: NSWindow.willCloseNotification, object: window
-            )
-            QuickTerminalController.shared.attach(window)
-        }
+    override func close() {
+        super.close()
+        QuickTerminalController.shared.detach(self)
+    }
+}
 
-        @objc private func windowWillClose(_ note: Notification) {
-            if let window = note.object as? NSWindow { QuickTerminalController.shared.detach(window) }
-        }
+private struct QuickTerminalEnvironment: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    var isQuickTerminal: Bool {
+        get { self[QuickTerminalEnvironment.self] }
+        set { self[QuickTerminalEnvironment.self] = newValue }
     }
 }

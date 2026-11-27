@@ -55,6 +55,7 @@ final class WindowSession {
     private(set) var dialog: TerminalDialogRequest?
     var hasDialog: Bool { dialog != nil || commitRequest != nil }
     var panelVisible = false
+    var agentHeight: CGFloat = 240
     var modelPickerVisible = false
     var paletteVisible = false
     var paletteFoldersOnly = false
@@ -93,7 +94,8 @@ final class WindowSession {
     }
 
     func requestTab(openWindow: () -> Void) {
-        Self.tabOrigin = (terminal as? NSView)?.window
+        let current = (terminal as? NSView)?.window
+        Self.tabOrigin = current?.tabbingMode == .disallowed ? nil : current
         openWindow()
     }
 
@@ -123,6 +125,12 @@ final class WindowSession {
               let status = block.result?.exitStatus, status != 0, dismissedFailure != block.id
         else { return nil }
         return block
+    }
+
+    var latestFailure: CommandBlock? {
+        blocks.blocks.first { block in
+            block.result?.exitStatus.map { $0 != 0 } == true
+        }
     }
 
     func presentDialog(_ value: TerminalDialogRequest) {
@@ -161,35 +169,35 @@ final class WindowSession {
     }
 
     func askAboutFailure() {
-        guard let block = failedCommand, let result = block.result, let status = result.exitStatus else { return }
+        guard let block = latestFailure, let result = block.result, let status = result.exitStatus else { return }
         if agentDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             agentDraft = "Why did this command fail with exit code \(status)? Suggest what to try next."
         }
         agent.attachOutput(result.output, command: block.command)
-        dismissFailure()
+        dismissedFailure = block.id
         openAgent()
     }
 }
 
 private indirect enum Pane {
     case terminal(WindowSession)
-    case split(Pane, Pane, below: Bool)
+    case split(Pane, Pane, below: Bool, id: UUID)
 
     func replacing(_ session: WindowSession, with replacement: Pane) -> Pane {
         switch self {
         case .terminal(let current): return current === session ? replacement : self
-        case .split(let first, let second, let below):
-            return .split(first.replacing(session, with: replacement), second.replacing(session, with: replacement), below: below)
+        case .split(let first, let second, let below, let id):
+            return .split(first.replacing(session, with: replacement), second.replacing(session, with: replacement), below: below, id: id)
         }
     }
 
     func removing(_ session: WindowSession) -> Pane? {
         switch self {
         case .terminal(let current): return current === session ? nil : self
-        case .split(let first, let second, let below):
+        case .split(let first, let second, let below, let id):
             let left = first.removing(session)
             let right = second.removing(session)
-            if let left, let right { return .split(left, right, below: below) }
+            if let left, let right { return .split(left, right, below: below, id: id) }
             return left ?? right
         }
     }
@@ -200,42 +208,86 @@ private indirect enum Pane {
         var id: UUID { session.id }
     }
 
+    struct DividerPlacement: Identifiable {
+        let id: UUID
+        let parent: CGRect
+        let position: CGPoint
+        let below: Bool
+        var length: CGFloat { below ? parent.width : parent.height }
+    }
+
     func placements(in frame: CGRect) -> [Placement] {
+        geometry(in: frame, ratios: [:]).panes
+    }
+
+    func geometry(in frame: CGRect, ratios: [UUID: CGFloat]) -> (panes: [Placement], dividers: [DividerPlacement]) {
         switch self {
-        case .terminal(let session): return [Placement(session: session, frame: frame)]
-        case .split(let first, let second, let below):
-            let width = below ? frame.width : max(0, (frame.width - 1) / 2)
-            let height = below ? max(0, (frame.height - 1) / 2) : frame.height
-            let leading = CGRect(x: frame.minX, y: frame.minY, width: width, height: height)
-            let trailing = leading.offsetBy(dx: below ? 0 : width + 1, dy: below ? height + 1 : 0)
-            return first.placements(in: leading) + second.placements(in: trailing)
+        case .terminal(let session):
+            return ([Placement(session: session, frame: frame)], [])
+        case .split(let first, let second, let below, let id):
+            let ratio = ratios[id] ?? 0.5
+            let length = max(0, (below ? frame.height : frame.width) - 1)
+            let leadingLength = (length * ratio).rounded(.down)
+            let trailingLength = length - leadingLength
+            let leading = CGRect(origin: frame.origin, size: CGSize(
+                width: below ? frame.width : leadingLength,
+                height: below ? leadingLength : frame.height
+            ))
+            let trailing = CGRect(
+                x: below ? frame.minX : leading.maxX + 1,
+                y: below ? leading.maxY + 1 : frame.minY,
+                width: below ? frame.width : trailingLength,
+                height: below ? trailingLength : frame.height
+            )
+            let divider = DividerPlacement(
+                id: id, parent: frame, position: CGPoint(
+                    x: below ? frame.midX : leading.maxX + 0.5,
+                    y: below ? leading.maxY + 0.5 : frame.midY
+                ), below: below
+            )
+            let left = first.geometry(in: leading, ratios: ratios)
+            let right = second.geometry(in: trailing, ratios: ratios)
+            return (left.panes + right.panes, left.dividers + right.dividers + [divider])
         }
     }
+
 }
 
 @MainActor
 @Observable
 private final class TerminalLayout {
     private(set) var root = Pane.terminal(WindowSession())
+    private(set) var ratios: [UUID: CGFloat] = [:]
+
+    func resize(_ divider: Pane.DividerPlacement, by delta: CGFloat) {
+        let length = (divider.below ? divider.parent.height : divider.parent.width) - 1
+        guard length > 1 else { return }
+        let distance = length * (ratios[divider.id] ?? 0.5) + delta
+        let minimum = min(length * 0.3, divider.below ? 90 : 140)
+        ratios[divider.id] = min(max(distance, minimum), length - minimum) / length
+    }
 
     func split(_ session: WindowSession, direction: PaneDirection) {
         let original = Pane.terminal(session)
         let next = Pane.terminal(WindowSession(initialDirectory: session.workingDirectory))
-        let split = direction.leading ? Pane.split(next, original, below: direction.vertical)
-            : Pane.split(original, next, below: direction.vertical)
+        let id = UUID()
+        let split = direction.leading ? Pane.split(next, original, below: direction.vertical, id: id)
+            : Pane.split(original, next, below: direction.vertical, id: id)
         root = root.replacing(session, with: split)
     }
 
     func close(_ session: WindowSession) -> Bool {
         guard let remaining = root.removing(session) else { return false }
         root = remaining
+        let ids = Set(remaining.geometry(in: .zero, ratios: [:]).dividers.map(\.id))
+        ratios = ratios.filter { ids.contains($0.key) }
         let next = remaining.placements(in: .zero).first?.session
         DispatchQueue.main.async { next?.terminal?.focus() }
         return true
     }
 }
 
-private struct TerminalWindow: View {
+struct TerminalWindow: View {
     var isQuickTerminal = false
     @Environment(\.openWindow) private var openWindow
     @State private var layout = TerminalLayout()
@@ -243,7 +295,8 @@ private struct TerminalWindow: View {
 
     var body: some View {
         GeometryReader { geometry in
-            let placements = layout.root.placements(in: CGRect(origin: .zero, size: geometry.size))
+            let panes = layout.root.geometry(in: CGRect(origin: .zero, size: geometry.size), ratios: layout.ratios)
+            let placements = panes.panes
             let appearance = placements.first?.session.terminalAppearance ?? TerminalAppearance()
             ZStack(alignment: .topLeading) {
                 appearance.background.overlay(appearance.foreground.opacity(0.12))
@@ -256,7 +309,7 @@ private struct TerminalWindow: View {
                         .clipped()
                         .offset(x: placement.frame.minX, y: placement.frame.minY)
                         .onAppear {
-                            session.openSettings = { openSettings() }
+                            session.openSettings = isQuickTerminal ? QuickTerminalController.shared.openSettings : { openSettings() }
                             session.split = { [weak layout, weak session] direction in
                                 if let session { layout?.split(session, direction: direction) }
                             }
@@ -270,17 +323,26 @@ private struct TerminalWindow: View {
                             session.closePane = nil
                         }
                 }
+                ForEach(panes.dividers) { divider in
+                    TerminalResizeHandle(
+                        vertical: !divider.below, length: divider.length, appearance: appearance,
+                        label: divider.below ? "Resize terminal panes vertically" : "Resize terminal panes horizontally"
+                    ) { delta in
+                        layout.resize(divider, by: delta)
+                    }
+                    .frame(width: divider.below ? divider.length : 9, height: divider.below ? 9 : divider.length)
+                    .position(divider.position)
+                }
             }
         }
         .frame(minWidth: isQuickTerminal ? 400 : 840, minHeight: isQuickTerminal ? 225 : 520)
-        .background {
-            if isQuickTerminal {
-                QuickTerminalWindowReader()
-            }
-        }
+        .environment(\.isQuickTerminal, isQuickTerminal)
         .onAppear {
+            guard !isQuickTerminal else { return }
             let open = openWindow
-            QuickTerminalController.shared.open = { open(id: QuickTerminalController.sceneID) }
+            let settings = openSettings
+            QuickTerminalController.shared.openTerminal = { open(id: "terminal") }
+            QuickTerminalController.shared.openSettings = { settings() }
         }
     }
 }
@@ -308,13 +370,11 @@ enum RaioShortcut: String {
             }
             return
         }
-        guard let key = event.charactersIgnoringModifiers?.lowercased() else { return nil }
+        let key = event.charactersIgnoringModifiers?.lowercased() ?? ""
         if modifiers == [.command, .shift] {
-            switch key {
-            case "a": self = .failedCommand
-            case "d": self = .splitDown
-            default: return nil
-            }
+            if key == "a" || (key.isEmpty && event.keyCode == 0) { self = .failedCommand }
+            else if key == "d" { self = .splitDown }
+            else { return nil }
         } else {
             guard modifiers == .command else { return nil }
             self.init(rawValue: key)
@@ -348,6 +408,8 @@ private struct RaioCommands: Commands {
             Button("Toggle Agent") { perform(.agent) }
                 .keyboardShortcut("l", modifiers: .command)
             Button("Ask AI") { perform(.ask) }
+            Button("Ask Why It Failed") { perform(.failedCommand) }
+                .keyboardShortcut("a", modifiers: [.shift, .command])
             Button("Toggle Quick Terminal") { QuickTerminalController.shared.toggle() }
                 .keyboardShortcut("`", modifiers: .control)
             Button("Quick Open") { perform(.palette) }
@@ -371,11 +433,6 @@ struct RaioApp: App {
             TerminalWindow()
         }
         .commands { RaioCommands() }
-
-        Window("Quick Terminal", id: QuickTerminalController.sceneID) {
-            TerminalWindow(isQuickTerminal: true)
-        }
-        .windowStyle(.hiddenTitleBar)
 
         Settings { SettingsView() }
     }

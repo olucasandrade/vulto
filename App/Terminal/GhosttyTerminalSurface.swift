@@ -63,6 +63,9 @@ final class GhosttyTerminalSurface: NSView, TerminalSurface, @MainActor NSTextIn
             )
         }
         NotificationCenter.default.addObserver(
+            self, selector: #selector(windowFocusChanged(_:)), name: NSApplication.didBecomeActiveNotification, object: NSApp
+        )
+        NotificationCenter.default.addObserver(
             self, selector: #selector(windowWillClose(_:)), name: NSWindow.willCloseNotification, object: window
         )
         NotificationCenter.default.addObserver(
@@ -313,7 +316,12 @@ final class GhosttyTerminalSurface: NSView, TerminalSurface, @MainActor NSTextIn
         setFocused(window?.isKeyWindow == true && window?.firstResponder === self)
     }
 
-    @objc private func windowFocusChanged(_ notification: Notification) { updateFocus() }
+    @objc private func windowFocusChanged(_ notification: Notification) {
+        updateFocus()
+        if notification.name != NSWindow.didResignKeyNotification {
+            DispatchQueue.main.async { [weak self] in self?.updateFocus() }
+        }
+    }
     @objc private func windowScreenChanged(_ notification: Notification) { updateGeometry() }
     @objc private func settingsChanged(_ notification: Notification) {
         autocomplete.invalidate()
