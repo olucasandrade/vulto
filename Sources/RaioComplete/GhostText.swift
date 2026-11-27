@@ -25,18 +25,38 @@ public enum GhostText {
     }
 
     public static func isStagingCommand(_ block: CommandBlock?) -> Bool {
-        guard let block, block.result?.exitStatus == 0 else { return false }
-        let command = CommandLineTokens.tokenize(block.command)
-        return command.prefix(2).elementsEqual(["git", "add"]) || command.prefix(2).elementsEqual(["git", "stage"])
+        guard let command = successfulCommand(block) else { return false }
+        let stage = command.prefix(2)
+        return (stage.elementsEqual(["git", "add"]) || stage.elementsEqual(["git", "stage"]))
+            && !command.contains("--dry-run") && !command.contains("-n")
+            && !command.contains("--help") && !command.contains("-h")
+    }
+
+    public static func immediateAction(after last: CommandBlock?, inGitRepository: Bool) -> String? {
+        guard let command = successfulCommand(last) else { return nil }
+        let invocation = Array(command.prefix(2))
+        if inGitRepository {
+            if isStagingCommand(last) { return "git diff --cached" }
+            if invocation == ["git", "commit"],
+               command.dropFirst(2).allSatisfy({ !["--dry-run", "--help", "-h"].contains($0) }) {
+                return "git push"
+            }
+        }
+        switch command {
+        case ["swift", "build"]: return "swift test"
+        case ["cargo", "build"]: return "cargo test"
+        default: return nil
+        }
     }
 
     public static func nextCommand(after last: CommandBlock?, inGitRepository: Bool) -> String {
-        guard inGitRepository else { return "ls" }
-        if let last, last.result?.exitStatus == 0,
-           CommandLineTokens.tokenize(last.command).prefix(2).elementsEqual(["git", "commit"]) {
-            return "git push"
-        }
-        return "git status"
+        immediateAction(after: last, inGitRepository: inGitRepository) ?? (inGitRepository ? "git status" : "ls")
+    }
+
+    private static func successfulCommand(_ block: CommandBlock?) -> [String]? {
+        guard let block, block.result?.exitStatus == 0, isSafeLine(block.command) else { return nil }
+        let line = CommandLineTokens.scan(block.command)
+        return line.hasOperators || line.unclosedQuote ? nil : line.tokens
     }
 
     public static func isSafeLine(_ value: String) -> Bool {

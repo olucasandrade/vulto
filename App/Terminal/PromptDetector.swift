@@ -157,7 +157,7 @@ final class PromptDetector {
             guard parts.count == 2, !parts[0].isEmpty, parts[1].hasPrefix("/") else { return }
             promptNumber = String(parts[0])
             isAtPrompt = true
-            input = ""
+            input = nil
             visibleSuffix = nil
             onPrompt?(String(parts[1]))
         }

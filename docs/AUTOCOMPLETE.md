@@ -8,7 +8,7 @@ Raio shows a suggestion between OSC 133 `B` (input area) and `C` (command start)
 
 Ghostty’s shell integration still emits its normal marks. Raio’s independent hook records prompt transitions over a private pipe and reads the current buffer from the Zsh Line Editor. The buffer stays in memory.
 
-The pinned `include/ghostty.h` exposes `GHOSTTY_ACTION_COMMAND_FINISHED`, which `src/Surface.zig` emits with exit status and duration after OSC 133 command completion. The action callback provides no prompt-start mark, command-start mark, or raw PTY output. Raio’s zsh hook mirrors `B` and `C` through `precmd` and `preexec`. The `line-pre-redraw` widget supplies the buffer and cursor check. Raio sends the suffix through a second private pipe. Zsh draws it in its display buffer with the terminal’s dim palette color. Raio checks the prompt number, current buffer, and cursor position before rendering or accepting a suggestion. A shell plugin already using the display buffer keeps ownership of it. For atomic delivery, Raio only shows suggestions whose prefix and suffix fit in one pipe message.
+The pinned `include/ghostty.h` exposes `GHOSTTY_ACTION_COMMAND_FINISHED`, which `src/Surface.zig` emits with exit status and duration after OSC 133 command completion. The action callback provides no prompt-start mark, command-start mark, or raw PTY output. Raio’s zsh hook mirrors `B` and `C` through `precmd` and `preexec`. The `line-init` widget supplies the first buffer as soon as ZLE is ready. The `line-pre-redraw` widget reports later buffer and cursor changes. Raio sends the suffix through a second private pipe. Zsh draws it in its display buffer with the terminal’s dim palette color. Raio checks the prompt number, current buffer, and cursor position before rendering or accepting a suggestion. A shell plugin already using the display buffer keeps ownership of it. For atomic delivery, Raio only shows suggestions whose prefix and suffix fit in one pipe message.
 
 ## Sources, in order
 
@@ -16,7 +16,7 @@ The pinned `include/ghostty.h` exposes `GHOSTTY_ACTION_COMMAND_FINISHED`, which 
 2. Fig-derived command specs, once the first token is a command name. Same budget, shared with history. Specs refine the suggestion. They do not wait on a network.
 3. An optional model suggestion, after 300 ms of idle input, when a typed prefix has no local match.
 
-At an empty prompt after a completed command, the optional model can take precedence over a historical follow-up. Raio ranks historical follow-ups locally and uses them when the model is disabled or returns no result. In a Git repository this is normally `git status`, or `git push` following a successful `git commit`. Elsewhere it starts with `ls`. With AI autocomplete enabled and a configured HTTP model, wait for its result before filling the same prompt.
+At an empty prompt, Raio shows a clear workflow action immediately when one is known. Examples include `git diff --cached` after staging, `git push` after committing, and tests after a successful Swift or Cargo build. Otherwise it shows a historical follow-up or a local inspection command. The model starts as soon as the empty prompt is ready and can refine the same inline suggestion.
 
 Show a typed history or command-spec match immediately. Before displaying a model result for a typed prefix, recheck those local sources. The result must preserve the typed prefix. All sources use the same prompt and label. Right Arrow, Control+F, or Tab inserts the suggestion for review.
 
@@ -57,11 +57,11 @@ Match the first token to `CompletionSpec.name`. Later tokens walk `subcommands`.
 
 ## Model suggestion
 
-- The model pass defaults off. Turn on **Suggest with AI using recent commands** in Raio Settings. It waits for 300 ms of idle input.
+- **Suggest with AI using recent commands** defaults on. Settings preserves an explicit opt-out. An unmatched typed prefix waits for 300 ms of idle input. An empty prompt starts immediately.
 - One request at a time. Cancel the previous when the prefix changes.
 - Model: the selected or remembered HTTP model with a Keychain key, otherwise a configured HTTP model with a key. Use the provider priority from AI Connections when set. Skip the request when no model is available.
 - Prompt contents: the prefix, directory, and up to four redacted completed commands with exit status from that terminal’s current directory. A fresh session can send the redacted directory with an empty prefix and command list. After a successful `git add` or `git stage`, Raio may also send up to twelve redacted staged path names. The staged diff, history files, command output, and environment stay local. Git commit suggestions quote the resulting subject before insertion.
-- The HTTP request has a 2-second timeout. With no HTTP model and after a completed command, Raio can try an advertised free Jev or Big Pickle model through a separate tools-denied OpenCode session with a 5-second limit. Drop the request on a change of input.
+- The HTTP request has a 2-second timeout. With no configured HTTP model, Raio can use an advertised free OpenCode model on an empty prompt, including the first one. It prefers Jev, then Big Pickle. The separate tools-denied OpenCode session has an 8-second limit. A change of input cancels the request.
 - Never complete a token that `SecretRedactor` would have removed. If the prefix itself redacts to a different string, skip the model call.
 
 ## Performance
@@ -69,7 +69,7 @@ Match the first token to `CompletionSpec.name`. Later tokens walk `subcommands`.
 | Stage | Budget |
 | --- | --- |
 | History lookup plus spec walk | < 30 ms |
-| Model debounce | 300 ms of idle |
+| Model debounce | 300 ms for an unmatched typed prefix |
 | Model round trip | best effort, discard if the prefix moved |
 
 The cache checks modification time, size, and file identity. It parses at most 4 MiB per changed file and indexes recent entries by their first two characters. On the M2, `os.Logger` recorded 2.6 ms and 8.5 ms for local lookups in the app smoke test.

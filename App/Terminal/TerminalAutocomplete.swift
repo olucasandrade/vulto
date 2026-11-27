@@ -57,33 +57,41 @@ final class TerminalAutocomplete {
             guard let last = context?.last, last.result?.exitStatus != nil else { return nil }
             return await history.following(last.command, cwd: cwd)
         }
+        if let context {
+            install(GhostText.immediateAction(after: context.last, inGitRepository: context.inGitRepository), prefix: input)
+        }
         worker = Task { [weak self] in
             let local = await localCandidate()
             guard let self, !Task.isCancelled, revision == token else { return }
-            let prioritizeHistory = !input.isEmpty || context?.last?.result?.exitStatus == nil
-            if prioritizeHistory, let local, install(local, prefix: input) { return }
-            let fallback = context.map { GhostText.nextCommand(after: $0.last, inGitRepository: $0.inGitRepository) }
-            guard settings.aiAutocompleteEnabled, let modelSuggestion else {
-                if !install(local, prefix: input) { install(fallback, prefix: input) }
-                return
+            if !input.isEmpty, install(local, prefix: input) { return }
+            if input.isEmpty, suggestion == nil, !install(local, prefix: input), let context {
+                let fallback = GhostText.nextCommand(after: context.last, inGitRepository: context.inGitRepository)
+                if fallback != context.last?.command { install(fallback, prefix: input) }
             }
+            guard settings.aiAutocompleteEnabled, let modelSuggestion else { return }
 
-            do { try await Task.sleep(for: .milliseconds(300)) }
-            catch { return }
-            guard revision == token else { return }
+            if !input.isEmpty {
+                do { try await Task.sleep(for: .milliseconds(300)) }
+                catch { return }
+            }
+            guard !Task.isCancelled, revision == token else { return }
             let result = await modelSuggestion(input, cwd)
             guard !Task.isCancelled, revision == token else { return }
-            let latestLocal = await localCandidate()
-            guard !Task.isCancelled, revision == token else { return }
-            if prioritizeHistory, install(latestLocal, prefix: input) { return }
-            if !install(result, prefix: input), !install(latestLocal, prefix: input) {
-                install(fallback, prefix: input)
+            if !input.isEmpty {
+                let latestLocal = await localCandidate()
+                guard !Task.isCancelled, revision == token else { return }
+                if install(latestLocal, prefix: input) { return }
             }
+            install(result, prefix: input)
         }
     }
 
-    func commandStarted() {
+    func promptStarted() {
         dismissedPrefix = nil
+        invalidate()
+    }
+
+    func commandStarted() {
         invalidate()
     }
 

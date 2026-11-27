@@ -254,7 +254,7 @@ No `id`. The in-flight `session/prompt` returns with `stopReason: "cancelled"`. 
 
 Checked against https://opencode.ai/docs/cli/acp/ on 2026-11-26.
 
-- Raio invokes `opencode acp --pure --cwd <directory>` with private pipes. The pinned command starts an internal server on loopback. `ProcessTransport.stop` closes stdin and terminates the child.
+- Raio invokes `opencode acp` with private pipes and sets the process working directory. It sets `OPENCODE_PURE=true` for compatible releases. OpenCode v2 ACP starts an isolated server without a port or the shared background service. `ProcessTransport.stop` closes stdin and terminates the child.
 - stdout carries ACP. `ProcessTransport` drains and redacts stderr line by line before logging.
 - The child uses Raio-owned config and data directories, with project OpenCode configuration and external plugins disabled. Its environment includes launch essentials and requests approval for tool use. Raio does not inject API keys.
 - The binary sets `process.env.OPENCODE_CLIENT = "acp"` in `packages/opencode/src/cli/cmd/acp.ts`. That is not a switch Raio sets, and it is not what unlocks free models. Free models work because the process is the real `opencode` binary. Do not call the HTTP API and do not spoof `User-Agent` or `x-opencode-client`. Issues anomalyco/opencode#42500 and #49756: a client header is not enough.

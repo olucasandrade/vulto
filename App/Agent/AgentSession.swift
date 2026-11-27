@@ -400,10 +400,10 @@ final class AgentSession {
             break
         }
         guard let (model, preset) = selected else {
-            guard prefix.isEmpty, let block = blocks.first(where: { $0.cwd == cwd }), block.result != nil else {
-                return localCommit
-            }
-            let result = await keylessNextCommand(messages: messages, block: block.id, executable: settings.openCodeExecutable)
+            guard prefix.isEmpty else { return nil }
+            let latest = blocks.first { $0.cwd == cwd && $0.result?.exitStatus != nil }
+            let context = latest.map { PredictionContext.completed($0.id) } ?? .firstPrompt(cwd)
+            let result = await keylessNextCommand(messages: messages, context: context, executable: settings.openCodeExecutable)
             return Self.sanitizedSuggestion(result, prefix: prefix, commit: localCommit, redactor: redactor)
         }
         let provider = HTTPProvider(preset: preset, secrets: secrets)
@@ -458,11 +458,15 @@ final class AgentSession {
         return suggestion
     }
 
-    @ObservationIgnored private var predictedBlock: (id: UUID, value: String?)?
+    private enum PredictionContext: Equatable {
+        case firstPrompt(String)
+        case completed(UUID)
+    }
 
-    private func keylessNextCommand(messages: [ChatMessage], block: UUID, executable: String?) async -> String? {
-        if let predictedBlock, predictedBlock.id == block { return predictedBlock.value }
-        predictedBlock = (block, nil)
+    @ObservationIgnored private var cachedPrediction: (context: PredictionContext, command: String)?
+
+    private func keylessNextCommand(messages: [ChatMessage], context: PredictionContext, executable: String?) async -> String? {
+        if let cachedPrediction, cachedPrediction.context == context { return cachedPrediction.command }
         let path = Self.agentSearchPath
         let resolved: String?
         if let executable, !executable.isEmpty {
@@ -477,9 +481,8 @@ final class AgentSession {
         let result = await OneShotCompletion.fromFreeOpenCode(
             executable: resolved, path: path, messages: messages, redactor: promptRedactor()
         )
-        if predictedBlock?.id == block {
-            predictedBlock = Task.isCancelled ? nil : (block, result)
-        }
+        guard !Task.isCancelled else { return nil }
+        if let result { cachedPrediction = (context, result) }
         return result
     }
 
@@ -666,9 +669,12 @@ final class AgentSession {
                 environment["XDG_DATA_HOME"] = dataHome
             }
             environment["OPENCODE_DISABLE_PROJECT_CONFIG"] = "true"
+            environment["OPENCODE_PURE"] = "true"
             // Desktop and CLI releases can use incompatible session schemas.
             environment["OPENCODE_DB"] = ":memory:"
-            environment["OPENCODE_PERMISSION"] = #"{"*":"ask","bash":"ask","edit":"ask","read":{"*":"ask","*.env":"deny","*.env.*":"deny","*.zsh_history":"deny","*.bash_history":"deny","*fish_history":"deny"}}"#
+            let permissions = #"{"*":"ask","bash":"ask","edit":"ask","read":{"*":"ask","*.env":"deny","*.env.*":"deny","*.zsh_history":"deny","*.bash_history":"deny","*fish_history":"deny"}}"#
+            environment["OPENCODE_PERMISSION"] = permissions
+            environment["OPENCODE_CONFIG_CONTENT"] = #"{"permission":\#(permissions)}"#
             if let configured = settings.openCodeExecutable, !configured.isEmpty {
                 executable = try Self.resolveExecutable(configured, path: path, absoluteOnly: true)
             } else {
@@ -681,7 +687,7 @@ final class AgentSession {
                     executable = try await OpenCodeInstaller.shared.install(home: home)
                 }
             }
-            arguments = ["acp", "--pure", "--cwd", cwd]
+            arguments = ["acp"]
         } else {
             executable = try Self.resolveExecutable(candidate.executable, path: path)
             arguments = candidate.arguments

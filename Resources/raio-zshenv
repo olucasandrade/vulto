@@ -81,6 +81,7 @@ if [[ -o interactive && -p "$_raio_fifo" ]]; then
         if [[ ! -o prompt_percent || "$PS1" != *$'\e]133;B'* ]]; then
             'builtin' 'print' '-rn' '--' $'\e]133;B\a'
         fi
+        _raio_prompt_buffer
     }
 
     _raio_command_start() {

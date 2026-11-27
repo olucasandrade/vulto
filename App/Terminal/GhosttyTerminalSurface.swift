@@ -222,6 +222,7 @@ final class GhosttyTerminalSurface: NSView, TerminalSurface, @MainActor NSTextIn
             detector.onPrompt = { [weak self] cwd in
                 guard let self else { return }
                 workingDirectory = cwd
+                autocomplete.promptStarted()
                 onPrompt?(cwd)
                 if let onScreenAtPrompt { onScreenAtPrompt(readScreen()) }
                 refreshCompletion()

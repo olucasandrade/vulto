@@ -71,10 +71,12 @@ struct OneShotCompletion {
             "XDG_CACHE_HOME": directory.path,
             "XDG_STATE_HOME": directory.path,
             "OPENCODE_DISABLE_PROJECT_CONFIG": "true",
+            "OPENCODE_PURE": "true",
             "OPENCODE_PERMISSION": #"{"*":"deny"}"#,
+            "OPENCODE_CONFIG_CONTENT": #"{"permission":{"*":"deny"}}"#,
         ]
         let transport = ProcessTransport(
-            executable: executable, arguments: ["acp", "--pure", "--cwd", directory.path],
+            executable: executable, arguments: ["acp"],
             environment: environment, workingDirectory: directory, inheritEnvironment: false, redactor: redactor
         )
         let client = ACPClient(transport: transport, redactor: redactor)
@@ -88,9 +90,11 @@ struct OneShotCompletion {
                         try await transport.start()
                         _ = try await client.initialize(clientName: Raio.displayName, clientVersion: Raio.version)
                         let session = try await client.newSession(cwd: directory.path)
-                        guard let model = ["opencode/jev-1.13-free", "opencode/big-pickle"]
-                                .first(where: { session.modelIDs.contains($0) })
-                        else { return nil }
+                        let freeModels = session.modelIDs.filter {
+                            $0.hasPrefix("opencode/") && HTTPProvider.isFreeOpenCodeModel($0)
+                        }
+                        let preferred = ["opencode/jev-1.13-free", "opencode/big-pickle"].first(where: freeModels.contains)
+                        guard let model = preferred ?? freeModels.first else { return nil }
                         if session.currentModelID != model {
                             _ = try await client.setModel(sessionID: session.sessionID, model: model, configID: session.modelConfigID ?? "model")
                         }
@@ -103,7 +107,7 @@ struct OneShotCompletion {
                     } catch { return nil }
                 }
                 group.addTask {
-                    try? await Task.sleep(for: .seconds(5))
+                    try? await Task.sleep(for: .seconds(8))
                     return nil
                 }
                 let first = await group.next() ?? nil

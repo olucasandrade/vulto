@@ -20,6 +20,20 @@ final class CompleteTests: XCTestCase {
         XCTAssertEqual(GhostText.nextCommand(after: failed, inGitRepository: true), "git status")
     }
 
+    func testImmediateActionsRequireAnApplicableCompletedCommand() {
+        func action(_ command: String, status: Int = 0, git: Bool = true) -> String? {
+            let block = CommandBlock(command: command, cwd: "/repo", result: .init(exitStatus: status, output: ""))
+            return GhostText.immediateAction(after: block, inGitRepository: git)
+        }
+        XCTAssertEqual(action("git add 'changes.md'"), "git diff --cached")
+        XCTAssertEqual(action("swift build", git: false), "swift test")
+        XCTAssertEqual(action("cargo build", git: false), "cargo test")
+        XCTAssertNil(action("git commit --dry-run"))
+        XCTAssertNil(action("git add --dry-run changes.md"))
+        XCTAssertNil(action("git add changes.md && false"))
+        XCTAssertNil(action("cargo build", status: 1))
+    }
+
     @MainActor
     func testHistoricalFollowUpRanksRepeatedSequences() async throws {
         let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
