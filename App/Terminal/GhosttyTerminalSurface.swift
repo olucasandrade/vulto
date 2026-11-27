@@ -7,6 +7,11 @@ import RaioCore
 @MainActor
 final class GhosttyTerminalSurface: NSView, TerminalSurface, @MainActor NSTextInputClient {
     private(set) var surface: ghostty_surface_t?
+    var initialDirectory: String?
+    var onFocus: (() -> Void)?
+    var onSplit: ((PaneDirection) -> Void)?
+    var onClosePane: (() -> Bool)?
+    var onTerminalActions: ((String?, CGPoint) -> Void)?
     var workingDirectory = FileManager.default.homeDirectoryForCurrentUser.path
     var openWindow: (() -> Void)?
     var openTab: (() -> Void)?
@@ -22,7 +27,6 @@ final class GhosttyTerminalSurface: NSView, TerminalSurface, @MainActor NSTextIn
     private var terminalFocused = false
     private(set) var terminalAppearance = GhosttyRuntime.shared.appearance
     var onConfirmation: ((String, @escaping (Bool) -> Void) -> Void)?
-    var onAttachSelection: ((String) -> Void)?
     var onAppearance: ((TerminalAppearance) -> Void)?
     var nextCommandContext: ((String) -> (last: CommandBlock?, inGitRepository: Bool))? {
         get { autocomplete.nextCommandContext }
@@ -82,6 +86,7 @@ final class GhosttyTerminalSurface: NSView, TerminalSurface, @MainActor NSTextIn
     }
 
     override func becomeFirstResponder() -> Bool {
+        onFocus?()
         setFocused(window?.isKeyWindow == true)
         return true
     }
@@ -175,10 +180,17 @@ final class GhosttyTerminalSurface: NSView, TerminalSurface, @MainActor NSTextIn
         GhosttyRuntime.shared.surfaces.remove(self)
     }
 
-    func requestWindowClose(confirm needsConfirmation: Bool) {
-        if !needsConfirmation { window?.close(); return }
-        requestConfirmation("Close the terminal and stop its process?") { [weak self] approved in
-            if approved { self?.window?.close() }
+    func requestWindowClose(confirm needsConfirmation: Bool, entireTab: Bool = false) {
+        let close = { [weak self] in
+            guard let self else { return }
+            if entireTab || onClosePane?() != true { window?.close() }
+        }
+        if needsConfirmation {
+            requestConfirmation("Close the terminal and stop its process?") { approved in
+                if approved { close() }
+            }
+        } else {
+            close()
         }
     }
 
@@ -195,7 +207,15 @@ final class GhosttyTerminalSurface: NSView, TerminalSurface, @MainActor NSTextIn
         config.platform.macos.nsview = view
         config.userdata = view
         config.scale_factor = scale
-        config.context = GHOSTTY_SURFACE_CONTEXT_WINDOW
+        config.context = initialDirectory == nil ? GHOSTTY_SURFACE_CONTEXT_WINDOW : GHOSTTY_SURFACE_CONTEXT_SPLIT
+        func makeSurface() -> ghostty_surface_t? {
+            guard let initialDirectory else { return ghostty_surface_new(app, &config) }
+            workingDirectory = initialDirectory
+            return initialDirectory.withCString {
+                config.working_directory = $0
+                return ghostty_surface_new(app, &config)
+            }
+        }
         if let detector = PromptDetector() {
             autocomplete.onChange = { [weak detector] suggestion in detector?.show(suggestion) }
             autocomplete.prepare()
@@ -218,10 +238,10 @@ final class GhosttyTerminalSurface: NSView, TerminalSurface, @MainActor NSTextIn
             surface = detector.withEnvironment { pairs, count in
                 config.env_vars = pairs
                 config.env_var_count = count
-                return ghostty_surface_new(app, &config)
+                return makeSurface()
             }
         } else {
-            surface = ghostty_surface_new(app, &config)
+            surface = makeSurface()
         }
         if surface != nil {
             GhosttyRuntime.shared.surfaces.add(self)
@@ -479,25 +499,28 @@ final class GhosttyTerminalSurface: NSView, TerminalSurface, @MainActor NSTextIn
     }
     override func mouseUp(with event: NSEvent) { mouseButton(event, GHOSTTY_MOUSE_RELEASE, GHOSTTY_MOUSE_LEFT) }
     override func rightMouseDown(with event: NSEvent) {
-        if let surface, !ghostty_surface_mouse_captured(surface), ghostty_surface_has_selection(surface) {
-            attachSelection()
+        if let surface, !ghostty_surface_mouse_captured(surface) {
+            focus()
+            onTerminalActions?(selectedText(), convert(event.locationInWindow, from: nil))
             return
         }
         mouseButton(event, GHOSTTY_MOUSE_PRESS, GHOSTTY_MOUSE_RIGHT)
     }
 
     override func rightMouseUp(with event: NSEvent) {
-        mouseButton(event, GHOSTTY_MOUSE_RELEASE, GHOSTTY_MOUSE_RIGHT)
+        if let surface, ghostty_surface_mouse_captured(surface) {
+            mouseButton(event, GHOSTTY_MOUSE_RELEASE, GHOSTTY_MOUSE_RIGHT)
+        }
     }
 
-    private func attachSelection() {
-        guard let surface else { return }
+    private func selectedText() -> String? {
+        guard let surface else { return nil }
         var selection = ghostty_text_s()
-        guard ghostty_surface_read_selection(surface, &selection) else { return }
+        guard ghostty_surface_read_selection(surface, &selection) else { return nil }
         defer { ghostty_surface_free_text(surface, &selection) }
-        guard let text = selection.text else { return }
+        guard let text = selection.text else { return nil }
         let bytes = UnsafeRawBufferPointer(start: text, count: Int(min(selection.text_len, 128_000)))
-        onAttachSelection?(String(decoding: bytes, as: UTF8.self))
+        return String(decoding: bytes, as: UTF8.self)
     }
 
     override func otherMouseDown(with event: NSEvent) { mouseButton(event, GHOSTTY_MOUSE_PRESS, otherButton(event)) }

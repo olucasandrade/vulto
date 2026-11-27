@@ -4,7 +4,6 @@ import RaioCore
 import SwiftUI
 
 extension Notification.Name {
-    static let raioUsageChanged = Notification.Name("sh.raio.app.usageChanged")
     static let raioSettingsChanged = Notification.Name("sh.raio.app.settingsChanged")
 }
 
@@ -31,7 +30,7 @@ struct SettingsView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var page = Page.general
     @State private var theme = TerminalAppearance()
-    private var showingDialog: Bool { confirmingReset || editingProvider != nil || editingEndpoint || editingAgent != nil }
+    private var showingDialog: Bool { editingProvider != nil || editingEndpoint || editingAgent != nil }
     private var foreground: Color { theme.foreground }
     private var muted: Color { foreground.opacity(0.66) }
 
@@ -44,9 +43,7 @@ struct SettingsView: View {
     @State private var editingEndpoint = false
     @State private var status: String?
     @State private var editingAgent: AgentLaunchConfiguration?
-    @State private var usage: [ModelUsage] = []
-    @State private var usageUnavailable = false
-    @State private var confirmingReset = false
+    @State private var inventoryRefresh = UUID()
 
     var body: some View {
         HStack(spacing: 0) {
@@ -130,26 +127,13 @@ struct SettingsView: View {
             appearance = (try? String(contentsOf: GhosttyRuntime.appearanceFile, encoding: .utf8)) ?? ""
             theme = GhosttyRuntime.shared.appearance
             #endif
-            refreshUsage()
         }
-        .onReceive(NotificationCenter.default.publisher(for: .raioUsageChanged)) { _ in refreshUsage() }
+        .onReceive(NotificationCenter.default.publisher(for: .raioSettingsChanged)) { _ in settingsAgent.refreshSettings() }
     }
 
     @ViewBuilder
     private var settingsDialog: some View {
-        if confirmingReset {
-            TerminalDialog(appearance: theme, title: "Clear usage history?", close: { confirmingReset = false }) {
-                Button("Clear History") {
-                    confirmingReset = false
-                    do {
-                        try AgentSession.usage.reset()
-                        refreshUsage()
-                    } catch {
-                        status = "Could not clear usage history."
-                    }
-                }
-            }
-        } else if let preset = editingProvider {
+        if let preset = editingProvider {
             let close = { editingProvider = nil as HTTPProviderPreset? }
             TerminalDialog(appearance: theme, title: preset.displayName + " API Key", close: close) {
                 ProviderKeyView(preset: preset, agent: settingsAgent, close: close)
@@ -184,9 +168,16 @@ struct SettingsView: View {
                 Toggle("Suggest with AI using recent commands", isOn: $settings.aiAutocompleteEnabled)
                     .disabled(!settings.autocompleteEnabled)
             }
+            settingsGroup("Privacy") {
+                Toggle("Track model usage on this Mac", isOn: $settings.modelUsageEnabled)
+            }
             settingsGroup("Shortcuts") {
-                shortcutRow("Ask Agent", keys: "⌘↩ or ⌘K")
-                shortcutRow("Ask About a Failed Command", keys: "⌃↩")
+                shortcutRow("Ask AI", keys: "⌘A")
+                shortcutRow("Ask Why It Failed", keys: "⇧⌘A")
+                shortcutRow("Settings", keys: "⌘S")
+                shortcutRow("New Tab", keys: "⌘T")
+                shortcutRow("New Window", keys: "⌘N")
+                shortcutRow("Split Right / Down", keys: "⌘D / ⇧⌘D")
                 shortcutRow("Toggle Agent", keys: "⌘L")
                 shortcutRow("Quick Open", keys: "⌘P")
                 shortcutRow("Find File", keys: "⌘O")
@@ -246,33 +237,42 @@ struct SettingsView: View {
 
     private var usageTab: some View {
         VStack(alignment: .leading, spacing: 26) {
-            settingsGroup("Model Usage") {
-                Toggle("Track model usage on this Mac", isOn: $settings.modelUsageEnabled)
-                if usageUnavailable {
-                    Text("Usage data could not be loaded.")
-                        .foregroundStyle(muted)
-                } else if usage.isEmpty {
-                    Text("Model usage will appear after your first request.")
-                        .foregroundStyle(muted)
-                }
-                ForEach(usage) { entry in
-                    LabeledContent(entry.name) {
-                        VStack(alignment: .trailing, spacing: 3) {
-                            Text("\(entry.requests) requests")
-                            if entry.requestsWithTokenCounts > 0 {
-                                Text("\(entry.inputTokens) input · \(entry.outputTokens) output tokens")
-                                    .font(.caption)
-                                    .foregroundStyle(muted)
-                            }
-                        }
-                        .monospacedDigit()
+            settingsGroup("Plan Usage") {
+                ForEach(AgentSession.inventory.limits) { limit in
+                    let plan = limit.plan.map { " · " + $0.capitalized } ?? ""
+                    LabeledContent(limit.name + plan + windowLabel(limit.durationMinutes)) {
+                        Text(limit.remainingPercent.formatted(.number.precision(.fractionLength(0 ... 1))) + "% remaining")
                     }
                 }
-                if usageUnavailable || !usage.isEmpty {
-                    Button("Clear Usage History…", role: .destructive) { confirmingReset = true }
+                if AgentSession.inventory.loading {
+                    TerminalProgress(label: "Checking local connections…").foregroundStyle(muted)
+                } else if AgentSession.inventory.limits.isEmpty {
+                    Text("No connected plan reports remaining usage.").foregroundStyle(muted)
+                }
+                Button("Refresh", systemImage: "arrow.clockwise") { inventoryRefresh = UUID() }
+                    .disabled(AgentSession.inventory.loading)
+            }
+            settingsGroup("Available Models") {
+                let models = settingsAgent.availableModels.sorted { $0.displayName.localizedStandardCompare($1.displayName) == .orderedAscending }
+                ForEach(models) { model in
+                    let source = model.presetID.flatMap(HTTPPresets.named)?.displayName
+                        ?? settingsAgent.availableAgents.first(where: { $0.id == model.agentID })?.name
+                        ?? "Custom"
+                    LabeledContent(model.displayName, value: source)
+                }
+                if models.isEmpty && !AgentSession.inventory.loading {
+                    Text("No models found. Check AI Connections.").foregroundStyle(muted)
                 }
             }
         }
+        .task(id: inventoryRefresh) { await AgentSession.refreshInventory() }
+    }
+
+    private func windowLabel(_ minutes: Int?) -> String {
+        guard let minutes, minutes > 0 else { return "" }
+        if minutes.isMultiple(of: 1_440) { return " · \(minutes / 1_440)d" }
+        if minutes.isMultiple(of: 60) { return " · \(minutes / 60)h" }
+        return " · \(minutes)m"
     }
 
     private var appearanceTab: some View {
@@ -378,16 +378,6 @@ struct SettingsView: View {
         guard order.indices.contains(index), order.indices.contains(destination) else { return }
         order.swapAt(index, destination)
         settings.agentPriority = order
-    }
-
-    private func refreshUsage() {
-        do {
-            usage = try AgentSession.usage.snapshot()
-            usageUnavailable = false
-        } catch {
-            usage = []
-            usageUnavailable = true
-        }
     }
 
     private var configuration: URL? {

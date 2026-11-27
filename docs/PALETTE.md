@@ -14,7 +14,7 @@ The view is `PaletteView`. `PaletteIndex` builds a snapshot when it opens. `Pale
 | `command` | A saved snippet | Insert the snippet. |
 | `action` | A Raio command | Run it. Actions include opening Settings, toggling the agent composer, opening a terminal tab, drafting an inline question, and drafting a commit subject from staged changes. |
 
-Empty query lists recent directories, then recent files, then actions. `FuzzyMatcher.score` returns 0 for an empty query, so `PaletteSearch` keeps that input order.
+An empty query puts actions first. New Tab, New Window, Split Right, Split Down, Ask AI, and Settings appear alongside the current workspace items. File mode shows files and folders.
 
 ## Fuzzy score
 
@@ -34,6 +34,8 @@ Then subtract `gap / 8`, where `gap` is the number of unmatched characters insid
 `rank` sorts by score descending, then by title. A shorter consecutive match beats a sparse one. The test `testConsecutiveBeatsSparse` locks that in.
 
 ## Files
+
+Name searches also query Spotlight. Type an absolute path, a home-relative path beginning with `~/`, or a relative path beginning with `./` to browse directly. A trailing slash lists the folder contents. Use ⌥→ to browse the selected folder. For macOS results, Return opens the item and ⌥Return inserts a quoted path. macOS filesystem permissions and Spotlight indexing determine which results are accessible.
 
 Use `git ls-files -z --cached` at the repository root. The Git runner drains both output streams on a worker before reaping the child. When Git is unavailable, a filesystem walk skips repository metadata and applies the repository’s local ignore patterns.
 

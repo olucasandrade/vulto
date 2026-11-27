@@ -230,8 +230,19 @@ final class GhosttyRuntime {
             DispatchQueue.main.async { [weak view] in view?.openTab?() }
         case GHOSTTY_ACTION_NEW_WINDOW:
             DispatchQueue.main.async { [weak view] in view?.openWindow?() }
+        case GHOSTTY_ACTION_NEW_SPLIT:
+            let direction: PaneDirection
+            switch action.action.new_split {
+            case GHOSTTY_SPLIT_DIRECTION_LEFT: direction = .left
+            case GHOSTTY_SPLIT_DIRECTION_RIGHT: direction = .right
+            case GHOSTTY_SPLIT_DIRECTION_UP: direction = .up
+            case GHOSTTY_SPLIT_DIRECTION_DOWN: direction = .down
+            default: return false
+            }
+            DispatchQueue.main.async { [weak view] in view?.onSplit?(direction) }
         case GHOSTTY_ACTION_CLOSE_WINDOW, GHOSTTY_ACTION_CLOSE_TAB:
-            ghostty_surface_request_close(surface)
+            let confirm = ghostty_surface_needs_confirm_quit(surface)
+            DispatchQueue.main.async { [weak view] in view?.requestWindowClose(confirm: confirm, entireTab: true) }
         case GHOSTTY_ACTION_RING_BELL:
             NSSound.beep()
         default:

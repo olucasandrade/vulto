@@ -20,9 +20,14 @@ struct MainWindowView: View {
         .font(session.terminalAppearance.font)
         .foregroundStyle(session.terminalAppearance.foreground)
         .tint(session.terminalAppearance.foreground)
-        .frame(minWidth: 840, minHeight: 520)
         .disabled(session.hasDialog)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: session.panelVisible)
+        .overlayPreferenceValue(ModelButtonAnchor.self) { anchor in
+            if session.modelPickerVisible, let anchor, !session.hasDialog, !session.paletteVisible {
+                ModelDropdown(anchor: anchor)
+            }
+        }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.13), value: session.modelPickerVisible)
         .overlay {
             if session.paletteVisible && !session.hasDialog { PaletteView().transition(.opacity) }
         }
@@ -41,10 +46,8 @@ struct MainWindowView: View {
         let close = { session.dismissDialog() }
         if let dialog = session.dialog {
             switch dialog {
-            case .models:
-                TerminalDialog(appearance: appearance, title: "Models and agents", close: close) {
-                    ModelChoicesView(agent: session.agent)
-                }
+            case .terminalActions(let selection, let point):
+                terminalMenu(at: point, selection: selection)
             case .providerKey(let preset):
                 TerminalDialog(appearance: appearance, title: preset.displayName + " API Key", close: close) {
                     ProviderKeyView(preset: preset, agent: session.agent, close: close)
@@ -86,6 +89,55 @@ struct MainWindowView: View {
         }
     }
 
+    private func terminalMenu(at point: CGPoint, selection: String?) -> some View {
+        GeometryReader { geometry in
+            let width = max(0, min(255, geometry.size.width - 16))
+            let height = CGFloat(terminalActions.count + (selection == nil ? 0 : 1))
+                * max(32, session.terminalAppearance.fontSize + 16) + 12
+            let shape = RoundedRectangle(cornerRadius: 9)
+            ZStack(alignment: .topLeading) {
+                Color.clear.contentShape(Rectangle()).onTapGesture { session.dismissDialog() }
+                VStack(alignment: .leading, spacing: 3) {
+                    if let selection {
+                        Button {
+                            session.dismissDialog(restoreFocus: false)
+                            if session.agent.attachSelection(selection, title: "Terminal selection") { session.openAgent() }
+                        } label: {
+                            Text("Attach Selection to AI").frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
+                    ForEach(terminalActions, id: \.title) { action in
+                        Button {
+                            session.dismissDialog(restoreFocus: false)
+                            action.shortcut.perform(in: session)
+                        } label: {
+                            HStack {
+                                Text(action.title)
+                                Spacer()
+                                Text(action.keys).opacity(0.62)
+                            }
+                        }
+                    }
+                }
+                .padding(6)
+                .buttonStyle(TerminalActionStyle())
+                .frame(width: width)
+                .background(session.terminalAppearance.background, in: shape)
+                .overlay { shape.strokeBorder(session.terminalAppearance.foreground.opacity(0.22)) }
+                .shadow(color: .black.opacity(0.38), radius: 12, y: 4)
+                .offset(x: max(8, min(point.x, geometry.size.width - width - 8)),
+                        y: max(8, min(point.y, geometry.size.height - height - 8)))
+            }
+        }
+        .onExitCommand { session.dismissDialog() }
+        .transition(.opacity)
+    }
+
+    private var terminalActions: [(title: String, keys: String, shortcut: RaioShortcut)] {
+        [("New Tab", "⌘T", .tab), ("New Window", "⌘N", .window),
+         ("Split Right", "⌘D", .splitRight), ("Split Down", "⇧⌘D", .splitDown)]
+    }
+
     private var commandBar: some View {
         HStack(spacing: 16) {
             Button { session.togglePalette() } label: { Text("Quick Open  ⌘P") }
@@ -95,14 +147,14 @@ struct MainWindowView: View {
                 Button(action: session.togglePanel) { Text("Terminal  Esc") }
                     .help("Return to Terminal")
             } else {
-                Button(action: session.openAgent) { Text("Ask AI  ⌘↩") }
+                Button(action: session.openAgent) { Text("Ask AI  ⌘A") }
                     .help("Open the agent prompt")
             }
             SettingsLink {
                 Image(systemName: "gearshape")
                     .accessibilityLabel("Settings")
             }
-            .help("Open Settings (⌘,)")
+            .help("Open Settings (⌘S)")
         }
         .buttonStyle(TerminalActionStyle())
         .padding(.horizontal, 18)
@@ -118,7 +170,7 @@ struct MainWindowView: View {
             }
             Text(block.command).lineLimit(1)
             Spacer(minLength: 8)
-            Button(action: session.askAboutFailure) { Text("Ask why it failed  ⌃↩") }
+            Button(action: session.askAboutFailure) { Text("Ask why it failed  ⇧⌘A") }
                 .help("Draft an agent prompt with this command’s output")
             Button(action: session.dismissFailure) {
                 Image(systemName: "xmark")
@@ -147,6 +199,7 @@ struct TerminalHostView: NSViewRepresentable {
 
     func makeNSView(context: Context) -> GhosttyTerminalSurface {
         let view = GhosttyTerminalSurface(frame: NSRect(x: 0, y: 0, width: 800, height: 500))
+        view.initialDirectory = session.initialDirectory
         updateNSView(view, context: context)
         return view
     }
@@ -156,6 +209,15 @@ struct TerminalHostView: NSViewRepresentable {
         let action = openWindow
         nsView.openWindow = { action(id: "terminal") }
         let current = session
+        nsView.onFocus = { [weak current] in current?.didFocus() }
+        nsView.onSplit = { [weak current] direction in current?.split?(direction) }
+        nsView.onClosePane = { [weak current] in current?.closePane?() == true }
+        nsView.onTerminalActions = { [weak current] selection, point in
+            guard let current else { return }
+            let redactor = current.blocks.includingShellSecrets(current.agent.promptRedactor())
+            current.presentDialog(.terminalActions(selection.map { String(redactor.redact($0).prefix(24_000)) }, at: point))
+        }
+        session.newWindow = { action(id: "terminal") }
         let newTab = { [weak current] in current?.requestTab { action(id: "terminal") } }
         nsView.openTab = { newTab() }
         nsView.onWindowAttached = { WindowSession.attachPendingTab($0) }
@@ -167,11 +229,6 @@ struct TerminalHostView: NSViewRepresentable {
         }
         nsView.onCommandFinish = { [weak current] status, screen in
             current?.blocks.completed(status: status, screen: screen)
-        }
-        nsView.onAttachSelection = { [weak current] selection in
-            guard let current else { return }
-            let redactor = current.blocks.includingShellSecrets(current.agent.promptRedactor())
-            current.presentDialog(.selection(String(redactor.redact(selection).prefix(24_000)), title: "Terminal selection"))
         }
         nsView.onConfirmation = { [weak current] title, completion in
             guard let current else { completion(false); return }

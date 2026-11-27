@@ -9,14 +9,14 @@ Raio renders its terminal with Ghostty and loads your Ghostty configuration. The
 | Piece | State |
 | --- | --- |
 | `RaioCore`, `RaioAgent`, `RaioComplete`, `RaioPalette`, `RaioSecrets` | Compile. `swift test` covers JSON-RPC framing, ACP message shapes, history ranking, fuzzy match, redaction, and the HTTP request builder. |
-| `Raio.app` | arm64 macOS app with a Ghostty terminal. ⌘↩ opens the agent composer. ⌃↩ drafts an editable question about the latest failed command. ⌘P opens Quick Open. |
+| `Raio.app` | arm64 macOS app with a Ghostty terminal. ⌘A opens the agent composer from the terminal. ⇧⌘A drafts a question about the latest failed command. Right-click for tabs, windows, and splits. |
 | GhosttyKit | `scripts/build-ghosttykit.sh` builds the static library and resources on arm64 from the pinned submodule. |
 | Agent | Streams OpenCode, detected Codex and Claude Code CLIs, and installed ACP agents. Local agents use their existing CLI sign-in. Free OpenCode models need no API key. Requested tool permissions are shown in the composer. |
-| Model picker | Switches agents, live ACP models, and HTTP presets from one menu. Stores API keys in Keychain and selection per directory. |
-| Quick Open | ⌘P searches files, branches, directories, snippets, and actions. ⌘O opens file search directly. |
+| Model picker | Searchable Ghostty-themed dropdown for models advertised by local agents and HTTP presets with a saved key. Raio remembers the selection per directory. |
+| Quick Open | ⌘P searches actions, project files, and indexed files across the Mac. Type a path to browse a folder directly. ⌘O opens file search. |
 | Autocomplete | One inline suggestion can appear at an empty prompt. Typed history takes priority. At an empty prompt, a contextual next action can take priority over a historical follow-up. Shell history and bundled specs complete typed commands. Opt-in AI suggestions use a configured HTTP model or an advertised free OpenCode model after a command. Staged path names can inform a commit suggestion. |
-| Settings | ⌘, opens the Ghostty-themed Settings sidebar for appearance, AI connections, autocomplete, and usage. |
-| Model usage | Local per-model request counts and HTTP token counts when reported. Tracking defaults to on and can be disabled or cleared in Settings. |
+| Settings | ⌘S opens the Ghostty-themed Settings sidebar for appearance, AI connections, autocomplete, and usage. |
+| Model usage | Usage shows provider-reported plan percentages remaining and available models. Local tracking defaults to on and can be disabled in General. |
 | Homebrew | The cask is defined. It needs the first published arm64 archive and checksum. |
 | Command blocks and AI commit drafts | Select terminal text or an agent reply and choose Attach to Agent. Failed-command prompts can attach captured output. Draft a subject from staged changes and confirm before inserting the commit command. |
 

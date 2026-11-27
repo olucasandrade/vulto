@@ -67,6 +67,25 @@ final class AgentSession {
         return connection == .ready
     }
 
+    private var configuredHTTPModels: [ModelDescriptor] = []
+    private var requestedModelID: String?
+
+    @Observable @MainActor
+    final class Inventory {
+        var catalogs: [String: [ModelDescriptor]] = [:]
+        var limits: [CodexAppServerClient.PlanUsage] = []
+        var loading = false
+    }
+
+    static let inventory = Inventory()
+
+    var availableModels: [ModelDescriptor] {
+        let installed = Set(availableAgents.map(\.id))
+        let otherModels = Self.inventory.catalogs.filter { installed.contains($0.key) && $0.key != connectedAgent?.id }
+            .values.flatMap { $0 }
+        return registry.models.filter { $0.backend != .http } + configuredHTTPModels + otherModels
+    }
+
     var registry: ModelRegistry {
         let openCode = connectedAgent?.id == AgentLaunchConfiguration.openCodeID
         let backend: ModelBackendKind = connectedAgent?.id == "codex" ? .codexAppServer : .acp
@@ -116,7 +135,6 @@ final class AgentSession {
         let id = model.backend != .http ? "agent/\(model.agentID ?? "unknown")/\(model.wireModelID)" : model.id
         do {
             try usage.record(id: redactor.redact(id), name: redactor.redact(name), tokens: tokens)
-            NotificationCenter.default.post(name: .raioUsageChanged, object: nil)
         } catch {
             RaioLog.error("Could not record model usage", category: "agent")
         }
@@ -145,8 +163,9 @@ final class AgentSession {
     @ObservationIgnored private var thoughtsBuffer = ""
     @ObservationIgnored private var redactor = SecretRedactor()
 
-    func connect(cwd: String, agentID: String? = nil) {
+    func connect(cwd: String, agentID: String? = nil, modelID: String? = nil) {
         guard connection == .idle else { return }
+        requestedModelID = modelID
         connection = .starting
         directory = cwd
         let settings = SettingsStore.load(from: Self.settingsURL)
@@ -155,6 +174,7 @@ final class AgentSession {
         customBaseURL = settings.customHTTPBaseURL
         customModelID = settings.customHTTPModel
         selectedModelID = agentID == nil ? Self.preferences.lastModelID(projectDirectory: cwd) : nil
+        refreshAvailableHTTPModels()
         refreshKey()
         let token = generation
         bootstrap = Task { [weak self] in
@@ -190,6 +210,7 @@ final class AgentSession {
         availableAgents = Self.configuredAgents(settings)
         customBaseURL = settings.customHTTPBaseURL
         customModelID = settings.customHTTPModel
+        refreshAvailableHTTPModels()
         if customWasSelected, let customModelID {
             updateSelection(OneShotCompletion.descriptor(customModelID, preset: "custom", model: customModelID).id)
         } else {
@@ -460,8 +481,14 @@ final class AgentSession {
         return result
     }
 
-    func selectModel(_ model: ModelDescriptor) {
+    func selectModel(_ model: ModelDescriptor, cwd: String? = nil) {
         guard activeTurn == nil, !changingModel else { return }
+        if let id = model.agentID, id != connectedAgent?.id, let cwd {
+            releaseProcess()
+            connection = .idle
+            connect(cwd: cwd, agentID: id, modelID: model.id)
+            return
+        }
         modelError = nil
         if model.backend == .http {
             updateSelection(model.id)
@@ -497,6 +524,7 @@ final class AgentSession {
         let key = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !key.isEmpty else { return }
         try secrets.save(account: account, secret: key)
+        refreshAvailableHTTPModels()
         refreshKey()
         NotificationCenter.default.post(name: .raioSettingsChanged, object: nil)
     }
@@ -515,6 +543,7 @@ final class AgentSession {
         try SettingsStore.save(settings, to: Self.settingsURL)
         customBaseURL = url
         customModelID = model
+        refreshAvailableHTTPModels()
         selectModel(OneShotCompletion.descriptor(model, preset: "custom", model: model))
         NotificationCenter.default.post(name: .raioSettingsChanged, object: nil)
     }
@@ -523,6 +552,13 @@ final class AgentSession {
         selectedModelID = id
         if let directory { registry.remember(id, projectDirectory: directory) }
         refreshKey()
+    }
+
+    private func refreshAvailableHTTPModels() {
+        configuredHTTPModels = registry.models.filter { model in
+            guard model.backend == .http, let preset = oneShot.preset(for: model) else { return false }
+            return (try? secrets.load(account: preset.keychainAccount))?.isEmpty == false
+        }
     }
 
     private func refreshKey() {
@@ -602,7 +638,8 @@ final class AgentSession {
     }
 
     private func startAgent(
-        _ candidate: AgentLaunchConfiguration, cwd: String, settings: RaioSettings, generation token: UUID
+        _ candidate: AgentLaunchConfiguration, cwd: String, settings: RaioSettings, generation token: UUID,
+        inventoryOnly: Bool = false
     ) async throws {
         let home = Self.home
         let inherited = ProcessInfo.processInfo.environment
@@ -634,6 +671,8 @@ final class AgentSession {
                 let pathHit = try? Self.resolveExecutable("opencode", path: path)
                 if let available = OpenCodeLocator.locate(pathHit: pathHit, home: home, fileExists: fileExists) {
                     executable = available.path
+                } else if inventoryOnly {
+                    throw ProcessTransportError.executableMissing("opencode")
                 } else {
                     executable = try await OpenCodeInstaller.shared.install(home: home)
                 }
@@ -677,19 +716,27 @@ final class AgentSession {
         do {
             let initialized = try await client.initialize(clientName: Raio.displayName, clientVersion: Raio.version)
             guard initialized.protocolVersion == 1 else { throw SessionError.version(initialized.protocolVersion) }
+            if inventoryOnly, let codex = client as? CodexAppServerClient {
+                let limits = try? await codex.planUsage()
+                guard !Task.isCancelled else { throw CancellationError() }
+                Self.inventory.limits = limits?.map {
+                    .init(id: $0.id, name: redactor.redact($0.name), plan: $0.plan.map(redactor.redact),
+                          durationMinutes: $0.durationMinutes, remainingPercent: $0.remainingPercent)
+                } ?? []
+            }
             session = try await client.newSession(cwd: cwd)
         } catch {
             if timedOut { throw SessionError.startTimeout }
             throw error
         }
-        let remembered = Self.preferences.lastModelID(projectDirectory: cwd)
+        let remembered = requestedModelID ?? (inventoryOnly ? nil : Self.preferences.lastModelID(projectDirectory: cwd))
         let preferred = session.modelIDs.first { pickerID(for: $0, agentID: candidate.id) == remembered }
             ?? (openCode ? "opencode/big-pickle" : nil)
         var selected = session.currentModelID
         var availableModels = session.modelIDs
         var names = session.modelNames
         var configID = session.modelConfigID
-        if let preferred, let id = configID, availableModels.contains(preferred), selected != preferred {
+        if !inventoryOnly, let preferred, let id = configID, availableModels.contains(preferred), selected != preferred {
             do {
                 let result = try await client.setModel(sessionID: session.sessionID, model: preferred, configID: id)
                 selected = result.currentModelID ?? preferred
@@ -708,6 +755,9 @@ final class AgentSession {
         modelConfigID = configID
         currentACPModelID = selected
         connection = .ready
+        Self.inventory.catalogs[candidate.id] = registry.models.filter { $0.backend != .http }
+        if !inventoryOnly, let requestedModelID { Self.preferences.setLastModelID(requestedModelID, projectDirectory: cwd) }
+        if inventoryOnly { return }
         if !isHTTP {
             selectedModelID = selected.map { pickerID(for: $0) }
                 ?? availableModels.first.map { pickerID(for: $0) }
@@ -720,6 +770,38 @@ final class AgentSession {
                 handle(event)
             }
         }
+    }
+
+    static func refreshInventory(onlyUndiscovered: Bool = false) async {
+        guard !inventory.loading else { return }
+        inventory.loading = true
+        defer { inventory.loading = false }
+        let settings = SettingsStore.load(from: settingsURL)
+        let candidates = configuredAgents(settings).filter {
+            !onlyUndiscovered || inventory.catalogs[$0.id] == nil
+        }
+        if !onlyUndiscovered { inventory.limits = [] }
+        await withTaskGroup(of: Void.self) { group in
+            for candidate in candidates {
+                group.addTask { await probeInventory(candidate, settings: settings) }
+            }
+        }
+    }
+
+    private static func probeInventory(_ candidate: AgentLaunchConfiguration, settings: RaioSettings) async {
+        let probe = AgentSession()
+        probe.connectedAgent = candidate
+        let token = probe.generation
+        do {
+            try await withTaskCancellationHandler {
+                try await probe.startAgent(candidate, cwd: home.path, settings: settings, generation: token, inventoryOnly: true)
+            } onCancel: {
+                Task { @MainActor in probe.releaseProcess() }
+            }
+        } catch {
+            if !Task.isCancelled { inventory.catalogs.removeValue(forKey: candidate.id) }
+        }
+        probe.releaseProcess()
     }
 
     static func configuredAgents(_ settings: RaioSettings) -> [AgentLaunchConfiguration] {

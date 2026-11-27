@@ -6,11 +6,18 @@ import RaioPalette
 import SwiftUI
 
 enum TerminalDialogRequest {
-    case models
+    case terminalActions(String?, at: CGPoint)
+    case selection(String, title: String)
     case providerKey(HTTPProviderPreset)
     case endpoint
-    case selection(String, title: String)
     case confirm(String, (Bool) -> Void)
+}
+
+enum PaneDirection {
+    case left, right, up, down
+
+    var vertical: Bool { self == .up || self == .down }
+    var leading: Bool { self == .left || self == .up }
 }
 
 @MainActor
@@ -18,6 +25,7 @@ enum TerminalDialogRequest {
 final class WindowSession {
     static let paletteIndex = PaletteIndex(support: RaioPaths.applicationSupport(home: FileManager.default.homeDirectoryForCurrentUser))
     private static weak var tabOrigin: NSWindow?
+    private static let focused = NSMapTable<NSWindow, WindowSession>.weakToWeakObjects()
     private static let windows = NSMapTable<NSView, WindowSession>.weakToWeakObjects()
 
     static var current: WindowSession? { forWindow(NSApp.keyWindow ?? NSApp.mainWindow) }
@@ -25,20 +33,29 @@ final class WindowSession {
     static func forWindow(_ window: NSWindow?) -> WindowSession? {
         let terminalViews = windows.keyEnumerator().allObjects.compactMap { $0 as? NSView }
         if let window {
-            guard let view = terminalViews.first(where: { $0.window === (window.sheetParent ?? window) }) else { return nil }
-            return windows.object(forKey: view)
+            let owner = window.sheetParent ?? window
+            return focused.object(forKey: owner) ?? terminalViews.first { $0.window === owner }.flatMap { windows.object(forKey: $0) }
         }
         let available = terminalViews.filter { $0.window?.isVisible == true }
         guard available.count == 1, let view = available.first else { return nil }
         return windows.object(forKey: view)
     }
 
+    let id = UUID()
+    let initialDirectory: String?
     let agent = AgentSession()
+
+    init(initialDirectory: String? = nil) { self.initialDirectory = initialDirectory }
+
+    func didFocus() {
+        if let window = (terminal as? NSView)?.window { Self.focused.setObject(self, forKey: window) }
+    }
     let blocks = CommandBlockCapture()
     var commitRequest: CommitDraftRequest?
     private(set) var dialog: TerminalDialogRequest?
     var hasDialog: Bool { dialog != nil || commitRequest != nil }
     var panelVisible = false
+    var modelPickerVisible = false
     var paletteVisible = false
     var paletteFilesOnly = false
     var paletteQuery = ""
@@ -47,6 +64,10 @@ final class WindowSession {
     var terminalAppearance = TerminalAppearance()
     private var dismissedFailure: UUID?
     private var promptDirectory: String?
+    @ObservationIgnored var newWindow: (() -> Void)?
+    @ObservationIgnored var openSettings: (() -> Void)?
+    @ObservationIgnored var split: ((PaneDirection) -> Void)?
+    @ObservationIgnored var closePane: (() -> Bool)?
     @ObservationIgnored var newTab: (() -> Void)?
     @ObservationIgnored private var saveDirectory: Task<Void, Never>?
     @ObservationIgnored weak var terminal: (any TerminalSurface)?
@@ -127,6 +148,7 @@ final class WindowSession {
 
     func togglePanel() {
         if panelVisible {
+            modelPickerVisible = false
             panelVisible = false
             DispatchQueue.main.async { [weak self] in self?.terminal?.focus() }
         } else {
@@ -149,12 +171,105 @@ final class WindowSession {
     }
 }
 
+private indirect enum Pane {
+    case terminal(WindowSession)
+    case split(Pane, Pane, below: Bool)
+
+    func replacing(_ session: WindowSession, with replacement: Pane) -> Pane {
+        switch self {
+        case .terminal(let current): return current === session ? replacement : self
+        case .split(let first, let second, let below):
+            return .split(first.replacing(session, with: replacement), second.replacing(session, with: replacement), below: below)
+        }
+    }
+
+    func removing(_ session: WindowSession) -> Pane? {
+        switch self {
+        case .terminal(let current): return current === session ? nil : self
+        case .split(let first, let second, let below):
+            let left = first.removing(session)
+            let right = second.removing(session)
+            if let left, let right { return .split(left, right, below: below) }
+            return left ?? right
+        }
+    }
+
+    struct Placement: Identifiable {
+        let session: WindowSession
+        let frame: CGRect
+        var id: UUID { session.id }
+    }
+
+    func placements(in frame: CGRect) -> [Placement] {
+        switch self {
+        case .terminal(let session): return [Placement(session: session, frame: frame)]
+        case .split(let first, let second, let below):
+            let width = below ? frame.width : max(0, (frame.width - 1) / 2)
+            let height = below ? max(0, (frame.height - 1) / 2) : frame.height
+            let leading = CGRect(x: frame.minX, y: frame.minY, width: width, height: height)
+            let trailing = leading.offsetBy(dx: below ? 0 : width + 1, dy: below ? height + 1 : 0)
+            return first.placements(in: leading) + second.placements(in: trailing)
+        }
+    }
+}
+
+@MainActor
+@Observable
+private final class TerminalLayout {
+    private(set) var root = Pane.terminal(WindowSession())
+
+    func split(_ session: WindowSession, direction: PaneDirection) {
+        let original = Pane.terminal(session)
+        let next = Pane.terminal(WindowSession(initialDirectory: session.workingDirectory))
+        let split = direction.leading ? Pane.split(next, original, below: direction.vertical)
+            : Pane.split(original, next, below: direction.vertical)
+        root = root.replacing(session, with: split)
+    }
+
+    func close(_ session: WindowSession) -> Bool {
+        guard let remaining = root.removing(session) else { return false }
+        root = remaining
+        let next = remaining.placements(in: .zero).first?.session
+        DispatchQueue.main.async { next?.terminal?.focus() }
+        return true
+    }
+}
+
 private struct TerminalWindow: View {
-    @State private var session = WindowSession()
+    @State private var layout = TerminalLayout()
+    @Environment(\.openSettings) private var openSettings
 
     var body: some View {
-        MainWindowView()
-            .environment(session)
+        GeometryReader { geometry in
+            let placements = layout.root.placements(in: CGRect(origin: .zero, size: geometry.size))
+            ZStack(alignment: .topLeading) {
+                (placements.first?.session.terminalAppearance.foreground ?? .gray).opacity(0.30)
+                // Stable leaf IDs keep the existing Ghostty views and PTYs alive as the layout changes.
+                ForEach(placements) { placement in
+                    let session = placement.session
+                    MainWindowView()
+                        .environment(session)
+                        .frame(width: placement.frame.width, height: placement.frame.height)
+                        .clipped()
+                        .offset(x: placement.frame.minX, y: placement.frame.minY)
+                        .onAppear {
+                            session.openSettings = { openSettings() }
+                            session.split = { [weak layout, weak session] direction in
+                                if let session { layout?.split(session, direction: direction) }
+                            }
+                            session.closePane = { [weak layout, weak session] in
+                                guard let session else { return false }
+                                return layout?.close(session) == true
+                            }
+                        }
+                        .onDisappear {
+                            session.split = nil
+                            session.closePane = nil
+                        }
+                }
+            }
+        }
+        .frame(minWidth: 840, minHeight: 520)
     }
 }
 
@@ -163,7 +278,12 @@ enum RaioShortcut: String {
     case ask = "k"
     case palette = "p"
     case fileSearch = "o"
-    case agentMode
+    case agentMode = "a"
+    case settings = "s"
+    case window = "n"
+    case tab = "t"
+    case splitRight = "d"
+    case splitDown
     case failedCommand
 
     init?(event: NSEvent) {
@@ -176,8 +296,17 @@ enum RaioShortcut: String {
             }
             return
         }
-        guard modifiers == .command, let key = event.charactersIgnoringModifiers?.lowercased() else { return nil }
-        self.init(rawValue: key)
+        guard let key = event.charactersIgnoringModifiers?.lowercased() else { return nil }
+        if modifiers == [.command, .shift] {
+            switch key {
+            case "a": self = .failedCommand
+            case "d": self = .splitDown
+            default: return nil
+            }
+        } else {
+            guard modifiers == .command else { return nil }
+            self.init(rawValue: key)
+        }
     }
 
     @MainActor
@@ -188,17 +317,25 @@ enum RaioShortcut: String {
         case .failedCommand: session.askAboutFailure()
         case .palette: session.togglePalette()
         case .fileSearch: session.togglePalette(filesOnly: true)
+        case .settings: session.openSettings?()
+        case .window: session.newWindow?()
+        case .tab: session.newTab?()
+        case .splitRight: session.split?(.right)
+        case .splitDown: session.split?(.down)
         }
     }
 }
 
 private struct RaioCommands: Commands {
     var body: some Commands {
+        CommandGroup(replacing: .appSettings) {
+            SettingsLink { Text("Settings…") }
+                .keyboardShortcut("s", modifiers: .command)
+        }
         CommandMenu("Raio") {
             Button("Toggle Agent") { perform(.agent) }
                 .keyboardShortcut("l", modifiers: .command)
-            Button("Ask Agent") { perform(.ask) }
-                .keyboardShortcut("k", modifiers: .command)
+            Button("Ask AI") { perform(.ask) }
             Button("Quick Open") { perform(.palette) }
                 .keyboardShortcut("p", modifiers: .command)
             Button("Find File") { perform(.fileSearch) }

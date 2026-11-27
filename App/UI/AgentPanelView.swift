@@ -36,7 +36,10 @@ struct AgentPanelView: View {
             inputFocused = true
         }
         .onReceive(NotificationCenter.default.publisher(for: .raioSettingsChanged)) { _ in agent.refreshSettings() }
-        .onExitCommand { session.togglePanel() }
+        .onExitCommand {
+            if session.modelPickerVisible { session.modelPickerVisible = false }
+            else { session.togglePanel() }
+        }
 
     }
 

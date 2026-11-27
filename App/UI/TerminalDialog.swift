@@ -5,15 +5,30 @@ struct TerminalActionStyle: ButtonStyle {
     @Environment(\.isEnabled) private var enabled
 
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .padding(.horizontal, 9)
-            .padding(.vertical, 6)
-            .background(.foreground.opacity(configuration.isPressed ? 0.18 : 0.07))
-            .overlay { Rectangle().strokeBorder(.foreground.opacity(0.20)) }
-            .contentShape(Rectangle())
-            .opacity(enabled ? 1 : 0.45)
-            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.13), value: configuration.isPressed)
+        ActionLabel(configuration: configuration, enabled: enabled, reduceMotion: reduceMotion)
+    }
+
+    private struct ActionLabel: View {
+        let configuration: Configuration
+        let enabled: Bool
+        let reduceMotion: Bool
+        @State private var hovered = false
+
+        var body: some View {
+            let shape = RoundedRectangle(cornerRadius: 6)
+            let fill = configuration.isPressed ? 0.20 : (hovered && enabled ? 0.13 : 0.07)
+            configuration.label
+                .padding(.horizontal, 9)
+                .padding(.vertical, 6)
+                .background(.foreground.opacity(fill), in: shape)
+                .overlay { shape.strokeBorder(.foreground.opacity(hovered && enabled ? 0.19 : 0.10)) }
+                .contentShape(shape)
+                .onHover { hovered = $0 }
+                .opacity(enabled ? 1 : 0.45)
+                .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.13), value: configuration.isPressed)
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.13), value: hovered)
+        }
     }
 }
 
@@ -38,7 +53,8 @@ struct TerminalDialog<Content: View>: View {
                 content()
             }
             .padding(20)
-            .frame(width: 455)
+            .frame(maxWidth: 455)
+            .padding(.horizontal, 12)
             .background(appearance.background)
             .overlay { Rectangle().strokeBorder(appearance.foreground.opacity(0.25)) }
             .shadow(color: .black.opacity(0.35), radius: 20, y: 5)

@@ -54,6 +54,51 @@ public actor CodexAppServerClient: LocalAgentClient {
         return ACPInitializeResult(protocolVersion: 1)
     }
 
+    public struct PlanUsage: Equatable, Identifiable, Sendable {
+        public let id: String
+        public let name: String
+        public let plan: String?
+        public let durationMinutes: Int?
+        public let remainingPercent: Double
+
+        public init(id: String, name: String, plan: String?, durationMinutes: Int?, remainingPercent: Double) {
+            self.id = id
+            self.name = name
+            self.plan = plan
+            self.durationMinutes = durationMinutes
+            self.remainingPercent = remainingPercent
+        }
+    }
+
+    public func planUsage() async throws -> [PlanUsage] {
+        Self.decodePlanUsage(try await request("account/rateLimits/read", [:]))
+    }
+
+    static func decodePlanUsage(_ response: JSONValue) -> [PlanUsage] {
+        var buckets = response["rateLimitsByLimitId"]?.object ?? [:]
+        if buckets.isEmpty, let legacy = response["rateLimits"], legacy.object != nil {
+            buckets[legacy["limitId"]?.string ?? "codex"] = legacy
+        }
+        return buckets.keys.sorted().flatMap { key in
+            let bucket = buckets[key]
+            let name = bucket["limitName"]?.string ?? (key == "codex" ? "Codex" : key)
+            return ["primary", "secondary"].compactMap { window -> PlanUsage? in
+                let limit = bucket[window]
+                let used: Double
+                switch limit["usedPercent"] {
+                case .int(let value): used = Double(value)
+                case .double(let value): used = value
+                default: return nil
+                }
+                guard used.isFinite else { return nil }
+                return PlanUsage(
+                    id: key + "/" + window, name: name, plan: bucket["planType"]?.string,
+                    durationMinutes: limit["windowDurationMins"]?.int, remainingPercent: 100 - min(max(used, 0), 100)
+                )
+            }
+        }
+    }
+
     public func newSession(cwd: String) async throws -> ACPNewSessionResult {
         let listed = try? await request("model/list", ["limit": .int(100)])
         for item in listed?["data"]?.array ?? [] where item["hidden"]?.bool != true {

@@ -5,6 +5,26 @@ import RaioCore
 @testable import RaioSecrets
 
 final class AgentTests: XCTestCase {
+    func testCodexPlanUsageUsesReportedWindowsAndIgnoresUnknownValues() throws {
+        let response = Data("""
+        {"rateLimits":{"primary":{"usedPercent":99}},
+         "rateLimitsByLimitId":{
+           "codex":{"limitName":"Codex","planType":"plus",
+                    "primary":{"usedPercent":22.5,"windowDurationMins":300},
+                    "secondary":{"usedPercent":104,"windowDurationMins":10080}},
+           "unknown":{"primary":{"usedPercent":null},"secondary":null}}}
+        """.utf8)
+        let windows = CodexAppServerClient.decodePlanUsage(try JSONDecoder().decode(JSONValue.self, from: response))
+        XCTAssertEqual(windows, [
+            .init(id: "codex/primary", name: "Codex", plan: "plus", durationMinutes: 300, remainingPercent: 77.5),
+            .init(id: "codex/secondary", name: "Codex", plan: "plus", durationMinutes: 10080, remainingPercent: 0),
+        ])
+        let legacy = Data(#"{"rateLimits":{"primary":{"usedPercent":-1}},"rateLimitsByLimitId":null}"#.utf8)
+        XCTAssertEqual(CodexAppServerClient.decodePlanUsage(try JSONDecoder().decode(JSONValue.self, from: legacy)), [
+            .init(id: "codex/primary", name: "Codex", plan: nil, durationMinutes: nil, remainingPercent: 100),
+        ])
+    }
+
     func testCommandCompletionUsesBoundedRedactedContext() throws {
         let redactor = SecretRedactor(extraLiterals: ["test-private-value"])
         let commands = [
