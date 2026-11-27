@@ -43,6 +43,7 @@ final class GhosttyTerminalSurface: NSView, TerminalSurface, @MainActor NSTextIn
     private var marked = ""
     private var markedSelection = NSRange(location: NSNotFound, length: 0)
     private var keyText: String?
+    private var pendingCompletionClick: (event: NSEvent, suggestion: TerminalAutocomplete.Suggestion)?
 
     override var acceptsFirstResponder: Bool { true }
     override var isFlipped: Bool { true }
@@ -491,14 +492,86 @@ final class GhosttyTerminalSurface: NSView, TerminalSurface, @MainActor NSTextIn
     override func mouseExited(with event: NSEvent) {
         if let surface { ghostty_surface_mouse_pos(surface, -1, -1, Self.mods(event.modifierFlags)) }
     }
-    override func mouseDragged(with event: NSEvent) { mousePosition(event) }
+    override func mouseDragged(with event: NSEvent) {
+        if let click = pendingCompletionClick {
+            pendingCompletionClick = nil
+            mouseButton(click.event, GHOSTTY_MOUSE_PRESS, GHOSTTY_MOUSE_LEFT)
+        }
+        mousePosition(event)
+    }
     override func rightMouseDragged(with event: NSEvent) { mousePosition(event) }
     override func otherMouseDragged(with event: NSEvent) { mousePosition(event) }
     override func mouseDown(with event: NSEvent) {
         focus()
+        let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
+        if event.clickCount == 1, modifiers.isEmpty, let suggestion = completion(at: event.locationInWindow) {
+            pendingCompletionClick = (event, suggestion)
+            return
+        }
         mouseButton(event, GHOSTTY_MOUSE_PRESS, GHOSTTY_MOUSE_LEFT)
     }
-    override func mouseUp(with event: NSEvent) { mouseButton(event, GHOSTTY_MOUSE_RELEASE, GHOSTTY_MOUSE_LEFT) }
+
+    override func mouseUp(with event: NSEvent) {
+        if let click = pendingCompletionClick {
+            pendingCompletionClick = nil
+            if completion(at: event.locationInWindow) == click.suggestion, acceptCompletion() { return }
+            mouseButton(click.event, GHOSTTY_MOUSE_PRESS, GHOSTTY_MOUSE_LEFT)
+        }
+        mouseButton(event, GHOSTTY_MOUSE_RELEASE, GHOSTTY_MOUSE_LEFT)
+    }
+
+    private func completion(at windowPoint: CGPoint) -> TerminalAutocomplete.Suggestion? {
+        guard terminalFocused, !hasMarkedText(), let surface, !ghostty_surface_mouse_captured(surface),
+              let detector = promptDetector, detector.isAtPrompt, let suggestion = autocomplete.suggestion,
+              detector.input == suggestion.prefix, detector.visibleSuffix == suggestion.suffix
+        else { return nil }
+
+        let size = ghostty_surface_size(surface)
+        let cell = convertFromBacking(CGSize(width: Int(size.cell_width_px), height: Int(size.cell_height_px)))
+        guard cell.width > 0, cell.height > 0 else { return nil }
+
+        func screenPoint(_ x: UInt32, _ y: UInt32, tag: ghostty_point_tag_e = GHOSTTY_POINT_VIEWPORT) -> ghostty_point_s {
+            ghostty_point_s(tag: tag, coord: GHOSTTY_POINT_COORD_EXACT, x: x, y: y)
+        }
+
+        let origin = screenPoint(0, 0)
+        guard let grid = screenText(surface, from: origin, through: origin) else { return nil }
+        var cursorX = 0.0, cursorBottom = 0.0, imeWidth = 0.0, imeHeight = 0.0
+        ghostty_surface_ime_point(surface, &cursorX, &cursorBottom, &imeWidth, &imeHeight)
+
+        // Ghostty reports the cursor cell's horizontal midpoint and bottom, but text positions use the baseline.
+        let column = ((cursorX - grid.x) / cell.width - 0.5).rounded()
+        let row = floor((cursorBottom - grid.baseline) / cell.height)
+        let point = convert(windowPoint, from: nil)
+        let hitColumn = floor((point.x - grid.x) / cell.width)
+        let hitRow = row + floor((point.y - (cursorBottom - cell.height)) / cell.height)
+        guard column >= 0, column < CGFloat(size.columns), row >= 0, row < CGFloat(size.rows),
+              hitColumn >= 0, hitColumn < CGFloat(size.columns), hitRow >= row, hitRow < CGFloat(size.rows),
+              hitRow != row || hitColumn >= column
+        else { return nil }
+
+        let start = screenPoint(UInt32(column), UInt32(row), tag: GHOSTTY_POINT_ACTIVE)
+        let end = screenPoint(UInt32(hitColumn), UInt32(hitRow))
+        let expectedStart = UInt32(row) * UInt32(size.columns) + UInt32(column)
+        // Verify the actual rendered cells, including wraps and wide characters, before consuming a click.
+        guard let rendered = screenText(surface, from: start, through: end), rendered.offset == expectedStart,
+              !rendered.text.isEmpty, suggestion.suffix.hasPrefix(rendered.text),
+              let clickedCell = screenText(surface, from: end, through: end), !clickedCell.text.isEmpty
+        else { return nil }
+        return suggestion
+    }
+
+    private func screenText(
+        _ surface: ghostty_surface_t, from start: ghostty_point_s, through end: ghostty_point_s
+    ) -> (text: String, x: CGFloat, baseline: CGFloat, offset: UInt32)? {
+        var value = ghostty_text_s()
+        let selection = ghostty_selection_s(top_left: start, bottom_right: end, rectangle: false)
+        guard ghostty_surface_read_text(surface, selection, &value) else { return nil }
+        defer { ghostty_surface_free_text(surface, &value) }
+        guard value.tl_px_x >= 0, value.tl_px_y >= 0, let text = value.text else { return nil }
+        let bytes = UnsafeRawBufferPointer(start: text, count: Int(value.text_len))
+        return (String(decoding: bytes, as: UTF8.self), CGFloat(value.tl_px_x), CGFloat(value.tl_px_y), value.offset_start)
+    }
     override func rightMouseDown(with event: NSEvent) {
         if let surface, !ghostty_surface_mouse_captured(surface) {
             focus()

@@ -1,6 +1,6 @@
 # Autocomplete
 
-A single dimmed suggestion appears inline after the shell cursor. Accept it with Right Arrow, Control+F, or Tab. Acceptance inserts text at the shell prompt for review. Escape dismisses the current suggestion.
+A single dimmed suggestion appears inline after the shell cursor. Click the dimmed suggestion or accept it with Right Arrow, Control+F, or Tab. Acceptance inserts text at the shell prompt for review. Escape dismisses the current suggestion.
 
 ## When it is allowed to appear
 
