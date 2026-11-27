@@ -29,6 +29,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                         return true
                     }
                 }
+                if session.paletteVisible, !session.hasDialog, session.paletteKeyDown?(event) == true { return true }
                 guard let shortcut = RaioShortcut(event: event), !session.hasDialog else { return false }
                 if shortcut == .failedCommand {
                     guard session.latestFailure != nil, !session.paletteVisible else { return false }

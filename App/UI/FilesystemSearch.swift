@@ -20,7 +20,7 @@ enum FilesystemSearch {
         let search = NSMetadataQuery()
         search.notificationBatchingInterval = 0.05
         search.searchScopes = [NSMetadataQueryIndexedLocalComputerScope]
-        search.predicate = NSPredicate(format: "%K CONTAINS[cd] %@ AND %K == %@", NSMetadataItemFSNameKey, query, NSMetadataItemContentTypeKey, "public.folder")
+        search.predicate = NSPredicate(format: "%K CONTAINS[cd] %@ AND %K == %@", NSMetadataItemFSNameKey, query, NSMetadataItemContentTypeTreeKey, "public.folder")
         guard search.start() else { return [] }
         defer { search.stop() }
         for _ in 0 ..< 12 {
@@ -42,6 +42,16 @@ enum FilesystemSearch {
         }.value
     }
 
+    static func children(of directory: URL, matching query: String) -> [PaletteItem] {
+        let children = (try? FileManager.default.contentsOfDirectory(
+            at: directory, includingPropertiesForKeys: [.isDirectoryKey, .isPackageKey],
+            options: [.skipsHiddenFiles]
+        )) ?? []
+        let sorted = children.sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
+        if query.isEmpty { return Array(sorted.lazy.compactMap(item).prefix(50)) }
+        return PaletteSearch(limit: 40).search(query: query, items: sorted.compactMap(item))
+    }
+
     private static func paths(_ query: String, cwd: String) -> [PaletteItem] {
         let expanded = (query as NSString).expandingTildeInPath
         let base = URL(fileURLWithPath: cwd, isDirectory: true)
@@ -58,7 +68,7 @@ enum FilesystemSearch {
     }
 
     private static func item(_ url: URL) -> PaletteItem? {
-        guard let properties = try? url.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey]),
+        guard let properties = try? url.resolvingSymlinksInPath().resourceValues(forKeys: [.isDirectoryKey, .isPackageKey]),
               properties.isDirectory == true, properties.isPackage != true
         else { return nil }
         return PaletteItem(

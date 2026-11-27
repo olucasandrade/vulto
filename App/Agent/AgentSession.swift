@@ -73,10 +73,6 @@ final class AgentSession {
     @Observable @MainActor
     final class Inventory {
         var catalogs: [String: [ModelDescriptor]] = [:]
-        var connected: [String: String] = [:]
-        var signedInWithoutSession: [String: String] = [:]
-        var limits: [CodexAppServerClient.PlanUsage] = []
-        var openCodeGoLimits: [ProviderPlanUsage] = []
         var loading = false
     }
 
@@ -230,13 +226,25 @@ final class AgentSession {
     }
 
     @discardableResult
-    func send(_ draft: String, display: String? = nil, includeAttachments: Bool = true) -> UUID? {
+    func send(
+        _ draft: String, display: String? = nil, includeAttachments: Bool = true,
+        terminalContext: (cwd: String, capture: CommandBlockCapture)? = nil
+    ) -> UUID? {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard maySend, !text.isEmpty else { return nil }
         let id = UUID()
         let token = generation
         redactor = promptRedactor()
-        let context = includeAttachments ? attachments.map(\.text) : []
+        if let terminalContext {
+            redactor = terminalContext.capture.includingShellSecrets(redactor)
+        }
+        var context = includeAttachments ? attachments.map(\.text) : []
+        let attachmentCount = context.count
+        if let terminalContext {
+            context.insert(RedactingPrompt.terminalContext(
+                cwd: terminalContext.cwd, blocks: terminalContext.capture.blocks, redactor: redactor
+            ), at: 0)
+        }
         let body = RedactingPrompt.make(text: text, attachments: context, redactor: redactor)
         guard let prompt = body.messages.first?.content else { return nil }
         let outgoingContext = body.messages.dropFirst().map(\.content)
@@ -247,9 +255,12 @@ final class AgentSession {
         activeTurn = id
         replyBuffer = ""
         thoughtsBuffer = ""
-        turns.append(Turn(id: id, prompt: display ?? prompt, attachmentCount: outgoingContext.count))
+        turns.append(Turn(id: id, prompt: display ?? prompt, attachmentCount: attachmentCount))
         if let model = selectedModel, model.backend == .http {
-            sendHTTP(model, messages: body.messages, generation: token)
+            let instructions = terminalContext == nil ? [] : [
+                ChatMessage(role: "system", content: RedactingPrompt.terminalChatInstructions),
+            ]
+            sendHTTP(model, messages: instructions + body.messages, generation: token)
             return id
         }
         guard let client, let sessionID else {
@@ -257,9 +268,10 @@ final class AgentSession {
             return nil
         }
         if let model = selectedModel { Self.recordUsage(model, agentName: agentName) }
+        let localPrompt = terminalContext == nil ? prompt : RedactingPrompt.terminalChatInstructions + "\n\nUser request:\n" + prompt
         Task { [weak self] in
             do {
-                _ = try await client.prompt(sessionID: sessionID, text: prompt, attachments: outgoingContext, turnID: id)
+                _ = try await client.prompt(sessionID: sessionID, text: localPrompt, attachments: outgoingContext, turnID: id)
             } catch {
                 guard let self, generation == token else { return }
                 fail(error)
@@ -728,14 +740,6 @@ final class AgentSession {
         do {
             let initialized = try await client.initialize(clientName: Raio.displayName, clientVersion: Raio.version)
             guard initialized.protocolVersion == 1 else { throw SessionError.version(initialized.protocolVersion) }
-            if inventoryOnly, let codex = client as? CodexAppServerClient {
-                let limits = try? await codex.planUsage()
-                guard !Task.isCancelled else { throw CancellationError() }
-                Self.inventory.limits = limits?.map {
-                    .init(id: $0.id, name: redactor.redact($0.name), plan: $0.plan.map(redactor.redact),
-                          durationMinutes: $0.durationMinutes, remainingPercent: $0.remainingPercent)
-                } ?? []
-            }
             session = try await client.newSession(cwd: cwd)
         } catch {
             if timedOut { throw SessionError.startTimeout }
@@ -768,8 +772,6 @@ final class AgentSession {
         currentACPModelID = selected
         connection = .ready
         if candidate.id != "claude-print" {
-            Self.inventory.connected[candidate.id] = candidate.name
-            Self.inventory.signedInWithoutSession.removeValue(forKey: candidate.id)
             Self.inventory.catalogs[candidate.id] = registry.models.filter {
                 $0.backend != .http && !$0.id.hasPrefix("acp-default/")
             }
@@ -790,32 +792,15 @@ final class AgentSession {
         }
     }
 
-    static func refreshInventory(onlyUndiscovered: Bool = false) async {
+    static func refreshInventory() async {
         guard !inventory.loading else { return }
         inventory.loading = true
         defer { inventory.loading = false }
         let settings = SettingsStore.load(from: settingsURL)
         let candidates = configuredAgents(settings).filter {
-            $0.id != "claude-print" && (!onlyUndiscovered || inventory.catalogs[$0.id] == nil)
-        }
-        if !onlyUndiscovered {
-            let ids = Set(candidates.map(\.id))
-            inventory.limits = []
-            inventory.openCodeGoLimits = []
-            inventory.connected = inventory.connected.filter { ids.contains($0.key) }
-            inventory.catalogs = inventory.catalogs.filter { ids.contains($0.key) }
-            inventory.signedInWithoutSession = [:]
+            $0.id != "claude-print" && inventory.catalogs[$0.id] == nil
         }
         await withTaskGroup(of: Void.self) { group in
-            if !onlyUndiscovered, let preset = HTTPPresets.named("opencode") {
-                group.addTask {
-                    let provider = HTTPProvider(preset: preset, secrets: KeychainSecretStore())
-                    let limits = try? await provider.openCodeGoUsage()
-                    if !Task.isCancelled {
-                        await MainActor.run { inventory.openCodeGoLimits = limits ?? [] }
-                    }
-                }
-            }
             for candidate in candidates {
                 group.addTask { await probeInventory(candidate, settings: settings) }
             }
@@ -833,49 +818,9 @@ final class AgentSession {
                 Task { @MainActor in probe.releaseProcess() }
             }
         } catch {
-            probe.releaseProcess()
-            guard !Task.isCancelled else { return }
-            inventory.catalogs.removeValue(forKey: candidate.id)
-            inventory.connected.removeValue(forKey: candidate.id)
-            inventory.signedInWithoutSession.removeValue(forKey: candidate.id)
-            if candidate.id == "cursor", await cursorIsSignedIn(candidate, redactor: probe.promptRedactor()), !Task.isCancelled {
-                inventory.signedInWithoutSession[candidate.id] = candidate.name
-            }
-            return
+            if !Task.isCancelled { inventory.catalogs.removeValue(forKey: candidate.id) }
         }
         probe.releaseProcess()
-    }
-
-    private static func cursorIsSignedIn(_ candidate: AgentLaunchConfiguration, redactor: SecretRedactor) async -> Bool {
-        guard let executable = try? resolveExecutable(candidate.executable, path: agentSearchPath) else { return false }
-        let transport = ProcessTransport(
-            executable: executable, arguments: ["status", "--format", "json"],
-            environment: ["HOME": home.path, "PATH": agentSearchPath], workingDirectory: home,
-            inheritEnvironment: false, redactor: redactor, wireFormat: .commandJSON
-        )
-        let result = await withTaskCancellationHandler {
-            await withTaskGroup(of: Bool.self) { group in
-                group.addTask {
-                    do {
-                        try Task.checkCancellation()
-                        try await transport.start()
-                        return try await transport.receiveNext().result?["isAuthenticated"]?.bool == true
-                    } catch { return false }
-                }
-                group.addTask {
-                    do { try await Task.sleep(for: .seconds(5)) } catch { return false }
-                    await transport.stop()
-                    return false
-                }
-                let first = await group.next() ?? false
-                group.cancelAll()
-                return first
-            }
-        } onCancel: {
-            Task { await transport.stop() }
-        }
-        await transport.stop()
-        return result
     }
 
     static func configuredAgents(_ settings: RaioSettings) -> [AgentLaunchConfiguration] {

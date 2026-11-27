@@ -107,6 +107,11 @@ final class PromptDetector {
         sendFrame("replace", prefix: suggestion.prefix, text: suggestion.command)
     }
 
+    func insertCommand(_ command: String) -> Bool {
+        guard isAtPrompt, let input else { return false }
+        return sendFrame("insert", prefix: input, text: command)
+    }
+
     private func sendFrame(_ action: String, prefix: String, text: String) -> Bool {
         let frame = "\(promptNumber)\t\(action)\t\(prefix)\t\(text)\n"
         let limit = fpathconf(suggestionDescriptor, _PC_PIPE_BUF)

@@ -65,6 +65,7 @@ final class WindowSession {
     var terminalAppearance = TerminalAppearance()
     private var dismissedFailure: UUID?
     private var promptDirectory: String?
+    @ObservationIgnored var paletteKeyDown: ((NSEvent) -> Bool)?
     @ObservationIgnored var newWindow: (() -> Void)?
     @ObservationIgnored var openSettings: (() -> Void)?
     @ObservationIgnored var split: ((PaneDirection) -> Void)?
@@ -74,7 +75,7 @@ final class WindowSession {
     @ObservationIgnored weak var terminal: (any TerminalSurface)?
 
     var workingDirectory: String {
-        terminal?.workingDirectory ?? FileManager.default.homeDirectoryForCurrentUser.path
+        promptDirectory ?? terminal?.workingDirectory ?? FileManager.default.homeDirectoryForCurrentUser.path
     }
 
     func attachTerminal(_ view: NSView & TerminalSurface) {
@@ -144,6 +145,7 @@ final class WindowSession {
         dialog = nil
         if case .confirm(_, let completion) = previous { completion(approved) }
         if restoreFocus {
+            if let terminal = terminal as? NSView, terminal.window?.firstResponder === terminal { return }
             if panelVisible { agentFocus += 1 }
             else { DispatchQueue.main.async { [weak self] in self?.terminal?.focus() } }
         }

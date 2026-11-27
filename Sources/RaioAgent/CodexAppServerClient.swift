@@ -94,6 +94,7 @@ public actor CodexAppServerClient: LocalAgentClient {
         }
         let result = try await request("thread/start", [
             "cwd": .string(cwd), "approvalPolicy": .string("on-request"), "sandbox": .string("read-only"),
+            "approvalsReviewer": .string("user"),
         ])
         guard let id = result["thread"]?["id"]?.string else {
             throw ACPDecodeError.malformed("Codex did not return a thread ID.")

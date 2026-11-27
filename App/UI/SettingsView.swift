@@ -15,14 +15,12 @@ struct SettingsView: View {
         case general = "General"
         case appearance = "Appearance"
         case connections = "AI Connections"
-        case usage = "Usage"
 
         var icon: String {
             switch self {
             case .general: "slider.horizontal.3"
             case .appearance: "circle.lefthalf.filled"
             case .connections: "point.3.connected.trianglepath.dotted"
-            case .usage: "chart.bar"
             }
         }
     }
@@ -43,7 +41,6 @@ struct SettingsView: View {
     @State private var editingEndpoint = false
     @State private var status: String?
     @State private var editingAgent: AgentLaunchConfiguration?
-    @State private var inventoryRefresh = UUID()
 
     var body: some View {
         HStack(spacing: 0) {
@@ -89,7 +86,6 @@ struct SettingsView: View {
                         case .general: generalTab
                         case .appearance: appearanceTab
                         case .connections: connectionsTab
-                        case .usage: usageTab
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -117,6 +113,14 @@ struct SettingsView: View {
         .frame(width: 735, height: 565)
         .disabled(showingDialog)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.13), value: page)
+        .background {
+            WindowEscapeHandler { window in
+                guard !showingDialog else { return false }
+                window.close()
+                return true
+            }
+            .frame(width: 0, height: 0)
+        }
         .overlay { settingsDialog }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: showingDialog)
         .onAppear {
@@ -247,62 +251,6 @@ struct SettingsView: View {
                     .foregroundStyle(muted)
             }
         }
-    }
-
-    private var usageTab: some View {
-        VStack(alignment: .leading, spacing: 26) {
-            settingsGroup("Plan Usage") {
-                ForEach(AgentSession.inventory.limits + AgentSession.inventory.openCodeGoLimits) { limit in
-                    let plan = limit.plan.map { " · " + $0.capitalized } ?? ""
-                    LabeledContent(limit.name + plan + windowLabel(limit.durationMinutes)) {
-                        Text(limit.remainingPercent.formatted(.number.precision(.fractionLength(0 ... 1))) + "% remaining")
-                    }
-                }
-                let providers = AgentSession.inventory.connected.merging(AgentSession.inventory.signedInWithoutSession) { ready, _ in ready }
-                ForEach(providers.keys.sorted(), id: \.self) { id in
-                    if let name = providers[id], id != "codex" || AgentSession.inventory.limits.isEmpty {
-                        if id != "opencode" || AgentSession.inventory.openCodeGoLimits.isEmpty {
-                            LabeledContent(name, value: providerUsageDetail(id))
-                        }
-                    }
-                }
-                if AgentSession.inventory.loading {
-                    TerminalProgress(label: "Checking local connections…").foregroundStyle(muted)
-                } else if providers.isEmpty && AgentSession.inventory.openCodeGoLimits.isEmpty {
-                    Text("No connected plan reports remaining usage.").foregroundStyle(muted)
-                }
-                Button("Refresh", systemImage: "arrow.clockwise") { inventoryRefresh = UUID() }
-                    .disabled(AgentSession.inventory.loading)
-            }
-            settingsGroup("Available Models") {
-                let models = settingsAgent.availableModels.sorted { $0.displayName.localizedStandardCompare($1.displayName) == .orderedAscending }
-                ForEach(models) { model in
-                    let source = model.presetID.flatMap(HTTPPresets.named)?.displayName
-                        ?? settingsAgent.availableAgents.first(where: { $0.id == model.agentID })?.name
-                        ?? "Custom"
-                    LabeledContent(model.displayName, value: source)
-                }
-                if models.isEmpty && !AgentSession.inventory.loading {
-                    Text("No models found. Check AI Connections.").foregroundStyle(muted)
-                }
-            }
-        }
-        .task(id: inventoryRefresh) { await AgentSession.refreshInventory() }
-    }
-
-    private func providerUsageDetail(_ id: String) -> String {
-        switch id {
-        case "antigravity", "kimi": "Quota in /usage"
-        case "cursor": AgentSession.inventory.signedInWithoutSession[id] == nil ? "Quota in Cursor settings" : "Signed in · quota in Cursor settings"
-        default: "Quota unavailable"
-        }
-    }
-
-    private func windowLabel(_ minutes: Int?) -> String {
-        guard let minutes, minutes > 0 else { return "" }
-        if minutes.isMultiple(of: 1_440) { return " · \(minutes / 1_440)d" }
-        if minutes.isMultiple(of: 60) { return " · \(minutes / 60)h" }
-        return " · \(minutes)m"
     }
 
     private var appearanceTab: some View {

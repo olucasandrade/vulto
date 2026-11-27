@@ -303,3 +303,11 @@ Example of a Codex line, so the decoder stays honest:
 Raio discovers installed agents on PATH and in common macOS CLI locations. In **AI Connections**, move an installed agent higher in the startup order, or select one from the composer. Codex uses its local app server. OpenCode and ACP adapters use their CLI credential stores. When an installed Claude Code ACP adapter is available, Raio uses it. Otherwise its native headless stream supports chat with tools and project customizations disabled. Raio never imports login tokens into its Keychain.
 
 T3 Code’s provider adapters demonstrate account probing and delegation to the native CLI. [T3 Code provider implementation](https://github.com/pingdotgg/t3code/tree/main/apps/server/src/provider)
+
+## Terminal chat context and actions
+
+Each ordinary chat request carries the working directory and up to four recent commands from that pane, including exit statuses and short redacted output excerpts. Environment dumps and protected files are excluded. Autocomplete and commit drafting have their own context rules.
+
+Models are asked to put commands the user can run in fenced shell blocks. Raio displays an Insert in Terminal button for each standalone command. Insertion updates the ZLE buffer for review and requires Return to execute. Existing input is replaced only after confirmation.
+
+Use a local tool-capable agent for filesystem investigation and edits. ACP protocol file writes are resolved within the session workspace and ask for approval before being applied. Codex app-server starts in read-only mode and sends escalation requests to the user reviewer. HTTP presets and the Claude print adapter are chat-only.

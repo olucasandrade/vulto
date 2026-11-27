@@ -5,6 +5,7 @@ import SwiftUI
 struct AgentPanelView: View {
     @Environment(WindowSession.self) private var session
     @FocusState private var inputFocused: Bool
+    @State private var insertError: String?
 
     private var agent: AgentSession { session.agent }
     private var foreground: Color { session.terminalAppearance.foreground }
@@ -18,13 +19,14 @@ struct AgentPanelView: View {
             connectionStatus
             if let error = agent.modelError { Text(error).foregroundStyle(secondary) }
             if !agent.attachments.isEmpty { attachments }
+            if let insertError { Text(insertError).font(.caption).foregroundStyle(secondary) }
             composer
             controls
         }
         .padding(.horizontal, 18)
         .padding(.vertical, 10)
         .background(foreground.opacity(0.07))
-        .buttonStyle(TerminalActionStyle(quiet: true))
+        .buttonStyle(TerminalActionStyle())
         .task {
             agent.refreshSettings()
             agent.connectToTerminal(cwd: session.workingDirectory)
@@ -33,6 +35,12 @@ struct AgentPanelView: View {
         .onChange(of: session.agentFocus) { _, _ in
             agent.connectToTerminal(cwd: session.workingDirectory)
             inputFocused = true
+        }
+        .onChange(of: session.workingDirectory) { _, directory in
+            agent.connectToTerminal(cwd: directory)
+        }
+        .onChange(of: agent.activeTurn) { previous, current in
+            if previous != nil, current == nil { agent.connectToTerminal(cwd: session.workingDirectory) }
         }
         .onReceive(NotificationCenter.default.publisher(for: .raioSettingsChanged)) { _ in agent.refreshSettings() }
         .onExitCommand {
@@ -130,6 +138,15 @@ struct AgentPanelView: View {
                         session.presentDialog(.selection(String(safe.prefix(24_000)), title: "Agent reply selection"))
                     }
                 }
+                if !turn.reply.isEmpty {
+                    ForEach(ReplyCommands.extract(from: turn.reply), id: \.self) { command in
+                        HStack(spacing: 8) {
+                            Text(command).textSelection(.enabled).lineLimit(2)
+                            Spacer(minLength: 0)
+                            Button("Insert in Terminal", systemImage: "terminal") { insert(command) }
+                        }
+                    }
+                }
                 if let status = turn.status { Text(status).foregroundStyle(secondary) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -189,28 +206,62 @@ struct AgentPanelView: View {
     }
 
     private var controls: some View {
-        HStack(spacing: 16) {
-            ModelPickerView(agent: agent)
-            if let preset = agent.selectedPreset {
-                Button(agent.missingKey ? "Add \(preset.displayName) key" : "API key") { session.presentDialog(.providerKey(preset)) }
-                    .disabled(agent.activeTurn != nil)
-            }
-            Spacer(minLength: 0)
-            if agent.activeTurn != nil {
-                Button(agent.stopping ? "Stopping…" : "Stop") { agent.stop() }
-                    .disabled(agent.stopping)
-            } else {
-                Button("Send  ⌘↩", action: send)
-                    .keyboardShortcut(.return, modifiers: .command)
-                    .disabled(!agent.maySend || session.agentDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        VStack(alignment: .leading, spacing: 6) {
+            Text(agent.isHTTP || agent.connectedAgent?.id == "claude-print"
+                ? "Terminal context included · Chat only"
+                : "Terminal context included")
+                .font(.caption)
+            HStack(spacing: 16) {
+                ModelPickerView(agent: agent)
+                if let preset = agent.selectedPreset {
+                    Button(agent.missingKey ? "Add \(preset.displayName) key" : "API key") { session.presentDialog(.providerKey(preset)) }
+                        .disabled(agent.activeTurn != nil)
+                }
+                Spacer(minLength: 0)
+                if agent.activeTurn != nil {
+                    Button(agent.stopping ? "Stopping…" : "Stop") { agent.stop() }
+                        .disabled(agent.stopping)
+                } else {
+                    Button("Send  ⌘↩", action: send)
+                        .keyboardShortcut(.return, modifiers: .command)
+                        .disabled(!agent.maySend || session.agentDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
             }
         }
         .foregroundStyle(secondary)
     }
 
+    private func insert(_ command: String) {
+        guard let terminal = session.terminal, terminal.isAtPrompt else {
+            insertError = "Wait for the shell prompt before inserting."
+            return
+        }
+        insertError = nil
+        if terminal.isInputEmpty {
+            insertAtPrompt(command)
+        } else {
+            session.presentDialog(.confirm("Replace the current command line?") { approved in
+                if approved { insertAtPrompt(command) }
+            })
+        }
+    }
+
+    private func insertAtPrompt(_ command: String) {
+        guard session.terminal?.insertCommand(command) == true else {
+            insertError = "The shell prompt changed or is unavailable. Try again at the prompt."
+            return
+        }
+        session.terminal?.focus()
+    }
+
     private func send() {
         guard agent.maySend, !session.agentDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-        guard agent.send(session.agentDraft) != nil else { return }
+        let directory = session.workingDirectory
+        if !agent.isHTTP, agent.directory != directory {
+            agent.connectToTerminal(cwd: directory)
+            return
+        }
+        guard agent.send(session.agentDraft, terminalContext: (directory, session.blocks)) != nil else { return }
         session.agentDraft = ""
         inputFocused = true
     }

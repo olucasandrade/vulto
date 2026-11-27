@@ -22,6 +22,7 @@ protocol TerminalSurface: AnyObject {
     func focus()
     func send(_ text: String)
     func sendText(_ text: String) -> Bool
+    func insertCommand(_ command: String) -> Bool
     func resize(columns: Int, rows: Int)
     func setFocused(_ focused: Bool)
 }

@@ -11,13 +11,13 @@ Raio renders its terminal with Ghostty and loads your Ghostty configuration. The
 | `RaioCore`, `RaioAgent`, `RaioComplete`, `RaioPalette`, `RaioSecrets` | Compile. `swift test` covers JSON-RPC framing, ACP message shapes, history ranking, fuzzy match, redaction, and the HTTP request builder. |
 | `Raio.app` | arm64 macOS app with a Ghostty terminal. ⌘A opens the agent composer from the terminal. ⇧⌘A drafts a question about the latest failed command. Right-click for tabs, windows, and splits. Drag split dividers or the upper edge of AI Chat to resize. |
 | GhosttyKit | `scripts/build-ghosttykit.sh` builds the static library and resources on arm64 from the pinned submodule. |
-| Agent | Streams OpenCode, detected Codex and Claude Code CLIs, and installed ACP agents. Local agents use their existing CLI sign-in. Free OpenCode models need no API key. AI Chat uses a tinted terminal surface with labeled prompts, selectable Markdown replies, and active work. Requested tool permissions are shown in the composer. |
+| Agent | Streams OpenCode, detected Codex and Claude Code CLIs, and installed ACP agents. Local agents use their existing CLI sign-in. Free OpenCode models need no API key. AI Chat uses a tinted terminal surface with labeled prompts, selectable Markdown replies, and active work. Chat includes recent redacted terminal context, suggests commands with an insert button, and supports approved tool actions through local agents. |
 | Model picker | Searchable Ghostty-themed dropdown for models advertised by local agents and HTTP presets with a saved key. Raio remembers the selection per directory. |
-| Quick Open | ⌘P searches actions and folders. Type a path to browse directly. ⌘O opens folder-only search. |
+| Quick Open | ⌘P searches actions and folders. ⌘O lists folders in the current directory. Browse with Right and Left, and press Return to open the selection in the active terminal. |
 | Autocomplete | One inline suggestion can appear at an empty prompt. Typed history takes priority. Close typos can be corrected directly in the prompt using commands known to zsh, bundled command syntax, and local history. Recognized failures can suggest a recovery step using the captured error locally. At an empty prompt, a contextual next action can take priority over a historical follow-up. Shell history and bundled specs complete typed commands. AI suggestions default on and can refine the first prompt using a configured HTTP model or an advertised free OpenCode model. Staged path names can inform a commit suggestion. |
 | Quick Terminal | Control + backtick slides a borderless terminal in or out at a configurable screen edge. |
-| Settings | ⌘S opens the Ghostty-themed Settings sidebar for appearance, AI connections, autocomplete, and usage. |
-| Model usage | Usage distinguishes verified local agents from installed connections. It shows available models and provider-reported plan percentages. Local tracking defaults to on and can be disabled in General. |
+| Settings | ⌘S opens Ghostty-themed Settings for general preferences, appearance, and AI connections. Escape closes the window. |
+| Model usage | Local tracking defaults to on and can be disabled in Settings → General. |
 | Homebrew | The cask is defined. It needs the first published arm64 archive and checksum. |
 | Command blocks and AI commit drafts | Select terminal text or an agent reply and choose Attach to Agent. Failed-command prompts can attach captured output. Draft a subject from staged changes and confirm before inserting the commit command. |
 

@@ -70,7 +70,13 @@ struct TerminalDialog<Content: View>: View {
         .tint(appearance.foreground)
         .buttonStyle(TerminalActionStyle(quiet: true))
         .textFieldStyle(.plain)
-        .background { DialogEscapeHandler(close: close).frame(width: 0, height: 0) }
+        .background {
+            WindowEscapeHandler { _ in
+                close()
+                return true
+            }
+            .frame(width: 0, height: 0)
+        }
         .onExitCommand(perform: close)
         .transition(.opacity)
     }
@@ -96,20 +102,20 @@ struct TerminalProgress: View {
     }
 }
 
-private struct DialogEscapeHandler: NSViewRepresentable {
-    let close: () -> Void
+struct WindowEscapeHandler: NSViewRepresentable {
+    let handle: (NSWindow) -> Bool
 
     func makeNSView(context: Context) -> Listener {
         let view = Listener(frame: .zero)
-        view.close = close
+        view.handle = handle
         return view
     }
 
-    func updateNSView(_ nsView: Listener, context: Context) { nsView.close = close }
+    func updateNSView(_ nsView: Listener, context: Context) { nsView.handle = handle }
     static func dismantleNSView(_ nsView: Listener, coordinator: ()) { nsView.removeMonitor() }
 
     final class Listener: NSView {
-        var close: (() -> Void)?
+        var handle: ((NSWindow) -> Bool)?
         private var monitor: Any?
 
         override func viewDidMoveToWindow() {
@@ -119,8 +125,7 @@ private struct DialogEscapeHandler: NSViewRepresentable {
             monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
                 let handled = MainActor.assumeIsolated {
                     guard let self, let window = self.window, (event.window ?? NSApp.keyWindow) === window, event.keyCode == 53 else { return false }
-                    if !event.isARepeat { self.close?() }
-                    return true
+                    return event.isARepeat || self.handle?(window) == true
                 }
                 return handled ? nil : event
             }

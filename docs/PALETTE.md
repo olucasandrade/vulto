@@ -8,12 +8,12 @@ The view is `PaletteView`. `PaletteIndex` builds a snapshot when it opens. `Pale
 
 | Kind | What a row is | Enter |
 | --- | --- | --- |
-| `directory` | A folder from Spotlight, a typed path, or recent terminal history | Open in Finder. Option-Return inserts the quoted path. |
+| `directory` | A folder from the current directory, Spotlight, a typed path, or recent terminal history | Change directories in the active terminal at an empty zsh prompt. |
 | `branch` | A git branch in the current repo | `git checkout <name>` at an empty zsh prompt. A dirty tree leaves Quick Open open and shows the Git status. |
 | `command` | A saved snippet | Insert the snippet. |
 | `action` | A Raio command | Run it. Actions include opening Settings, toggling the agent composer, opening a terminal tab, drafting an inline question, and drafting a commit subject from staged changes. |
 
-An empty query puts actions first. New Tab, New Window, Split Right, Split Down, Ask AI, and Settings appear alongside the current workspace items. Folder mode shows folders.
+An empty query puts actions first. New Tab, New Window, Split Right, Split Down, Ask AI, and Settings appear alongside the current workspace items. Folder mode opens with the subfolders of the active terminal’s current directory.
 
 ## Fuzzy score
 
@@ -34,7 +34,7 @@ Then subtract `gap / 8`, where `gap` is the number of unmatched characters insid
 
 ## Folders
 
-Quick Open searches folders by name with Spotlight. Type an absolute path, a home-relative path beginning with `~/`, or a relative path beginning with `./` to browse directly. A trailing slash lists child folders. Use ⌥→ to browse the selected folder. macOS filesystem permissions and Spotlight indexing determine which folders are accessible.
+Quick Open immediately searches the current directory and adds Spotlight matches as they arrive. Type an absolute path, a home-relative path beginning with `~/`, or a relative path beginning with `./` to browse directly. A trailing slash lists subfolders. When browsing a folder, the search filters its subfolders. Use the Open in Terminal button in the path header to change to the folder you are browsing.
 
 ## Recent directories
 
@@ -44,10 +44,12 @@ Record the initial shell directory and subsequent directory changes when zsh rep
 
 | Key | Action |
 | --- | --- |
-| ⌘P | Toggle |
+| ⌘P | Toggle Quick Open |
+| ⌘O | Toggle folder search |
 | Escape | Close |
 | Down / Up | Move |
-| Return | Run |
+| Right / Left | Browse the selected folder or go to the parent |
+| Return | Activate a result or change to the selected folder in the terminal |
 | ⌘Return or Option-Return | Insert the selected folder path |
 
 Raio consumes ⌘P before terminal input. Quick Open uses the shell prompt hook for terminal actions, including an empty-buffer check before running commands.

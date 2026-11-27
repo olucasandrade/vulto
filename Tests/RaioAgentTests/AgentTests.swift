@@ -5,6 +5,55 @@ import RaioCore
 @testable import RaioSecrets
 
 final class AgentTests: XCTestCase {
+    func testChatContextIncludesRecentRedactedTerminalActivityOnly() {
+        let blocks = [
+            CommandBlock(command: "npm install", cwd: "/repo", result: .init(exitStatus: 127, output: "missing npm token=secret-value")),
+            CommandBlock(command: "printenv", cwd: "/repo", result: .init(exitStatus: 0, output: "UNFILTERED_ENVIRONMENT")),
+            CommandBlock(command: "cat ~/.zsh_history", cwd: "/repo", result: .init(exitStatus: 0, output: "FULL_HISTORY")),
+            CommandBlock(command: "cat .env", cwd: "/repo", result: .init(exitStatus: 0, output: "RAW_DOTENV")),
+            CommandBlock(command: "older", cwd: "/repo", result: .init(exitStatus: 0, output: "OLDER_OUTPUT")),
+            CommandBlock(command: "elsewhere", cwd: "/other"),
+        ]
+        let context = RedactingPrompt.terminalContext(cwd: "/repo", blocks: blocks, redactor: SecretRedactor())
+        XCTAssertTrue(context.contains("Working directory: /repo"))
+        XCTAssertTrue(context.contains("[exit 127] npm install"))
+        XCTAssertTrue(context.contains("missing npm [REDACTED]"))
+        for forbidden in ["secret-value", "UNFILTERED_ENVIRONMENT", "FULL_HISTORY", "RAW_DOTENV", "OLDER_OUTPUT", "elsewhere"] {
+            XCTAssertFalse(context.contains(forbidden))
+        }
+    }
+
+    func testReplyCommandsOfferOnlyCompleteActionLines() {
+        let markdown = """
+        Run `ls -a` to inspect the directory.
+        Try the following:
+        ```sh
+        git status
+        npm ci
+        ```
+        ```console
+        $ git status
+        On branch main
+        $ pwd
+        ```
+        ```python
+        print("sample")
+        ```
+        ```bash
+        export TOKEN=some-secret
+        ```
+        ```sh
+        if true; then
+          echo inside the condition
+        fi
+        ```
+        ```sh
+        incomplete
+        """
+        XCTAssertEqual(ReplyCommands.extract(from: markdown), ["ls -a", "git status", "npm ci", "pwd"])
+        XCTAssertFalse(ReplyCommands.isInsertable("echo hi\n"))
+    }
+
     func testOpenCodeGoUsageDecodesOnlyReportedValidWindows() throws {
         let response = Data(#"{"usage":{"rolling":{"percent":30},"weekly":{"percent":100},"monthly":{"percent":101}}}"#.utf8)
         let usage = HTTPProvider.decodeOpenCodeGoUsage(try JSONDecoder().decode(JSONValue.self, from: response))

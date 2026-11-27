@@ -46,6 +46,8 @@ final class PlaceholderTerminalSurface: NSView, TerminalSurface {
 
     func sendText(_ text: String) -> Bool { false }
 
+    func insertCommand(_ command: String) -> Bool { false }
+
     func resize(columns: Int, rows: Int) {}
 
     func setFocused(_ focused: Bool) {}

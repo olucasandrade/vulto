@@ -41,10 +41,11 @@ if [[ -o interactive && -p "$_raio_fifo" ]]; then
         prefix=${remainder%%$'\t'*}
         suffix=${remainder#*$'\t'}
         [[ "$number" == "$_raio_prompt_number" ]] || return
-        if [[ "$action" == replace ]]; then
-            if [[ "$BUFFER" == "$prefix" && "$CURSOR" -eq "${#BUFFER}" && "$KEYMAP" != vicmd &&
-                  "$_raio_rendered_prefix" == "$prefix" && "$_raio_rendered" == "  →  $suffix" &&
-                  "$POSTDISPLAY" == "$_raio_rendered" ]]; then
+        if [[ "$action" == replace || "$action" == insert ]]; then
+            if [[ "$BUFFER" == "$prefix" ]] &&
+               [[ "$action" == insert || ( "$CURSOR" -eq "${#BUFFER}" && "$KEYMAP" != vicmd &&
+                   "$_raio_rendered_prefix" == "$prefix" &&
+                   "$_raio_rendered" == "  →  $suffix" && "$POSTDISPLAY" == "$_raio_rendered" ) ]]; then
                 _raio_clear_suggestion
                 BUFFER=$suffix
                 CURSOR=${#BUFFER}

@@ -2,6 +2,7 @@
 import AppKit
 import CoreText
 import GhosttyKit
+import RaioAgent
 import RaioCore
 
 @MainActor
@@ -161,6 +162,15 @@ final class GhosttyTerminalSurface: NSView, TerminalSurface, @MainActor NSTextIn
             promptDetector?.inputMayHaveChanged()
             send(text)
         }
+        return true
+    }
+
+    func insertCommand(_ command: String) -> Bool {
+        guard ReplyCommands.isInsertable(command), let promptDetector, promptDetector.insertCommand(command)
+        else { return false }
+        autocomplete.invalidate()
+        promptDetector.inputMayHaveChanged()
+        focus()
         return true
     }
 

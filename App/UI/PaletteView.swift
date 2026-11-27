@@ -16,16 +16,18 @@ struct PaletteView: View {
     @State private var selectedID: String?
     @State private var error: String?
     @State private var findingPaths = false
+    @State private var browsingFolder: String?
     @State private var activation: Task<Void, Never>?
 
     private struct SearchInput: Equatable {
         let query: String
         let sourceID: UUID
         let foldersOnly: Bool
+        let browsingFolder: String?
     }
 
     private var searchInput: SearchInput {
-        SearchInput(query: session.paletteQuery, sourceID: sourceID, foldersOnly: session.paletteFoldersOnly)
+        SearchInput(query: session.paletteQuery, sourceID: sourceID, foldersOnly: session.paletteFoldersOnly, browsingFolder: browsingFolder)
     }
 
     private static let actions = [
@@ -37,7 +39,6 @@ struct PaletteView: View {
         PaletteItem(id: "action:down", title: "Split Down", subtitle: "⇧⌘D", kind: .action, payload: "down"),
         PaletteItem(id: "action:home", title: "Browse Home Folder", subtitle: "~", kind: .action, payload: "home"),
         PaletteItem(id: "action:root", title: "Browse Macintosh", subtitle: "/", kind: .action, payload: "root"),
-        PaletteItem(id: "action:finder", title: "Open Current Folder in Finder", subtitle: "Finder", kind: .action, payload: "finder"),
         PaletteItem(id: "action:commit", title: "Draft Commit Message", subtitle: "Staged changes", kind: .action, payload: "commit"),
         PaletteItem(id: "action:ask", title: "Ask AI", subtitle: "⌘A", kind: .action, payload: "ask"),
         PaletteItem(id: "action:settings", title: "Settings", subtitle: "⌘S", kind: .action, payload: "settings"),
@@ -51,16 +52,26 @@ struct PaletteView: View {
                 TextField(session.paletteFoldersOnly ? "Find a folder" : "Search actions and folders", text: $session.paletteQuery)
                     .textFieldStyle(.plain)
                     .focused($searchFocused)
-                    .onKeyPress(keys: [.upArrow, .downArrow, .rightArrow, .return, .escape], phases: [.down, .repeat]) { press in
-                        handleKey(press)
-                    }
                     .onSubmit { activateSelected() }
                 Text("Esc").foregroundStyle(muted)
                     .accessibilityHidden(true)
             }
             .padding(10)
             .background(foreground.opacity(0.07))
-            if !session.paletteFoldersOnly {
+            if let folder = browsingFolder {
+                HStack {
+                    Text((folder as NSString).abbreviatingWithTildeInPath)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    Spacer(minLength: 6)
+                    Button("Open in Terminal") { changeDirectory(to: folder) }
+                        .buttonStyle(TerminalActionStyle())
+                }
+                .font(.caption.monospaced())
+                .foregroundStyle(muted)
+                .padding(.horizontal, 8)
+            }
+            if !session.paletteFoldersOnly && browsingFolder == nil {
                 HStack(spacing: 18) {
                     filterButton("Directories", prefix: "dirs:")
                     filterButton("Actions", prefix: "actions:")
@@ -78,11 +89,12 @@ struct PaletteView: View {
             } else if snapshot == nil || findingPaths {
                 TerminalProgress(label: "Finding folders…").padding(6)
             } else {
-                Text("No matches").foregroundStyle(muted).padding(6)
+                Text(browsingFolder != nil && session.paletteQuery.isEmpty ? "No subfolders" : "No matches")
+                    .foregroundStyle(muted).padding(6)
             }
             if let selected = results.first(where: { $0.id == selectedID }) {
                 Text(selected.kind == .directory
-                    ? "↵ Open  ·  ⌥→ Browse  ·  ⌥↵ Insert path"
+                    ? "↵ Open in Terminal  ·  ← Parent  ·  → Browse"
                     : "↑ ↓ Select  ·  ↵ Activate")
                     .font(.caption.monospaced())
                     .foregroundStyle(muted)
@@ -102,7 +114,16 @@ struct PaletteView: View {
         .task(id: searchInput) {
             await refreshResults()
         }
-        .onDisappear { activation?.cancel() }
+        .onAppear { session.paletteKeyDown = handleKey }
+        .onChange(of: session.paletteFoldersOnly) { _, _ in
+            browsingFolder = nil
+            selectedID = nil
+            searchFocused = true
+        }
+        .onDisappear {
+            session.paletteKeyDown = nil
+            activation?.cancel()
+        }
     }
 
     private func filterButton(_ title: String, prefix: String) -> some View {
@@ -116,7 +137,7 @@ struct PaletteView: View {
 
     private func parsedQuery() -> (query: String, kind: PaletteKind?) {
         let text = session.paletteQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-        if session.paletteFoldersOnly { return (text, .directory) }
+        if session.paletteFoldersOnly || browsingFolder != nil { return (text, .directory) }
         let filters: [(String, PaletteKind)] = [("dirs:", .directory), ("actions:", .action)]
         for (prefix, kind) in filters where text.lowercased().hasPrefix(prefix) {
             return (String(text.dropFirst(prefix.count)).trimmingCharacters(in: .whitespaces), kind)
@@ -181,27 +202,32 @@ struct PaletteView: View {
         let items = snapshot?.items ?? Self.actions
         let input = searchInput
         let (query, kind) = parsedQuery()
+        let cwd = session.workingDirectory
+        let base = browsingFolder ?? cwd
+        let isPath = FilesystemSearch.isPath(query)
         let worker = Task.detached(priority: .userInitiated) {
             let scoped = items.filter { item in
-                return item.kind != .file && (kind == nil || item.kind == kind)
+                input.browsingFolder == nil && item.kind != .file && (kind == nil || item.kind == kind)
             }
-            let ordered = query.isEmpty
-                ? scoped.filter { $0.kind == .action } + scoped.filter { $0.kind != .action }
-                : scoped
-            return PaletteSearch(limit: query.isEmpty ? 120 : 32).search(query: query, items: ordered)
+            let indexed = PaletteSearch(limit: query.isEmpty ? 120 : 32).search(query: query, items: scoped)
+            guard kind != .action, !isPath else { return indexed }
+            let directory = URL(fileURLWithPath: base, isDirectory: true)
+            let local = FilesystemSearch.children(of: directory, matching: query)
+            let paths = Set(local.map(\.payload))
+            let actions = query.isEmpty ? indexed.filter { $0.kind == .action } : []
+            let rest = indexed.filter { !(query.isEmpty && $0.kind == .action) && ($0.kind != .directory || !paths.contains($0.payload)) }
+            return actions + local + rest
         }
         let matches = await withTaskCancellationHandler { await worker.value } onCancel: { worker.cancel() }
         guard !Task.isCancelled, input == searchInput else { return }
-        let isPath = FilesystemSearch.isPath(query)
         publish(isPath ? [] : matches, for: input)
-        findingPaths = kind != .action && !query.isEmpty
+        findingPaths = kind != .action && !query.isEmpty && (input.browsingFolder == nil || isPath)
         guard findingPaths else { return }
-        let systemItems = await FilesystemSearch.folders(query, cwd: session.workingDirectory)
+        let systemItems = await FilesystemSearch.folders(query, cwd: base)
         guard !Task.isCancelled, input == searchInput else { return }
         findingPaths = false
-        let systemPaths = Set(systemItems.map(\.payload))
-        let local = matches.filter { $0.kind != .directory || !systemPaths.contains($0.payload) }
-        publish(isPath ? systemItems : systemItems + local, for: input)
+        let existingPaths = Set(matches.filter { $0.kind == .directory }.map(\.payload))
+        publish(isPath ? systemItems : matches + systemItems.filter { !existingPaths.contains($0.payload) }, for: input)
     }
 
     private func publish(_ matches: [PaletteItem], for input: SearchInput) {
@@ -211,25 +237,28 @@ struct PaletteView: View {
         error = nil
     }
 
-    private func handleKey(_ press: KeyPress) -> KeyPress.Result {
-        switch press.key {
-        case .escape:
-            session.closePalette()
-        case .upArrow:
-            moveSelection(-1)
-        case .downArrow:
-            moveSelection(1)
-        case .rightArrow:
-            guard press.modifiers.contains(.option),
+    private func handleKey(_ event: NSEvent) -> Bool {
+        let modifiers = event.modifierFlags.intersection([.command, .option, .shift, .control])
+        switch event.keyCode {
+        case 125 where modifiers.isEmpty: moveSelection(1)
+        case 126 where modifiers.isEmpty: moveSelection(-1)
+        case 124 where modifiers.isEmpty || modifiers == .option:
+            guard appliedSearch == searchInput,
                   let selected = results.first(where: { $0.id == selectedID }), selected.kind == .directory
-            else { return .ignored }
-            session.paletteQuery = selected.payload.hasSuffix("/") ? selected.payload : selected.payload + "/"
-        case .return:
-            activateSelected(external: press.modifiers.contains(.command) || press.modifiers.contains(.option))
+            else { return false }
+            if !event.isARepeat { browse(selected.payload) }
+        case 123 where modifiers.isEmpty:
+            guard appliedSearch == searchInput else { return false }
+            let selected = results.first { $0.id == selectedID && $0.kind == .directory }
+            guard let path = browsingFolder ?? selected?.payload else { return false }
+            if !event.isARepeat { browse(URL(fileURLWithPath: path, isDirectory: true).deletingLastPathComponent().path) }
+        case 36, 76:
+            guard modifiers.isEmpty || modifiers == .command || modifiers == .option else { return false }
+            if !event.isARepeat { activateSelected(external: !modifiers.isEmpty) }
         default:
-            return .ignored
+            return false
         }
-        return .handled
+        return true
     }
 
     private func moveSelection(_ offset: Int) {
@@ -239,9 +268,19 @@ struct PaletteView: View {
         selectedID = results[next].id
     }
 
+    private func browse(_ path: String) {
+        browsingFolder = path.isEmpty ? "/" : path
+        session.paletteQuery = ""
+        selectedID = nil
+        searchFocused = true
+    }
+
     private func activateSelected(external: Bool = false) {
-        guard let item = results.first(where: { $0.id == selectedID }) else { return }
-        activate(item, external: external)
+        if let item = results.first(where: { $0.id == selectedID }) {
+            activate(item, external: external)
+        } else if let folder = browsingFolder, appliedSearch == searchInput, session.paletteQuery.isEmpty, !external {
+            changeDirectory(to: folder)
+        }
     }
 
     private func activate(_ item: PaletteItem, external: Bool = false) {
@@ -252,7 +291,7 @@ struct PaletteView: View {
             break
         case .directory:
             if external { insert(PaletteIndex.quote(item.payload)) }
-            else { open(URL(fileURLWithPath: item.payload, isDirectory: true)) }
+            else { changeDirectory(to: item.payload) }
         case .branch:
             checkAndCheckout(item.payload)
         case .command:
@@ -275,9 +314,8 @@ struct PaletteView: View {
             case "failed":
                 session.closePalette(restoreFocus: false)
                 session.askAboutFailure()
-            case "home": session.paletteQuery = "~/"
-            case "root": session.paletteQuery = "/"
-            case "finder": open(URL(fileURLWithPath: session.workingDirectory))
+            case "home": browse(FileManager.default.homeDirectoryForCurrentUser.path)
+            case "root": browse("/")
             case "ask":
                 session.closePalette(restoreFocus: false)
                 session.openAgent()
@@ -293,9 +331,12 @@ struct PaletteView: View {
         }
     }
 
-    private func open(_ url: URL) {
-        if NSWorkspace.shared.open(url) { session.closePalette() }
-        else { error = "Could not open the selected path." }
+    private func changeDirectory(to path: String) {
+        guard !path.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }) else {
+            error = "This folder name contains characters that cannot be entered at the prompt."
+            return
+        }
+        insert("cd -- " + PaletteIndex.quote(path) + "\n", requiresEmptyInput: true)
     }
 
     private func insert(_ text: String, requiresEmptyInput: Bool = false) {

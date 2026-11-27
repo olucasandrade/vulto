@@ -105,7 +105,3 @@ Free ids seen on that page:
 - Do not copy `User-Agent` from the OpenCode binary.
 - Do not log the Bearer token. `SecretRedactor` on a debug print of the request is still required, because the body can contain a secret the user typed.
 - Do not store the key in `settings.json`, `UserDefaults`, or the Ghostty config.
-
-## Plan percentages in Settings
-
-Usage puts connected sources and their quota availability in one place. Codex uses app-server rate limits. The OpenCode Go usage endpoint is queried only when an OpenCode key is saved in Raio’s Keychain entry. OpenCode’s keyless free models do not provide plan percentages. Antigravity and Kimi show quota in their CLI’s `/usage` view. Cursor shows quota in its account settings. Raio displays a percentage only when a provider supplies one.

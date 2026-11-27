@@ -63,7 +63,7 @@ struct ModelDropdown: View {
         .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.985, anchor: .bottomLeading)))
         .task {
             focused = true
-            await AgentSession.refreshInventory(onlyUndiscovered: true)
+            await AgentSession.refreshInventory()
         }
         .onExitCommand(perform: close)
     }
