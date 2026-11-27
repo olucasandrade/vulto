@@ -16,9 +16,9 @@ The pinned `include/ghostty.h` exposes `GHOSTTY_ACTION_COMMAND_FINISHED`, which 
 2. Fig-derived command specs, once the first token is a command name. Same budget, shared with history. Specs refine the suggestion. They do not wait on a network.
 3. An optional model suggestion, after 300 ms of idle input, when a typed prefix has no local match.
 
-At an empty prompt, show an immediate local next command. In a Git repository this is normally `git status`, or `git push` following a successful `git commit`. Elsewhere it starts with `ls`. With AI autocomplete enabled and a configured HTTP model, an incoming AI recommendation can replace that one row while the prompt remains empty.
+At an empty prompt, pick a local next command when AI is off or the model has no result. In a Git repository this is normally `git status`, or `git push` following a successful `git commit`. Elsewhere it starts with `ls`. With AI autocomplete enabled and a configured HTTP model, wait for its result before filling the same row.
 
-Show the best local candidate immediately. Accept a model result only while the input is current and the result preserves the typed prefix. Tab or Right Arrow inserts the suggestion for review.
+Show the best local match immediately. Before displaying a model result, recheck history and command specs for the current input. The result must preserve the typed prefix. All sources use the same row and label. Tab or Right Arrow inserts the suggestion for review.
 
 ## History ranking
 
@@ -59,7 +59,7 @@ Match the first token to `CompletionSpec.name`. Later tokens walk `subcommands`.
 
 - The model pass defaults off. Turn on **Suggest with AI using recent commands** in Raio Settings. It waits for 300 ms of idle input.
 - One request at a time. Cancel the previous when the prefix changes.
-- Model: the selected or remembered HTTP model with a Keychain key, otherwise a lightweight HTTP preset or another configured HTTP model with a key. Skip the request when no model is available.
+- Model: the selected or remembered HTTP model with a Keychain key, otherwise a configured HTTP model with a key. Use the provider priority from AI Connections when set. Skip the request when no model is available.
 - Prompt contents: the prefix, directory, and up to four redacted completed commands with exit status from that terminal’s current directory. A fresh session can send the redacted directory with an empty prefix and command list. The history files, command output, and environment stay local.
 - Timeout 2 s. Drop the request on a change of input.
 - Never complete a token that `SecretRedactor` would have removed. If the prefix itself redacts to a different string, skip the model call.

@@ -21,6 +21,7 @@ final class GhosttyTerminalSurface: NSView, TerminalSurface, @MainActor NSTextIn
     private let autocomplete = TerminalAutocomplete()
     private var terminalFocused = false
     private(set) var terminalAppearance = GhosttyRuntime.shared.appearance
+    var onAttachSelection: ((String) -> Void)?
     var onAppearance: ((TerminalAppearance) -> Void)?
     var onSuggestion: ((TerminalAutocomplete.Suggestion?) -> Void)?
     var nextCommand: ((String) -> String)? {
@@ -476,8 +477,32 @@ final class GhosttyTerminalSurface: NSView, TerminalSurface, @MainActor NSTextIn
         mouseButton(event, GHOSTTY_MOUSE_PRESS, GHOSTTY_MOUSE_LEFT)
     }
     override func mouseUp(with event: NSEvent) { mouseButton(event, GHOSTTY_MOUSE_RELEASE, GHOSTTY_MOUSE_LEFT) }
-    override func rightMouseDown(with event: NSEvent) { mouseButton(event, GHOSTTY_MOUSE_PRESS, GHOSTTY_MOUSE_RIGHT) }
-    override func rightMouseUp(with event: NSEvent) { mouseButton(event, GHOSTTY_MOUSE_RELEASE, GHOSTTY_MOUSE_RIGHT) }
+    override func rightMouseDown(with event: NSEvent) {
+        if let surface, !ghostty_surface_mouse_captured(surface), ghostty_surface_has_selection(surface) {
+            let menu = NSMenu()
+            let attach = NSMenuItem(title: "Attach to Agent", action: #selector(attachSelection), keyEquivalent: "")
+            attach.target = self
+            menu.addItem(attach)
+            NSMenu.popUpContextMenu(menu, with: event, for: self)
+            return
+        }
+        mouseButton(event, GHOSTTY_MOUSE_PRESS, GHOSTTY_MOUSE_RIGHT)
+    }
+
+    override func rightMouseUp(with event: NSEvent) {
+        mouseButton(event, GHOSTTY_MOUSE_RELEASE, GHOSTTY_MOUSE_RIGHT)
+    }
+
+    @objc private func attachSelection() {
+        guard let surface else { return }
+        var selection = ghostty_text_s()
+        guard ghostty_surface_read_selection(surface, &selection) else { return }
+        defer { ghostty_surface_free_text(surface, &selection) }
+        guard let text = selection.text else { return }
+        let bytes = UnsafeRawBufferPointer(start: text, count: Int(min(selection.text_len, 128_000)))
+        onAttachSelection?(String(decoding: bytes, as: UTF8.self))
+    }
+
     override func otherMouseDown(with event: NSEvent) { mouseButton(event, GHOSTTY_MOUSE_PRESS, otherButton(event)) }
     override func otherMouseUp(with event: NSEvent) { mouseButton(event, GHOSTTY_MOUSE_RELEASE, otherButton(event)) }
 

@@ -181,8 +181,17 @@ final class AgentSession {
         connect(cwd: cwd, agentID: id)
     }
 
-    func refreshAgents() {
-        availableAgents = SettingsStore.load(from: Self.settingsURL).orderedAgents
+    func refreshSettings() {
+        let settings = SettingsStore.load(from: Self.settingsURL)
+        let customWasSelected = selectedModel?.presetID == "custom"
+        availableAgents = settings.orderedAgents
+        customBaseURL = settings.customHTTPBaseURL
+        customModelID = settings.customHTTPModel
+        if customWasSelected, let customModelID {
+            updateSelection(OneShotCompletion.descriptor(customModelID, preset: "custom", model: customModelID).id)
+        } else {
+            refreshKey()
+        }
     }
 
     func disconnect() {
@@ -242,6 +251,18 @@ final class AgentSession {
         let text = "Terminal output for \(safeCommand):\n" + redactor.redact(output)
         guard !attachments.contains(where: { $0.text == text }) else { return }
         attachments.append(Attachment(title: String(safeCommand.prefix(80)), text: text))
+    }
+
+    @discardableResult
+    func attachSelection(_ selection: String, title: String, redactor: SecretRedactor? = nil) -> Bool {
+        let safe = (redactor ?? promptRedactor()).redact(selection).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !safe.isEmpty else { return false }
+        let preview = safe.count > 24_000 ? String(safe.prefix(24_000)) + "\n[Selection shortened]" : safe
+        let text = "\(title):\n\(preview)"
+        if !attachments.contains(where: { $0.text == text }) {
+            attachments.append(Attachment(title: title, text: text))
+        }
+        return true
     }
 
     func removeAttachment(_ id: UUID) {
@@ -320,7 +341,9 @@ final class AgentSession {
         let remembered = Self.preferences.lastModelID(projectDirectory: cwd)
         let preferred = selectedModel.flatMap { $0.backend == .http ? $0 : nil }
             ?? candidates.first { $0.id == remembered }
-        let choices = [preferred].compactMap { $0 } + smallModels + candidates
+        let defaultOrder = smallModels + candidates
+        let ordered = settings.httpProviderPriority.compactMap { id in defaultOrder.first { $0.presetID == id } }
+        let choices = [preferred].compactMap { $0 } + ordered + defaultOrder
         var selected: (ModelDescriptor, HTTPProviderPreset)?
         for choice in choices {
             guard let preset = choice.presetID == "custom" ? custom : oneShot.preset(for: choice),
@@ -365,7 +388,7 @@ final class AgentSession {
             group.cancelAll()
             return first
         }
-        guard let suggestion, GhostText.isSafeLine(suggestion), suggestion.hasPrefix(prefix),
+        guard let suggestion, suggestion.count > prefix.count, GhostText.isSafeLine(suggestion), suggestion.hasPrefix(prefix),
               suggestion == redactor.redact(suggestion)
         else { return nil }
         return suggestion
@@ -409,6 +432,7 @@ final class AgentSession {
         guard !key.isEmpty else { return }
         try secrets.save(account: account, secret: key)
         refreshKey()
+        NotificationCenter.default.post(name: .raioSettingsChanged, object: nil)
     }
 
     func configureCustom(base: String, model: String) throws {
@@ -426,6 +450,7 @@ final class AgentSession {
         customBaseURL = url
         customModelID = model
         selectModel(OneShotCompletion.descriptor(model, preset: "custom", model: model))
+        NotificationCenter.default.post(name: .raioSettingsChanged, object: nil)
     }
 
     private func updateSelection(_ id: String) {

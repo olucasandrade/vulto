@@ -8,7 +8,6 @@ final class TerminalAutocomplete {
     struct Suggestion: Equatable {
         let command: String
         let prefix: String
-        let isAI: Bool
 
         var suffix: String { String(command.dropFirst(prefix.count)) }
     }
@@ -52,23 +51,28 @@ final class TerminalAutocomplete {
         let token = revision
         let store = specs
         let history = Self.history
-        if input.isEmpty { install(nextCommand?(cwd), prefix: input) }
         worker = Task { [weak self] in
             let start = ContinuousClock.now
             let local = input.isEmpty ? nil : await history.suggest(prefix: input, cwd: cwd, specs: store)
             guard let self, !Task.isCancelled, revision == token else { return }
-            if let local { install(local, prefix: input) }
-            if !input.isEmpty {
-                RaioLog.debug("Local suggestion completed in \(start.duration(to: .now))", category: "complete")
+            if let local {
+                install(local, prefix: input)
+                return
+            }
+            let fallback = input.isEmpty ? nextCommand?(cwd) : nil
+            guard settings.aiAutocompleteEnabled, let modelSuggestion else {
+                install(fallback, prefix: input)
+                return
             }
 
-            guard settings.aiAutocompleteEnabled, local == nil, let modelSuggestion else { return }
             do { try await Task.sleep(for: .milliseconds(300)) }
             catch { return }
             guard revision == token else { return }
             let result = await modelSuggestion(input, cwd)
             guard !Task.isCancelled, revision == token else { return }
-            if let result { install(result, prefix: input, isAI: true) }
+            let latestLocal = input.isEmpty ? nil : await history.suggest(prefix: input, cwd: cwd, specs: store)
+            guard !Task.isCancelled, revision == token else { return }
+            install(latestLocal ?? result ?? fallback, prefix: input)
         }
     }
 
@@ -96,10 +100,10 @@ final class TerminalAutocomplete {
         return suggestion.suffix
     }
 
-    private func install(_ command: String?, prefix: String, isAI: Bool = false) {
+    private func install(_ command: String?, prefix: String) {
         guard let command, command.hasPrefix(prefix), command.count > prefix.count,
               GhostText.isSafeLine(command), SecretRedactor().redact(command) == command
         else { return }
-        suggestion = Suggestion(command: command, prefix: prefix, isAI: isAI)
+        suggestion = Suggestion(command: command, prefix: prefix)
     }
 }

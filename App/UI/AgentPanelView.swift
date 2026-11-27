@@ -1,3 +1,4 @@
+import AppKit
 import RaioAgent
 import SwiftUI
 
@@ -27,7 +28,7 @@ struct AgentPanelView: View {
         }
         .buttonStyle(.plain)
         .task {
-            agent.refreshAgents()
+            agent.refreshSettings()
             agent.connectToTerminal(cwd: session.workingDirectory)
             inputFocused = true
         }
@@ -35,7 +36,7 @@ struct AgentPanelView: View {
             agent.connectToTerminal(cwd: session.workingDirectory)
             inputFocused = true
         }
-        .onReceive(NotificationCenter.default.publisher(for: .raioSettingsChanged)) { _ in agent.refreshAgents() }
+        .onReceive(NotificationCenter.default.publisher(for: .raioSettingsChanged)) { _ in agent.refreshSettings() }
         .onExitCommand { session.togglePanel() }
         .sheet(item: $editingKey) { preset in
             ProviderKeyView(preset: preset, agent: agent)
@@ -108,7 +109,11 @@ struct AgentPanelView: View {
                     }
                     .foregroundStyle(secondary)
                 }
-                if !turn.reply.isEmpty { Text(turn.reply).textSelection(.enabled) }
+                if !turn.reply.isEmpty {
+                    SelectableAgentReply(text: turn.reply, appearance: session.terminalAppearance) { selection in
+                        agent.attachSelection(selection, title: "Agent reply selection")
+                    }
+                }
                 if let status = turn.status { Text(status).foregroundStyle(secondary) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -149,7 +154,7 @@ struct AgentPanelView: View {
                     } label: {
                         Label(attachment.title, systemImage: "paperclip").lineLimit(1)
                     }
-                    .help("Remove attached output")
+                    .help("Remove attachment")
                 }
             }
         }
@@ -193,5 +198,63 @@ struct AgentPanelView: View {
         guard agent.send(session.agentDraft) != nil else { return }
         session.agentDraft = ""
         inputFocused = true
+    }
+}
+
+private struct SelectableAgentReply: NSViewRepresentable {
+    let text: String
+    let appearance: TerminalAppearance
+    let attach: (String) -> Void
+
+    func makeNSView(context: Context) -> ReplyView {
+        let view = ReplyView()
+        view.isEditable = false
+        view.isSelectable = true
+        view.drawsBackground = false
+        view.textContainerInset = .zero
+        view.textContainer?.lineFragmentPadding = 0
+        view.textContainer?.widthTracksTextView = false
+        return view
+    }
+
+    func updateNSView(_ view: ReplyView, context: Context) {
+        if view.string != text {
+            let range = view.selectedRange()
+            view.string = text
+            if NSMaxRange(range) <= text.utf16.count { view.setSelectedRange(range) }
+        }
+        view.font = appearance.fontName.flatMap { NSFont(name: $0, size: appearance.fontSize) }
+            ?? NSFont.monospacedSystemFont(ofSize: appearance.fontSize, weight: .regular)
+        view.textColor = NSColor(appearance.foreground)
+        view.attach = attach
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView view: ReplyView, context: Context) -> CGSize? {
+        guard let width = proposal.width, width > 0, let container = view.textContainer,
+              let layout = view.layoutManager
+        else { return nil }
+        container.containerSize = CGSize(width: width, height: .greatestFiniteMagnitude)
+        layout.ensureLayout(for: container)
+        return CGSize(width: width, height: ceil(layout.usedRect(for: container).height))
+    }
+
+    @MainActor
+    final class ReplyView: NSTextView {
+        var attach: ((String) -> Void)?
+
+        override func menu(for event: NSEvent) -> NSMenu? {
+            let menu = super.menu(for: event) ?? NSMenu()
+            if selectedRange().length > 0 {
+                let item = NSMenuItem(title: "Attach to Agent", action: #selector(attachReplySelection), keyEquivalent: "")
+                item.target = self
+                menu.insertItem(item, at: 0)
+            }
+            return menu
+        }
+
+        @objc private func attachReplySelection() {
+            guard let range = Range(selectedRange(), in: string), !range.isEmpty else { return }
+            attach?(String(string[range]))
+        }
     }
 }

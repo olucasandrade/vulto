@@ -15,10 +15,10 @@ Raio renders its terminal with Ghostty and loads your Ghostty configuration. The
 | Model picker | Switches agents, live ACP models, and HTTP presets from one menu. Stores API keys in Keychain and selection per directory. |
 | Quick Open | Finds repository files and branches, recent directories, snippets, and Raio actions. |
 | Autocomplete | One suggestion row offers a next command even before typing. Shell history and bundled specs complete typed commands. Opt-in AI suggestions use a configured HTTP model and up to four recent commands from the same directory. |
-| Settings | ⌘, opens agent priority, autocomplete controls, and the Ghostty config location. |
+| Settings | ⌘, opens appearance overrides, ACP agent order, HTTP provider setup and priority, autocomplete, and usage. |
 | Model usage | Local per-model request counts and HTTP token counts when reported. Tracking defaults to on and can be disabled or cleared in Settings. |
 | Homebrew | The cask is defined. It needs the first published arm64 archive and checksum. |
-| Command blocks and AI commit drafts | Inspect, copy, or attach redacted command output. Draft a subject from staged changes and confirm before inserting the commit command. |
+| Command blocks and AI commit drafts | Select terminal text or an agent reply and choose Attach to Agent. Command blocks also offer redacted output. Draft a subject from staged changes and confirm before inserting the commit command. |
 
 ## Mac quickstart
 

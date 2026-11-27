@@ -14,6 +14,11 @@ struct SettingsView: View {
 
     @State private var settings = SettingsStore.load(from: Self.url)
     @State private var executable = ""
+    @State private var appearance = ""
+    @State private var appearingStatus: String?
+    @State private var settingsAgent = AgentSession()
+    @State private var editingProvider: HTTPProviderPreset?
+    @State private var editingEndpoint = false
     @State private var status: String?
     @State private var editingAgent: AgentLaunchConfiguration?
     @State private var usage: [ModelUsage] = []
@@ -21,6 +26,77 @@ struct SettingsView: View {
     @State private var confirmingReset = false
 
     var body: some View {
+        VStack(spacing: 0) {
+            TabView {
+                generalTab.tabItem { Label("General", systemImage: "gearshape") }
+                appearanceTab.tabItem { Label("Appearance", systemImage: "paintbrush") }
+                connectionsTab.tabItem { Label("AI Connections", systemImage: "point.3.connected.trianglepath.dotted") }
+                usageTab.tabItem { Label("Usage", systemImage: "chart.bar") }
+            }
+            HStack {
+                if let status { Text(status).font(.caption).foregroundStyle(.secondary) }
+                Spacer()
+                Button("Save Changes", action: save).keyboardShortcut(.defaultAction)
+            }
+            .padding()
+        }
+        .frame(width: 660, height: 570)
+        .onAppear {
+            settings = SettingsStore.load(from: Self.url)
+            executable = settings.openCodeExecutable ?? ""
+            settingsAgent.refreshSettings()
+            #if !RAIO_SKIP_GHOSTTY
+            appearance = (try? String(contentsOf: GhosttyRuntime.appearanceFile, encoding: .utf8)) ?? ""
+            #endif
+            refreshUsage()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .raioUsageChanged)) { _ in refreshUsage() }
+        .confirmationDialog("Clear local model usage history?", isPresented: $confirmingReset) {
+            Button("Clear Usage History", role: .destructive) {
+                do {
+                    try AgentSession.usage.reset()
+                    refreshUsage()
+                } catch {
+                    status = "Could not clear usage history."
+                }
+            }
+        }
+        .sheet(item: $editingProvider) { preset in
+            ProviderKeyView(preset: preset, agent: settingsAgent)
+        }
+        .sheet(isPresented: $editingEndpoint, onDismiss: { settingsAgent.refreshSettings() }) {
+            CustomEndpointView(agent: settingsAgent)
+        }
+        .sheet(item: $editingAgent) { agent in
+            AgentConfigurationEditor(configuration: agent) { edited in
+                if let index = settings.customAgents.firstIndex(where: { $0.id == edited.id }) {
+                    settings.customAgents[index] = edited
+                } else {
+                    settings.agentPriority = settings.orderedAgents.map(\.id) + [edited.id]
+                    settings.customAgents.append(edited)
+                }
+            }
+        }
+    }
+
+    private var generalTab: some View {
+        Form {
+            Section("Autocomplete") {
+                Toggle("Suggest from history and command specs", isOn: $settings.autocompleteEnabled)
+                Toggle("Suggest with AI using recent commands", isOn: $settings.aiAutocompleteEnabled)
+                    .disabled(!settings.autocompleteEnabled)
+            }
+            Section("Shortcuts") {
+                LabeledContent("Ask Agent", value: "⌘↩ or ⌘K")
+                LabeledContent("Ask About a Failed Command", value: "⌃↩")
+                LabeledContent("Toggle Agent", value: "⌘L")
+                LabeledContent("Quick Open", value: "⌘P")
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    private var connectionsTab: some View {
         Form {
             Section("Agents") {
                 ForEach(Array(settings.orderedAgents.enumerated()), id: \.element.id) { index, agent in
@@ -49,6 +125,21 @@ struct SettingsView: View {
                 Toggle("Redact secrets before model calls", isOn: .constant(true))
                     .disabled(true)
             }
+            Section("HTTP Providers") {
+                ForEach(Array(orderedProviders.enumerated()), id: \.element.id) { index, preset in
+                    providerRow(preset, index: index)
+                }
+                Button("Configure Custom Endpoint…") { editingEndpoint = true }
+                Text("The selected HTTP model has first priority for AI autocomplete. The provider order applies when Raio chooses a fallback.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    private var usageTab: some View {
+        Form {
             Section("Model Usage") {
                 Toggle("Track model usage on this Mac", isOn: $settings.modelUsageEnabled)
                 if usageUnavailable {
@@ -75,64 +166,73 @@ struct SettingsView: View {
                     Button("Clear Usage History…", role: .destructive) { confirmingReset = true }
                 }
             }
-            Section("Autocomplete") {
-                Toggle("Suggest from history and command specs", isOn: $settings.autocompleteEnabled)
-                Toggle("Suggest with AI using recent commands", isOn: $settings.aiAutocompleteEnabled)
-                    .disabled(!settings.autocompleteEnabled)
-            }
-            Section("Ghostty Configuration") {
-                Text("Ghostty controls terminal fonts, themes, cursor, and keybindings.")
-                if let configuration {
-                    Text(configuration.path)
-                        .font(.caption.monospaced())
-                        .textSelection(.enabled)
-                    Button("Reveal Configuration in Finder") {
-                        NSWorkspace.shared.activateFileViewerSelecting([configuration])
+        }
+        .formStyle(.grouped)
+    }
+
+    private var appearanceTab: some View {
+        Form {
+            Section("Ghostty Appearance Overrides") {
+                Text("Raio applies these settings on top of your Ghostty configuration.")
+                TextEditor(text: $appearance)
+                    .font(.system(.body, design: .monospaced))
+                    .frame(minHeight: 140)
+                    .accessibilityLabel("Ghostty appearance settings")
+                Text("Enter one Ghostty option per line. For example, font-size = 15 or background = #171c23.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                #if !RAIO_SKIP_GHOSTTY
+                Button("Apply Appearance") {
+                    do {
+                        try GhosttyRuntime.shared.saveAppearance(appearance)
+                        appearingStatus = "Appearance applied."
+                    } catch {
+                        appearingStatus = error.localizedDescription
                     }
-                } else {
-                    Text("Raio uses Ghostty’s defaults.")
-                        .foregroundStyle(.secondary)
                 }
-                LabeledContent("Ask Agent", value: "⌘↩ or ⌘K")
-                LabeledContent("Ask About a Failed Command", value: "⌃↩")
-                LabeledContent("Toggle Agent", value: "⌘L")
-                LabeledContent("Quick Open", value: "⌘P")
+                #endif
+                if let appearingStatus { Text(appearingStatus).font(.caption).foregroundStyle(.secondary) }
             }
-            HStack {
-                if let status {
-                    Text(status).font(.caption).foregroundStyle(.secondary)
+            if let configuration {
+                Section("Ghostty Configuration") {
+                    Button("Open Ghostty Configuration") { NSWorkspace.shared.open(configuration) }
+                    Text(configuration.path).font(.caption.monospaced()).textSelection(.enabled)
                 }
-                Spacer()
-                Button("Save Changes", action: save).keyboardShortcut(.defaultAction)
             }
         }
         .formStyle(.grouped)
-        .frame(width: 580, height: 630)
-        .onAppear {
-            settings = SettingsStore.load(from: Self.url)
-            executable = settings.openCodeExecutable ?? ""
-            refreshUsage()
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .raioUsageChanged)) { _ in refreshUsage() }
-        .confirmationDialog("Clear local model usage history?", isPresented: $confirmingReset) {
-            Button("Clear Usage History", role: .destructive) {
-                do {
-                    try AgentSession.usage.reset()
-                    refreshUsage()
-                } catch {
-                    status = "Could not clear usage history."
-                }
+    }
+
+    private var orderedProviders: [HTTPProviderPreset] {
+        let custom = settingsAgent.customBaseURL.map { [OneShotCompletion.customPreset(baseURL: $0)] } ?? []
+        let presets = HTTPPresets.all + custom
+        var seen: Set<String> = []
+        let prioritized = settings.httpProviderPriority.compactMap { id in presets.first { $0.id == id } }
+        return (prioritized + presets).filter { seen.insert($0.id).inserted }
+    }
+
+    private func providerRow(_ preset: HTTPProviderPreset, index: Int) -> some View {
+        HStack {
+            Text(preset.displayName)
+            Spacer()
+            priorityControls(name: preset.displayName, index: index, count: orderedProviders.count) { destination in
+                var order = orderedProviders.map(\.id)
+                order.swapAt(index, destination)
+                settings.httpProviderPriority = order
             }
+            Button("Set API Key…") { editingProvider = preset }
         }
-        .sheet(item: $editingAgent) { agent in
-            AgentConfigurationEditor(configuration: agent) { edited in
-                if let index = settings.customAgents.firstIndex(where: { $0.id == edited.id }) {
-                    settings.customAgents[index] = edited
-                } else {
-                    settings.agentPriority = settings.orderedAgents.map(\.id) + [edited.id]
-                    settings.customAgents.append(edited)
-                }
-            }
+        .buttonStyle(.borderless)
+    }
+
+    private func priorityControls(name: String, index: Int, count: Int, move: @escaping (Int) -> Void) -> some View {
+        Group {
+            Button { move(index - 1) } label: { Image(systemName: "chevron.up") }
+                .disabled(index == 0)
+                .accessibilityLabel("Raise \(name) priority")
+            Button { move(index + 1) } label: { Image(systemName: "chevron.down") }
+                .disabled(index == count - 1)
+                .accessibilityLabel("Lower \(name) priority")
         }
     }
 
@@ -140,20 +240,9 @@ struct SettingsView: View {
         HStack {
             Text(agent.name)
             Spacer()
-            Button {
-                moveAgent(from: index, to: index - 1)
-            } label: {
-                Image(systemName: "chevron.up")
+            priorityControls(name: agent.name, index: index, count: settings.orderedAgents.count) {
+                moveAgent(from: index, to: $0)
             }
-            .disabled(index == 0)
-            .accessibilityLabel("Raise \(agent.name) priority")
-            Button {
-                moveAgent(from: index, to: index + 1)
-            } label: {
-                Image(systemName: "chevron.down")
-            }
-            .disabled(index == settings.orderedAgents.count - 1)
-            .accessibilityLabel("Lower \(agent.name) priority")
             if agent.id != AgentLaunchConfiguration.openCodeID {
                 Button("Edit") { editingAgent = agent }
                 Button(role: .destructive) {
@@ -205,6 +294,7 @@ struct SettingsView: View {
         latest.openCodeExecutable = path.isEmpty ? nil : path
         latest.customAgents = settings.customAgents
         latest.agentPriority = settings.agentPriority
+        latest.httpProviderPriority = settings.httpProviderPriority
         latest.modelUsageEnabled = settings.modelUsageEnabled
         latest.autocompleteEnabled = settings.autocompleteEnabled
         latest.aiAutocompleteEnabled = settings.aiAutocompleteEnabled

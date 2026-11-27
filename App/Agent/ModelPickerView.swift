@@ -113,7 +113,7 @@ struct ProviderKeyView: View {
     }
 }
 
-private struct CustomEndpointView: View {
+struct CustomEndpointView: View {
     let agent: AgentSession
     @Environment(\.dismiss) private var dismiss
     @State private var base = ""

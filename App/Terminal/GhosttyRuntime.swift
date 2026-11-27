@@ -12,6 +12,9 @@ final class GhosttyRuntime {
     private(set) var appearance = TerminalAppearance()
     let surfaces = NSHashTable<GhosttyTerminalSurface>.weakObjects()
 
+    static let appearanceFile = RaioPaths.applicationSupport(home: FileManager.default.homeDirectoryForCurrentUser)
+        .appendingPathComponent("GhosttyAppearance.conf")
+
     private init() {
         guard let resources = Bundle.main.resourceURL?.appendingPathComponent("ghostty") else { return }
         setenv("GHOSTTY_RESOURCES_DIR", resources.path, 1)
@@ -22,9 +25,7 @@ final class GhosttyRuntime {
             return
         }
         defer { ghostty_config_free(config) }
-        ghostty_config_load_default_files(config)
-        ghostty_config_load_recursive_files(config)
-        ghostty_config_finalize(config)
+        Self.loadConfiguration(config)
         appearance = Self.configuredAppearance(config, fallback: appearance)
 
         var callbacks = ghostty_runtime_config_s()
@@ -99,6 +100,60 @@ final class GhosttyRuntime {
 
     func setActive(_ active: Bool) {
         if let app { ghostty_app_set_focus(app, active) }
+    }
+
+    private static func loadConfiguration(_ config: ghostty_config_t) {
+        ghostty_config_load_default_files(config)
+        ghostty_config_load_recursive_files(config)
+        if FileManager.default.fileExists(atPath: appearanceFile.path) {
+            appearanceFile.path.withCString { ghostty_config_load_file(config, $0) }
+        }
+        ghostty_config_finalize(config)
+    }
+
+    func saveAppearance(_ text: String) throws {
+        let keys: Set<String> = [
+            "theme", "font-family", "font-family-bold", "font-family-italic", "font-family-bold-italic", "font-size",
+            "foreground", "background", "background-opacity", "selection-foreground", "selection-background",
+            "cursor-color", "cursor-text", "cursor-style", "cursor-style-blink", "palette",
+            "window-padding-x", "window-padding-y", "cursor-click-to-move",
+        ]
+        let lines = text.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }
+        guard lines.filter({ !$0.isEmpty && !$0.hasPrefix("#") }).allSatisfy({ line in
+            let parts = line.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
+            return parts.count == 2 && keys.contains(parts[0].trimmingCharacters(in: .whitespaces))
+        }), !text.utf8.contains(0) else {
+            throw AppearanceError.unsupportedOption
+        }
+        let directory = Self.appearanceFile.deletingLastPathComponent()
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let draft = directory.appendingPathComponent(UUID().uuidString + ".conf")
+        defer { try? FileManager.default.removeItem(at: draft) }
+        try text.write(to: draft, atomically: true, encoding: .utf8)
+        guard let validation = ghostty_config_new() else { throw AppearanceError.configUnavailable }
+        defer { ghostty_config_free(validation) }
+        draft.path.withCString { ghostty_config_load_file(validation, $0) }
+        ghostty_config_finalize(validation)
+        if ghostty_config_diagnostics_count(validation) > 0 { throw AppearanceError.invalidValue }
+
+        try text.write(to: Self.appearanceFile, atomically: true, encoding: .utf8)
+        guard let app, let config = ghostty_config_new() else { return }
+        defer { ghostty_config_free(config) }
+        Self.loadConfiguration(config)
+        appearance = Self.configuredAppearance(config, fallback: TerminalAppearance())
+        ghostty_app_update_config(app, config)
+    }
+
+    private enum AppearanceError: LocalizedError {
+        case unsupportedOption, configUnavailable, invalidValue
+
+        var errorDescription: String? {
+            switch self {
+            case .unsupportedOption: "Enter one supported Ghostty appearance setting per line."
+            case .configUnavailable: "Ghostty could not load the appearance settings."
+            case .invalidValue: "Ghostty rejected an appearance value. Check the option names and values."
+            }
+        }
     }
 
     static func configuredAppearance(_ config: ghostty_config_t, fallback: TerminalAppearance) -> TerminalAppearance {

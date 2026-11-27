@@ -48,13 +48,13 @@ struct MainWindowView: View {
                     _ = session.terminal?.acceptCompletion()
                 } label: {
                     HStack(spacing: 8) {
-                        Text(suggestion.prefix.isEmpty ? "Next" : "Complete")
+                        Text("Suggestion")
                             .foregroundStyle(session.terminalAppearance.foreground.opacity(0.64))
                         Text(text).lineLimit(1).truncationMode(.tail)
                         Text("⇥").foregroundStyle(session.terminalAppearance.foreground.opacity(0.64))
                     }
                 }
-                .help(suggestion.isAI ? "Insert AI suggestion (Tab)" : "Insert suggested command (Tab)")
+                .help("Insert suggested command (Tab)")
                 .accessibilityLabel("Insert \(text)")
             }
             Spacer(minLength: 0)
@@ -65,6 +65,11 @@ struct MainWindowView: View {
                 Button(action: session.openAgent) { Text("Ask AI  ⌘↩") }
                     .help("Open the agent prompt")
             }
+            SettingsLink {
+                Image(systemName: "gearshape")
+                    .accessibilityLabel("Settings")
+            }
+            .help("Open Settings (⌘,)")
         }
         .buttonStyle(.plain)
         .padding(.horizontal, 18)
@@ -129,6 +134,13 @@ struct TerminalHostView: NSViewRepresentable {
         }
         nsView.onCommandFinish = { [weak current] status, screen in
             current?.blocks.completed(status: status, screen: screen)
+        }
+        nsView.onAttachSelection = { [weak current] selection in
+            guard let current else { return }
+            let redactor = current.blocks.includingShellSecrets(current.agent.promptRedactor())
+            if current.agent.attachSelection(selection, title: "Terminal selection", redactor: redactor) {
+                current.openAgent()
+            }
         }
         nsView.onAppearance = { [weak current] appearance in current?.terminalAppearance = appearance }
         nsView.onSuggestion = { [weak current] suggestion in current?.commandSuggestion = suggestion }

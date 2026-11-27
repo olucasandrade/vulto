@@ -43,6 +43,7 @@ public struct RaioSettings: Codable, Equatable, Sendable {
     public var openCodeExecutable: String?
     public var customAgents: [AgentLaunchConfiguration]
     public var agentPriority: [String]
+    public var httpProviderPriority: [String]
     public var modelUsageEnabled: Bool
 
     public var orderedAgents: [AgentLaunchConfiguration] {
@@ -59,6 +60,7 @@ public struct RaioSettings: Codable, Equatable, Sendable {
         openCodeExecutable: String? = nil,
         customAgents: [AgentLaunchConfiguration] = [],
         agentPriority: [String] = [],
+        httpProviderPriority: [String] = [],
         modelUsageEnabled: Bool = true
     ) {
         self.appearanceFollowsGhostty = appearanceFollowsGhostty
@@ -70,13 +72,14 @@ public struct RaioSettings: Codable, Equatable, Sendable {
         self.openCodeExecutable = openCodeExecutable
         self.customAgents = customAgents
         self.agentPriority = agentPriority
+        self.httpProviderPriority = httpProviderPriority
         self.modelUsageEnabled = modelUsageEnabled
     }
 
     private enum CodingKeys: String, CodingKey {
         case appearanceFollowsGhostty, agentPanelVisible, autocompleteEnabled, aiAutocompleteEnabled
         case customHTTPBaseURL, customHTTPModel, openCodeExecutable
-        case customAgents, agentPriority, modelUsageEnabled
+        case customAgents, agentPriority, httpProviderPriority, modelUsageEnabled
     }
 
     public init(from decoder: any Decoder) throws {
@@ -91,6 +94,7 @@ public struct RaioSettings: Codable, Equatable, Sendable {
             openCodeExecutable: try values.decodeIfPresent(String.self, forKey: .openCodeExecutable),
             customAgents: try values.decodeIfPresent([AgentLaunchConfiguration].self, forKey: .customAgents) ?? [],
             agentPriority: try values.decodeIfPresent([String].self, forKey: .agentPriority) ?? [],
+            httpProviderPriority: try values.decodeIfPresent([String].self, forKey: .httpProviderPriority) ?? [],
             modelUsageEnabled: try values.decodeIfPresent(Bool.self, forKey: .modelUsageEnabled) ?? true
         )
     }

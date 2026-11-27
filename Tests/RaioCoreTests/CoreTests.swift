@@ -45,6 +45,7 @@ final class CoreTests: XCTestCase {
         XCTAssertFalse(settings.aiAutocompleteEnabled)
         XCTAssertNil(settings.openCodeExecutable)
         XCTAssertTrue(settings.modelUsageEnabled)
+        XCTAssertTrue(settings.httpProviderPriority.isEmpty)
         settings.openCodeExecutable = "~/.local/bin/opencode"
         let encoded = try JSONEncoder().encode(settings)
         XCTAssertEqual(try JSONDecoder().decode(RaioSettings.self, from: encoded), settings)
@@ -53,11 +54,12 @@ final class CoreTests: XCTestCase {
     func testConfiguredAgentPriorityAndToggleRoundTrip() throws {
         let first = AgentLaunchConfiguration(id: "one", name: "One", executable: "one", arguments: ["--acp"])
         let second = AgentLaunchConfiguration(id: "two", name: "Two", executable: "~/two")
-        let settings = RaioSettings(customAgents: [first, second], agentPriority: ["absent", "two", "two", "opencode"], modelUsageEnabled: false)
+        let settings = RaioSettings(customAgents: [first, second], agentPriority: ["absent", "two", "two", "opencode"], httpProviderPriority: ["groq", "openrouter"], modelUsageEnabled: false)
         let decoded = try JSONDecoder().decode(RaioSettings.self, from: JSONEncoder().encode(settings))
         XCTAssertEqual(decoded.orderedAgents.map(\.id), ["two", "opencode", "one"])
         XCTAssertEqual(decoded.orderedAgents.last?.arguments, ["--acp"])
         XCTAssertFalse(decoded.modelUsageEnabled)
+        XCTAssertEqual(decoded.httpProviderPriority, ["groq", "openrouter"])
     }
 
     func testOpenCodeLocatorOrder() {
