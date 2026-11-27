@@ -51,7 +51,10 @@ if [[ -o interactive && -p "$_raio_fifo" ]]; then
 
     _raio_suspend_suggestions() {
         _raio_clear_suggestion
-        if [[ -n ${_raio_suggestion_fd-} ]]; then 'builtin' 'zle' '-F' "$_raio_suggestion_fd"; fi
+        # ZLE may already have dropped the watcher when an editor widget exits.
+        if [[ -n ${_raio_suggestion_fd-} ]]; then
+            'builtin' 'zle' '-F' "$_raio_suggestion_fd" 2>/dev/null || true
+        fi
     }
 
     _raio_prompt_start() {

@@ -123,7 +123,7 @@ Codex stays `codex app-server`. A different client. See `docs/ACP.md`.
 - `opencode acp` sets `OPENCODE_CLIENT=acp` itself (`packages/opencode/src/cli/cmd/acp.ts`). Raio does not set that variable to unlock anything.
 - Spawn the agent with a hidden `Process`. Stdout is protocol. Stderr is logs. Do not attach the child to the terminal view.
 - Permission requests default to a visible Approve / Deny. Do not auto-approve file writes or shell commands.
-- Do not send environment dumps, `~/.zsh_history` wholesale, or `.env` files to a model. The AI completion pass receives the redacted prefix, directory, and up to four redacted completed commands from that directory. Keep command output and the secret store out of the request.
+- Do not send environment dumps, `~/.zsh_history` wholesale, or `.env` files to a model. The AI completion pass receives the redacted prefix, directory, and up to four redacted completed commands from that directory. After a successful staging command, it may also receive up to twelve redacted staged paths as naming hints. Keep diffs, command output, and the secret store out of background requests.
 
 ## Git
 

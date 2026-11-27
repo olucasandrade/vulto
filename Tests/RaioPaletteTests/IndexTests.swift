@@ -43,6 +43,7 @@ final class IndexTests: XCTestCase {
         let staged = try index.stagedDiff(cwd: nested.path)
         XCTAssertTrue(staged.contains("README.md"))
         XCTAssertFalse(staged.contains("never share this"))
+        XCTAssertEqual(try index.stagedNames(cwd: nested.path), ["README.md"])
     }
 
     func testFilesystemFallbackHonorsIgnoreRules() throws {

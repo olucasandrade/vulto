@@ -54,6 +54,93 @@ struct OneShotCompletion {
         }
     }
 
+    static func fromFreeOpenCode(
+        executable: String, path: String, messages: [ChatMessage], redactor: SecretRedactor
+    ) async -> String? {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("raio-predict-" + UUID().uuidString)
+        do {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+        } catch { return nil }
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let environment = [
+            "PATH": path,
+            "HOME": directory.path,
+            "XDG_CONFIG_HOME": directory.path,
+            "XDG_DATA_HOME": directory.path,
+            "XDG_CACHE_HOME": directory.path,
+            "XDG_STATE_HOME": directory.path,
+            "OPENCODE_DISABLE_PROJECT_CONFIG": "true",
+            "OPENCODE_PERMISSION": #"{"*":"deny"}"#,
+        ]
+        let transport = ProcessTransport(
+            executable: executable, arguments: ["acp", "--pure", "--cwd", directory.path],
+            environment: environment, workingDirectory: directory, inheritEnvironment: false, redactor: redactor
+        )
+        let client = ACPClient(transport: transport, redactor: redactor)
+        let prompt = messages.map(\.content).joined(separator: "\n\n")
+        let trackUsage = AgentSession.usageEnabled
+        let result = await withTaskCancellationHandler {
+            await withTaskGroup(of: String?.self) { group in
+                group.addTask {
+                    do {
+                        try Task.checkCancellation()
+                        try await transport.start()
+                        _ = try await client.initialize(clientName: Raio.displayName, clientVersion: Raio.version)
+                        let session = try await client.newSession(cwd: directory.path)
+                        guard let model = ["opencode/jev-1.13-free", "opencode/big-pickle"]
+                                .first(where: { session.modelIDs.contains($0) })
+                        else { return nil }
+                        if session.currentModelID != model {
+                            _ = try await client.setModel(sessionID: session.sessionID, model: model, configID: session.modelConfigID ?? "model")
+                        }
+                        if trackUsage {
+                            await AgentSession.recordUsage(.init(id: model, displayName: model, backend: .acp, agentID: "opencode", badge: .free), agentName: "OpenCode")
+                        }
+                        async let reply = collectPrediction(client)
+                        _ = try await client.prompt(sessionID: session.sessionID, text: prompt)
+                        return await reply
+                    } catch { return nil }
+                }
+                group.addTask {
+                    try? await Task.sleep(for: .seconds(5))
+                    return nil
+                }
+                let first = await group.next() ?? nil
+                group.cancelAll()
+                await client.stop()
+                await transport.stop()
+                return first
+            }
+        } onCancel: {
+            Task {
+                await client.stop()
+                await transport.stop()
+            }
+        }
+        return result
+    }
+
+    private nonisolated static func collectPrediction(_ client: ACPClient) async -> String? {
+        var reply = ""
+        for await event in client.events {
+            switch event {
+            case .update(_, let notification):
+                if case .agentMessageChunk(_, let delta) = notification.update {
+                    reply += delta
+                    if reply.count > 256 { return nil }
+                }
+            case .permission(let request):
+                try? await client.deny(request)
+            case .turnEnded(_, let result):
+                return result.stopReason == "end_turn" ? reply.trimmingCharacters(in: .newlines) : nil
+            case .disconnected:
+                return nil
+            }
+        }
+        return nil
+    }
+
     static func redactor(secrets: any SecretStore, customAccount: String? = nil) -> SecretRedactor {
         let accounts = HTTPPresets.all.map(\.keychainAccount) + [customAccount ?? KeychainAccount.custom]
         let literals = accounts.compactMap { try? secrets.load(account: $0) }

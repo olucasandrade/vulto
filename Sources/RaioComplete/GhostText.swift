@@ -24,6 +24,12 @@ public enum GhostText {
         return nil
     }
 
+    public static func isStagingCommand(_ block: CommandBlock?) -> Bool {
+        guard let block, block.result?.exitStatus == 0 else { return false }
+        let command = CommandLineTokens.tokenize(block.command)
+        return command.prefix(2).elementsEqual(["git", "add"]) || command.prefix(2).elementsEqual(["git", "stage"])
+    }
+
     public static func nextCommand(after last: CommandBlock?, inGitRepository: Bool) -> String {
         guard inGitRepository else { return "ls" }
         if let last, last.result?.exitStatus == 0,

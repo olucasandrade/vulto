@@ -281,7 +281,7 @@ Not ACP. Docs: https://learn.chatgpt.com/docs/app-server and `codex-rs/app-serve
 - Lines are JSON-RPC shaped but omit `"jsonrpc":"2.0"`. `JSONRPCMessage` already decodes that.
 - Order: `initialize` request, then an `initialized` notification, and only then anything else.
 - `thread/start`, then `turn/start`. Notifications: `turn/started`, `item/*`, `turn/completed`.
-- A separate backend, `AgentProtocolKind.codexAppServer`. Do not reuse `ACPClient` without a translation layer. A separately installed ACP adapter can be added in Settings. The native app-server protocol requires its own backend.
+- A separate backend, `AgentProtocolKind.codexAppServer`. Do not reuse `ACPClient` without a translation layer. A separately installed ACP adapter can be added in Settings. Raio uses a separate native app-server client for detected Codex CLI installations. It checks the CLI account through `account/read` without refreshing credentials, uses a read-only sandbox, and surfaces command and file approval requests.
 
 Example of a Codex line, so the decoder stays honest:
 
@@ -290,3 +290,10 @@ Example of a Codex line, so the decoder stays honest:
 ```
 
 `TODO(verify)` the exact `initialize` params against the current app-server schema before M2 or whenever Codex is actually wired. The catalog entry is a placeholder until then.
+
+
+## Installed CLI sign-ins
+
+Raio discovers installed agents on PATH and in common macOS CLI locations. In **AI Connections**, move an installed agent higher in the startup order, or select one from the composer. Codex uses its local app server. OpenCode and ACP adapters use their CLI credential stores. When an installed Claude Code ACP adapter is available, Raio uses it. Otherwise its native headless stream supports chat with tools and project customizations disabled. Raio never imports login tokens into its Keychain.
+
+T3 Code’s provider adapters demonstrate account probing and delegation to the native CLI. [T3 Code provider implementation](https://github.com/pingdotgg/t3code/tree/main/apps/server/src/provider)

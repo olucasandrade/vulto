@@ -60,10 +60,11 @@ final class TerminalAutocomplete {
         worker = Task { [weak self] in
             let local = await localCandidate()
             guard let self, !Task.isCancelled, revision == token else { return }
-            if let local, install(local, prefix: input) { return }
+            let prioritizeHistory = !input.isEmpty || context?.last?.result?.exitStatus == nil
+            if prioritizeHistory, let local, install(local, prefix: input) { return }
             let fallback = context.map { GhostText.nextCommand(after: $0.last, inGitRepository: $0.inGitRepository) }
             guard settings.aiAutocompleteEnabled, let modelSuggestion else {
-                install(fallback, prefix: input)
+                if !install(local, prefix: input) { install(fallback, prefix: input) }
                 return
             }
 
@@ -74,7 +75,8 @@ final class TerminalAutocomplete {
             guard !Task.isCancelled, revision == token else { return }
             let latestLocal = await localCandidate()
             guard !Task.isCancelled, revision == token else { return }
-            if !install(latestLocal, prefix: input), !install(result, prefix: input) {
+            if prioritizeHistory, install(latestLocal, prefix: input) { return }
+            if !install(result, prefix: input), !install(latestLocal, prefix: input) {
                 install(fallback, prefix: input)
             }
         }

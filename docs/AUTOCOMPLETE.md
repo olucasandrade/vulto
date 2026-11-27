@@ -16,9 +16,9 @@ The pinned `include/ghostty.h` exposes `GHOSTTY_ACTION_COMMAND_FINISHED`, which 
 2. Fig-derived command specs, once the first token is a command name. Same budget, shared with history. Specs refine the suggestion. They do not wait on a network.
 3. An optional model suggestion, after 300 ms of idle input, when a typed prefix has no local match.
 
-At an empty prompt, look locally for commands that historically followed the last completed command. If history has no follow-up, try the optional model. Use a local default when AI is off or returns no result. In a Git repository this is normally `git status`, or `git push` following a successful `git commit`. Elsewhere it starts with `ls`. With AI autocomplete enabled and a configured HTTP model, wait for its result before filling the same prompt.
+At an empty prompt after a completed command, the optional model can take precedence over a historical follow-up. Raio ranks historical follow-ups locally and uses them when the model is disabled or returns no result. In a Git repository this is normally `git status`, or `git push` following a successful `git commit`. Elsewhere it starts with `ls`. With AI autocomplete enabled and a configured HTTP model, wait for its result before filling the same prompt.
 
-Show the best local match immediately. Before displaying a model result, recheck history and command specs for the current input. The result must preserve the typed prefix. All sources use the same prompt and label. Right Arrow, Control+F, or Tab inserts the suggestion for review.
+Show a typed history or command-spec match immediately. Before displaying a model result for a typed prefix, recheck those local sources. The result must preserve the typed prefix. All sources use the same prompt and label. Right Arrow, Control+F, or Tab inserts the suggestion for review.
 
 ## History ranking
 
@@ -60,8 +60,8 @@ Match the first token to `CompletionSpec.name`. Later tokens walk `subcommands`.
 - The model pass defaults off. Turn on **Suggest with AI using recent commands** in Raio Settings. It waits for 300 ms of idle input.
 - One request at a time. Cancel the previous when the prefix changes.
 - Model: the selected or remembered HTTP model with a Keychain key, otherwise a configured HTTP model with a key. Use the provider priority from AI Connections when set. Skip the request when no model is available.
-- Prompt contents: the prefix, directory, and up to four redacted completed commands with exit status from that terminal’s current directory. A fresh session can send the redacted directory with an empty prefix and command list. The history files, command output, and environment stay local.
-- Timeout 2 s. Drop the request on a change of input.
+- Prompt contents: the prefix, directory, and up to four redacted completed commands with exit status from that terminal’s current directory. A fresh session can send the redacted directory with an empty prefix and command list. After a successful `git add` or `git stage`, Raio may also send up to twelve redacted staged path names. The staged diff, history files, command output, and environment stay local. Git commit suggestions quote the resulting subject before insertion.
+- The HTTP request has a 2-second timeout. With no HTTP model and after a completed command, Raio can try an advertised free Jev or Big Pickle model through a separate tools-denied OpenCode session with a 5-second limit. Drop the request on a change of input.
 - Never complete a token that `SecretRedactor` would have removed. If the prefix itself redacts to a different string, skip the model call.
 
 ## Performance

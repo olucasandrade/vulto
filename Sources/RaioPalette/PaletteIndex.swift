@@ -106,10 +106,20 @@ public final class PaletteIndex: @unchecked Sendable {
         }
     }
 
+    private static let stagedExclusions = [".env", ".env.*", ".zsh_history", ".bash_history", "fish_history"]
+        .map { ":(top,exclude,glob)**/" + $0 }
+
+    public func stagedNames(cwd: String) throws -> [String] {
+        let rows = try run(["diff", "--cached", "--name-status", "--no-renames", "-z", "--"] + Self.stagedExclusions, cwd: cwd)
+            .split(separator: "\0")
+        return zip(rows.indices, rows).compactMap { index, value in
+            guard index % 2 == 1 else { return nil }
+            return String(value)
+        }
+    }
+
     public func stagedDiff(cwd: String) throws -> String {
-        let privatePaths = [".env", ".env.*", ".zsh_history", ".bash_history", "fish_history"]
-        let exclusions = privatePaths.map { ":(top,exclude,glob)**/" + $0 }
-        return try run(["diff", "--cached", "--no-color", "--no-ext-diff", "--no-textconv", "--"] + exclusions, cwd: cwd)
+        try run(["diff", "--cached", "--no-color", "--no-ext-diff", "--no-textconv", "--"] + Self.stagedExclusions, cwd: cwd)
     }
 
     public func cleanForCheckout(cwd: String) throws {

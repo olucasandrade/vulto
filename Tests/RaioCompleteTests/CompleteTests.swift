@@ -4,6 +4,13 @@ import XCTest
 @testable import RaioComplete
 
 final class CompleteTests: XCTestCase {
+    func testStagedCommandOnlyTriggersAfterSuccess() {
+        let staged = CommandBlock(command: "git add Readme.md", cwd: "/repo", result: .init(exitStatus: 0, output: ""))
+        let failed = CommandBlock(command: "git add unknown", cwd: "/repo", result: .init(exitStatus: 1, output: ""))
+        XCTAssertTrue(GhostText.isStagingCommand(staged))
+        XCTAssertFalse(GhostText.isStagingCommand(failed))
+    }
+
     func testEmptyPromptSuggestionsUseRepositoryAndSuccessfulCommit() {
         let commit = CommandBlock(command: "git commit -m example", cwd: "/repo", result: .init(exitStatus: 0, output: ""))
         let failed = CommandBlock(command: "git commit", cwd: "/repo", result: .init(exitStatus: 1, output: ""))
