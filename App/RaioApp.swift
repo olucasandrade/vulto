@@ -290,6 +290,7 @@ private final class TerminalLayout {
 }
 
 struct TerminalWindow: View {
+    fileprivate static let minimumSize = CGSize(width: 840, height: 520)
     var isQuickTerminal = false
     @Environment(\.openWindow) private var openWindow
     @State private var layout = TerminalLayout()
@@ -337,7 +338,11 @@ struct TerminalWindow: View {
                 }
             }
         }
-        .frame(minWidth: isQuickTerminal ? 400 : 840, minHeight: isQuickTerminal ? 225 : 520)
+        .frame(minWidth: isQuickTerminal ? 400 : Self.minimumSize.width,
+               minHeight: isQuickTerminal ? 225 : Self.minimumSize.height)
+        .background {
+            if !isQuickTerminal { TerminalWindowSizer() }
+        }
         .environment(\.isQuickTerminal, isQuickTerminal)
         .onAppear {
             guard !isQuickTerminal else { return }
@@ -345,6 +350,40 @@ struct TerminalWindow: View {
             let settings = openSettings
             QuickTerminalController.shared.openTerminal = { open(id: "terminal") }
             QuickTerminalController.shared.openSettings = { settings() }
+        }
+    }
+}
+
+private struct TerminalWindowSizer: NSViewRepresentable {
+    func makeNSView(context: Context) -> SizingView { SizingView() }
+
+    func updateNSView(_ nsView: SizingView, context: Context) {}
+
+    final class SizingView: NSView {
+        private weak var sizedWindow: NSWindow?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            // Wait for SwiftUI to apply the window's initial position and any saved frame.
+            DispatchQueue.main.async { [weak self] in self?.sizeWindow() }
+        }
+
+        private func sizeWindow() {
+            guard let window, sizedWindow !== window, let screen = window.screen ?? NSScreen.main else { return }
+            sizedWindow = window
+            let initial = TerminalWindow.minimumSize
+            let current = window.contentLayoutRect.size
+            // A restored frame can have a user-selected size. Only expand the scene's default.
+            guard window.tabbedWindows == nil, abs(current.width - initial.width) <= 1,
+                  abs(current.height - initial.height) <= 1 else { return }
+            let visible = screen.visibleFrame
+            let width = min(visible.width, max(window.frame.width, (visible.width * 0.72).rounded()))
+            let height = min(visible.height, max(window.frame.height, (visible.height * 0.72).rounded()))
+            window.setFrame(CGRect(
+                x: min(max(window.frame.midX - width / 2, visible.minX), visible.maxX - width),
+                y: min(max(window.frame.midY - height / 2, visible.minY), visible.maxY - height),
+                width: width, height: height
+            ), display: true)
         }
     }
 }
@@ -434,6 +473,7 @@ struct RaioApp: App {
         WindowGroup("Raio", id: "terminal") {
             TerminalWindow()
         }
+        .defaultSize(TerminalWindow.minimumSize)
         .commands { RaioCommands() }
 
         Settings { SettingsView() }

@@ -9,7 +9,7 @@ Raio renders its terminal with Ghostty and loads your Ghostty configuration. The
 | Piece | State |
 | --- | --- |
 | `RaioCore`, `RaioAgent`, `RaioComplete`, `RaioPalette`, `RaioSecrets` | Compile. `swift test` covers JSON-RPC framing, ACP message shapes, history ranking, fuzzy match, redaction, and the HTTP request builder. |
-| `Raio.app` | arm64 macOS app with a Ghostty terminal. ⌘A opens the agent composer from the terminal. ⇧⌘A drafts a question about the latest failed command. Right-click for tabs, windows, and splits. Drag split dividers or the upper edge of AI Chat to resize. |
+| `Raio.app` | arm64 macOS app with a Ghostty terminal. New windows size to the display’s usable area. ⌘A opens the agent composer from the terminal. ⇧⌘A drafts a question about the latest failed command. Right-click for tabs, windows, and splits. Drag split dividers or the upper edge of AI Chat to resize. |
 | GhosttyKit | `scripts/build-ghosttykit.sh` builds the static library and resources on arm64 from the pinned submodule. |
 | Agent | Streams OpenCode, detected Codex and Claude Code CLIs, and installed ACP agents. Local agents use their existing CLI sign-in. Free OpenCode models need no API key. AI Chat uses a tinted terminal surface with labeled prompts, selectable Markdown replies, and active work. Chat includes recent redacted terminal context, suggests commands with an insert button, and supports approved tool actions through local agents. |
 | Model picker | Searchable Ghostty-themed dropdown for models advertised by local agents and HTTP presets with a saved key. Raio remembers the selection per directory. |
