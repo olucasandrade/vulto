@@ -9,7 +9,8 @@ final class TerminalAutocomplete {
         let command: String
         let prefix: String
 
-        var suffix: String { String(command.dropFirst(prefix.count)) }
+        var replacesInput: Bool { !command.hasPrefix(prefix) }
+        var suffix: String { replacesInput ? "  →  " + command : String(command.dropFirst(prefix.count)) }
     }
 
     private static let home = FileManager.default.homeDirectoryForCurrentUser
@@ -57,13 +58,18 @@ final class TerminalAutocomplete {
             guard let last = context?.last, last.result?.exitStatus != nil else { return nil }
             return await history.following(last.command, cwd: cwd)
         }
+        if let last = context?.last, let status = last.result?.exitStatus, status != 0,
+           install(GhostText.correction(for: last.command, specs: store), prefix: input) { return }
         if let context {
             install(GhostText.immediateAction(after: context.last, inGitRepository: context.inGitRepository), prefix: input)
         }
         worker = Task { [weak self] in
             let local = await localCandidate()
             guard let self, !Task.isCancelled, revision == token else { return }
-            if !input.isEmpty, install(local, prefix: input) { return }
+            if !input.isEmpty {
+                if install(local, prefix: input) { return }
+                if install(GhostText.correction(for: input, specs: store), prefix: input, allowsReplacement: true) { return }
+            }
             if input.isEmpty, suggestion == nil, !install(local, prefix: input), let context {
                 let fallback = GhostText.nextCommand(after: context.last, inGitRepository: context.inGitRepository)
                 if fallback != context.last?.command { install(fallback, prefix: input) }
@@ -108,15 +114,14 @@ final class TerminalAutocomplete {
         invalidate()
     }
 
-    func accept(input: String?, visibleSuffix: String?) -> String? {
+    func matchingSuggestion(input: String?, visibleSuffix: String?) -> Suggestion? {
         guard let suggestion, suggestion.prefix == input, suggestion.suffix == visibleSuffix else { return nil }
-        invalidate()
-        return suggestion.suffix
+        return suggestion
     }
 
     @discardableResult
-    private func install(_ command: String?, prefix: String) -> Bool {
-        guard let command, command.hasPrefix(prefix), command.count > prefix.count,
+    private func install(_ command: String?, prefix: String, allowsReplacement: Bool = false) -> Bool {
+        guard let command, command != prefix, command.hasPrefix(prefix) || allowsReplacement,
               GhostText.isSafeLine(command), SecretRedactor().redact(command) == command
         else { return false }
         suggestion = Suggestion(command: command, prefix: prefix)

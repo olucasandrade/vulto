@@ -14,7 +14,8 @@ The pinned `include/ghostty.h` exposes `GHOSTTY_ACTION_COMMAND_FINISHED`, which 
 
 1. Shell history. Local. Budget under 30 ms from keystroke to suggestion on the M2.
 2. Fig-derived command specs, once the first token is a command name. Same budget, shared with history. Specs refine the suggestion. They do not wait on a network.
-3. An optional model suggestion, after 300 ms of idle input, when a typed prefix has no local match.
+3. A unique close match to a bundled subcommand, such as `git cnmoit` to `git commit`. The inline arrow previews the full replacement. Accepting replaces the input for review. After a failed typo the corrected command can appear at the next empty prompt.
+4. An optional model suggestion, after 300 ms of idle input, when a typed prefix has no local match.
 
 At an empty prompt, Raio shows a clear workflow action immediately when one is known. Examples include `git diff --cached` after staging, `git push` after committing, and tests after a successful Swift or Cargo build. Otherwise it shows a historical follow-up or a local inspection command. The model starts as soon as the empty prompt is ready and can refine the same inline suggestion.
 

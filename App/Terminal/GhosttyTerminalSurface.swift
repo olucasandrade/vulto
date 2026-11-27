@@ -108,10 +108,12 @@ final class GhosttyTerminalSurface: NSView, TerminalSurface, @MainActor NSTextIn
 
     private func acceptCompletion() -> Bool {
         guard terminalFocused, isAtPrompt, !hasMarkedText(), let promptDetector,
-              let suffix = autocomplete.accept(input: promptDetector.input, visibleSuffix: promptDetector.visibleSuffix)
+              let suggestion = autocomplete.matchingSuggestion(input: promptDetector.input, visibleSuffix: promptDetector.visibleSuffix)
         else { return false }
+        if suggestion.replacesInput, !promptDetector.replaceInput(with: suggestion) { return false }
+        autocomplete.invalidate()
         promptDetector.inputMayHaveChanged()
-        send(suffix)
+        if !suggestion.replacesInput { send(suggestion.suffix) }
         focus()
         return true
     }

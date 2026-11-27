@@ -24,6 +24,54 @@ public enum GhostText {
         return nil
     }
 
+    public static func correction(for input: String, specs: any CompletionSpecStore) -> String? {
+        guard isSafeLine(input), input.utf8.count <= 1_024 else { return nil }
+        let scanned = CommandLineTokens.scan(input)
+        let words = input.split(maxSplits: 2, whereSeparator: \.isWhitespace)
+        guard !scanned.hasOperators, !scanned.unclosedQuote, words.count >= 2,
+              let spec = specs.spec(named: String(words[0]))
+        else { return nil }
+        let typo = words[1]
+        guard (3 ... 32).contains(typo.count), typo.allSatisfy({ $0.isASCII && ($0.isLetter || $0 == "-") })
+        else { return nil }
+        let names = Set(spec.subcommands.map(\.name))
+        guard !names.contains(where: { $0.hasPrefix(typo) }) else { return nil }
+
+        let limit = typo.count >= 5 ? 2 : 1
+        var best: String?
+        var bestDistance = limit + 1
+        for name in names where abs(name.count - typo.count) <= limit {
+            let distance = editDistance(Array(typo), Array(name))
+            if distance < bestDistance {
+                bestDistance = distance
+                best = name
+            } else if distance == bestDistance {
+                best = nil
+            }
+        }
+        guard let best else { return nil }
+        return input.replacingCharacters(in: typo.startIndex ..< typo.endIndex, with: best)
+    }
+
+    private static func editDistance(_ input: [Character], _ target: [Character]) -> Int {
+        var previous = Array(0 ... target.count)
+        var beforePrevious = previous
+        for (row, character) in input.enumerated() {
+            var current = [row + 1]
+            for (column, expected) in target.enumerated() {
+                let cost = character == expected ? 0 : 1
+                var distance = min(previous[column + 1] + 1, current[column] + 1, previous[column] + cost)
+                if row > 0, column > 0, character == target[column - 1], input[row - 1] == expected {
+                    distance = min(distance, beforePrevious[column - 1] + 1)
+                }
+                current.append(distance)
+            }
+            beforePrevious = previous
+            previous = current
+        }
+        return previous[target.count]
+    }
+
     public static func isStagingCommand(_ block: CommandBlock?) -> Bool {
         guard let command = successfulCommand(block) else { return false }
         let stage = command.prefix(2)

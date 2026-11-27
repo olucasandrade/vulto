@@ -4,6 +4,18 @@ import XCTest
 @testable import RaioComplete
 
 final class CompleteTests: XCTestCase {
+    func testSubcommandCorrectionKeepsArgumentsAndSkipsAmbiguousInput() {
+        let specs = MemoryCompletionSpecStore(specs: [
+            CompletionSpec(name: "git", subcommands: [.init(name: "commit"), .init(name: "config"), .init(name: "log"), .init(name: "tag")]),
+        ])
+        XCTAssertEqual(GhostText.correction(for: "git cnmoit", specs: specs), "git commit")
+        XCTAssertEqual(GhostText.correction(for: " git  comimt -m \"first pass\"", specs: specs), " git  commit -m \"first pass\"")
+        XCTAssertNil(GhostText.correction(for: "git comm", specs: specs))
+        XCTAssertNil(GhostText.correction(for: "git lag", specs: specs))
+        XCTAssertNil(GhostText.correction(for: "git cnmoit | cat", specs: specs))
+        XCTAssertNil(GhostText.correction(for: "git cnmoit -m 'open", specs: specs))
+    }
+
     func testStagedCommandOnlyTriggersAfterSuccess() {
         let staged = CommandBlock(command: "git add Readme.md", cwd: "/repo", result: .init(exitStatus: 0, output: ""))
         let failed = CommandBlock(command: "git add unknown", cwd: "/repo", result: .init(exitStatus: 1, output: ""))

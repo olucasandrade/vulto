@@ -31,13 +31,28 @@ if [[ -o interactive && -p "$_raio_fifo" ]]; then
     }
 
     _raio_receive_suggestion() {
-        'builtin' 'local' frame remainder number prefix suffix
+        'builtin' 'local' frame remainder number action prefix suffix
         IFS= 'builtin' 'read' '-r' '-u' "$_raio_suggestion_fd" frame || return
         number=${frame%%$'\t'*}
         remainder=${frame#*$'\t'}
+        action=${remainder%%$'\t'*}
+        remainder=${remainder#*$'\t'}
         prefix=${remainder%%$'\t'*}
         suffix=${remainder#*$'\t'}
         [[ "$number" == "$_raio_prompt_number" ]] || return
+        if [[ "$action" == replace ]]; then
+            if [[ "$BUFFER" == "$prefix" && "$CURSOR" -eq "${#BUFFER}" && "$KEYMAP" != vicmd &&
+                  "$_raio_rendered_prefix" == "$prefix" && "$_raio_rendered" == "  →  $suffix" &&
+                  "$POSTDISPLAY" == "$_raio_rendered" ]]; then
+                _raio_clear_suggestion
+                BUFFER=$suffix
+                CURSOR=${#BUFFER}
+                _raio_prompt_buffer
+                'builtin' 'zle' '-R'
+            fi
+            return
+        fi
+        [[ "$action" == show ]] || return
         _raio_clear_suggestion
         if [[ -n "$suffix" && -z "$POSTDISPLAY" && "$prefix" == "$BUFFER" && "$CURSOR" -eq "${#BUFFER}" && "$KEYMAP" != vicmd ]]; then
             _raio_rendered=$suffix

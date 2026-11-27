@@ -98,11 +98,19 @@ final class PromptDetector {
     func show(_ suggestion: TerminalAutocomplete.Suggestion?) {
         guard !promptNumber.isEmpty else { return }
         visibleSuffix = nil
-        let frame = "\(promptNumber)\t\(suggestion?.prefix ?? "")\t\(suggestion?.suffix ?? "")\n"
+        _ = sendFrame("show", prefix: suggestion?.prefix ?? "", text: suggestion?.suffix ?? "")
+    }
+
+    func replaceInput(with suggestion: TerminalAutocomplete.Suggestion) -> Bool {
+        sendFrame("replace", prefix: suggestion.prefix, text: suggestion.command)
+    }
+
+    private func sendFrame(_ action: String, prefix: String, text: String) -> Bool {
+        let frame = "\(promptNumber)\t\(action)\t\(prefix)\t\(text)\n"
         let limit = fpathconf(suggestionDescriptor, _PC_PIPE_BUF)
-        guard frame.utf8.count <= limit else { return }
-        frame.utf8CString.withUnsafeBufferPointer { bytes in
-            _ = Darwin.write(suggestionDescriptor, bytes.baseAddress, bytes.count - 1)
+        guard frame.utf8.count <= limit else { return false }
+        return frame.utf8CString.withUnsafeBufferPointer { bytes in
+            Darwin.write(suggestionDescriptor, bytes.baseAddress, bytes.count - 1) == bytes.count - 1
         }
     }
 

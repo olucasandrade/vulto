@@ -12,6 +12,7 @@ struct AgentPanelView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
+            header
             if !agent.turns.isEmpty { transcript }
             if let request = agent.permissions.first { permissionBlock(request) }
             connectionStatus
@@ -22,6 +23,7 @@ struct AgentPanelView: View {
         }
         .padding(.horizontal, 18)
         .padding(.vertical, 10)
+        .background(foreground.opacity(0.07))
         .buttonStyle(TerminalActionStyle(quiet: true))
         .task {
             agent.refreshSettings()
@@ -38,6 +40,19 @@ struct AgentPanelView: View {
             else { session.togglePanel() }
         }
 
+    }
+
+    private var header: some View {
+        HStack(spacing: 8) {
+            Label("AI Chat", systemImage: "sparkle")
+                .fontWeight(.semibold)
+                .accessibilityAddTraits(.isHeader)
+            Spacer()
+            if agent.activeTurn != nil, agent.permissions.isEmpty {
+                TerminalProgress(label: agent.stopping ? "Stopping…" : "Working…")
+                    .foregroundStyle(secondary)
+            }
+        }
     }
 
     @ViewBuilder
@@ -77,11 +92,16 @@ struct AgentPanelView: View {
 
     private func turnView(_ turn: AgentSession.Turn) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Text("›").foregroundStyle(secondary).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("You").font(.caption.weight(.semibold)).foregroundStyle(secondary)
                 Text(turn.prompt).textSelection(.enabled)
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            .background(foreground.opacity(0.07), in: RoundedRectangle(cornerRadius: 5))
             VStack(alignment: .leading, spacing: 6) {
+                Text("AI").font(.caption.weight(.semibold)).foregroundStyle(secondary)
                 if turn.attachmentCount > 0 {
                     Label("Attached output (\(turn.attachmentCount))", systemImage: "paperclip")
                         .foregroundStyle(secondary)
@@ -113,9 +133,6 @@ struct AgentPanelView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.leading, 12)
-            .overlay(alignment: .leading) {
-                Rectangle().fill(foreground.opacity(0.23)).frame(width: 1)
-            }
         }
     }
 
@@ -165,6 +182,9 @@ struct AgentPanelView: View {
                 .focused($inputFocused)
                 .onSubmit(send)
         }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .background(foreground.opacity(inputFocused ? 0.11 : 0.06), in: RoundedRectangle(cornerRadius: 5))
     }
 
     private var controls: some View {
