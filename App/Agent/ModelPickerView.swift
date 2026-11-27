@@ -29,15 +29,21 @@ struct ModelPickerView: View {
             Divider()
             Button("Configure Custom Endpoint…") { editingCustom = true }
         } label: {
-            Text(agent.selectedModel?.displayName ?? "Choose Model")
-                .lineLimit(1)
+            HStack(spacing: 6) {
+                Text(agent.selectedModel?.displayName ?? "Choose model").lineLimit(1)
+                Image(systemName: "chevron.down").imageScale(.small)
+            }
         }
         .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
         .fixedSize(horizontal: false, vertical: true)
         .disabled(agent.activeTurn != nil || agent.changingModel)
         .help("Switch model or agent")
         .sheet(isPresented: $editingCustom) {
             CustomEndpointView(agent: agent)
+                .font(.body)
+                .foregroundStyle(.primary)
+                .tint(.accentColor)
         }
     }
 

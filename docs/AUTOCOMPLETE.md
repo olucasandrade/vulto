@@ -1,22 +1,22 @@
 # Autocomplete
 
-Ghost text after the cursor, on the prompt line only. Accept with Right Arrow or Tab. Dismiss with Escape, Backspace, or any edit that no longer matches the suggestion.
-
-This is not a completion menu. A menu can come later. The first version is one suggestion.
+A single suggestion appears in the row below the terminal. Accept it with Tab, Right Arrow, or a click. Acceptance inserts text at the shell prompt for review. Escape dismisses the current suggestion.
 
 ## When it is allowed to appear
 
-Raio shows a suggestion between OSC 133 `B` (input area) and `C` (command start), when zsh reports the caret at the end of the input buffer. Marks are in [GHOSTTY_EMBEDDING.md](GHOSTTY_EMBEDDING.md). Outside that range the user is in program UI (vim, a pager, a TUI) and ghost text is a bug.
+Raio shows a suggestion between OSC 133 `B` (input area) and `C` (command start), when zsh reports the caret at the end of the input buffer. Marks are in [GHOSTTY_EMBEDDING.md](GHOSTTY_EMBEDDING.md). Outside that range the user is in program UI (vim, a pager, a TUI) and the suggestion clears.
 
 Ghostty’s shell integration still emits its normal marks. Raio’s independent hook records prompt transitions over a private pipe and reads the current buffer from the Zsh Line Editor. The buffer stays in memory.
 
-The pinned `include/ghostty.h` exposes `GHOSTTY_ACTION_COMMAND_FINISHED`, which `src/Surface.zig` emits with exit status and duration after OSC 133 command completion. The action callback provides no prompt-start mark, command-start mark, or raw PTY output. Raio’s zsh hook mirrors `B` and `C` through `precmd` and `preexec`. The `line-pre-redraw` widget supplies the buffer and cursor check. The pinned header exposes no text overlay. The suggestion is an AppKit layer aligned to `ghostty_surface_ime_point` and `ghostty_surface_size`. The layer uses Ghostty’s font and foreground color.
+The pinned `include/ghostty.h` exposes `GHOSTTY_ACTION_COMMAND_FINISHED`, which `src/Surface.zig` emits with exit status and duration after OSC 133 command completion. The action callback provides no prompt-start mark, command-start mark, or raw PTY output. Raio’s zsh hook mirrors `B` and `C` through `precmd` and `preexec`. The `line-pre-redraw` widget supplies the buffer and cursor check. The suggestion row uses the current Ghostty font and colors. Its layout sits outside the terminal cells so a shell plugin’s inline text stays readable.
 
 ## Sources, in order
 
-1. Shell history. Local. Budget under 30 ms from keystroke to ghost text on the M2.
+1. Shell history. Local. Budget under 30 ms from keystroke to suggestion on the M2.
 2. Fig-derived command specs, once the first token is a command name. Same budget, shared with history. Specs refine the suggestion. They do not wait on a network.
-3. An optional model suggestion, after 300 ms of idle input, when local completion has no match. A fresh empty prompt can receive a next-command suggestion.
+3. An optional model suggestion, after 300 ms of idle input, when a typed prefix has no local match.
+
+At an empty prompt, show an immediate local next command. In a Git repository this is normally `git status`, or `git push` following a successful `git commit`. Elsewhere it starts with `ls`. With AI autocomplete enabled and a configured HTTP model, an incoming AI recommendation can replace that one row while the prompt remains empty.
 
 Show the best local candidate immediately. Accept a model result only while the input is current and the result preserves the typed prefix. Tab or Right Arrow inserts the suggestion for review.
 
@@ -59,8 +59,8 @@ Match the first token to `CompletionSpec.name`. Later tokens walk `subcommands`.
 
 - The model pass defaults off. Turn on **Suggest with AI using recent commands** in Raio Settings. It waits for 300 ms of idle input.
 - One request at a time. Cancel the previous when the prefix changes.
-- Model: the selected or remembered HTTP model with a Keychain key, otherwise a supported lightweight HTTP preset with a key. Skip the request when no model is available.
-- Prompt contents: the prefix, directory, and up to four redacted completed commands with exit status from that terminal’s current directory. Only command text is included. The history files, command output, and environment stay local.
+- Model: the selected or remembered HTTP model with a Keychain key, otherwise a lightweight HTTP preset or another configured HTTP model with a key. Skip the request when no model is available.
+- Prompt contents: the prefix, directory, and up to four redacted completed commands with exit status from that terminal’s current directory. A fresh session can send the redacted directory with an empty prefix and command list. The history files, command output, and environment stay local.
 - Timeout 2 s. Drop the request on a change of input.
 - Never complete a token that `SecretRedactor` would have removed. If the prefix itself redacts to a different string, skip the model call.
 

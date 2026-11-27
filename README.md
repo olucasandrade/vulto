@@ -11,10 +11,10 @@ Raio renders its terminal with Ghostty and loads your Ghostty configuration. The
 | `RaioCore`, `RaioAgent`, `RaioComplete`, `RaioPalette`, `RaioSecrets` | Compile. `swift test` covers JSON-RPC framing, ACP message shapes, history ranking, fuzzy match, redaction, and the HTTP request builder. |
 | `Raio.app` | arm64 macOS app with a Ghostty terminal. ⌘↩ opens the agent composer. ⌃↩ drafts an editable question about the latest failed command. ⌘P opens Quick Open. |
 | GhosttyKit | `scripts/build-ghosttykit.sh` builds the static library and resources on arm64 from the pinned submodule. |
-| Agent | Streams OpenCode and configured local ACP agents below the terminal. Free OpenCode models need no API key. Requested tool permissions are shown in the composer. |
+| Agent | Streams OpenCode and configured local ACP agents in a composer that follows Ghostty’s font and colors. Free OpenCode models need no API key. Requested tool permissions are shown in the composer. |
 | Model picker | Switches agents, live ACP models, and HTTP presets from one menu. Stores API keys in Keychain and selection per directory. |
 | Quick Open | Finds repository files and branches, recent directories, snippets, and Raio actions. |
-| Autocomplete | Inline zsh suggestions from history and bundled command specs. Opt-in AI suggestions use up to four recent commands from the same directory and require a configured HTTP model. |
+| Autocomplete | One suggestion row offers a next command even before typing. Shell history and bundled specs complete typed commands. Opt-in AI suggestions use a configured HTTP model and up to four recent commands from the same directory. |
 | Settings | ⌘, opens agent priority, autocomplete controls, and the Ghostty config location. |
 | Model usage | Local per-model request counts and HTTP token counts when reported. Tracking defaults to on and can be disabled or cleared in Settings. |
 | Homebrew | The cask is defined. It needs the first published arm64 archive and checksum. |

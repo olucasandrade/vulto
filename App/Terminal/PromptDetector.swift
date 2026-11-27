@@ -12,9 +12,10 @@ final class PromptDetector {
     private let environment: [String: String]
     private var pending = Data()
     private(set) var isAtPrompt = false
-    private(set) var isInputEmpty = false
+    private(set) var input: String?
+    var isInputEmpty: Bool { input == "" }
     var onPrompt: ((String) -> Void)?
-    var onInput: ((String?) -> Void)?
+    var onInput: (() -> Void)?
     var onCommand: ((String) -> Void)?
     var onCommandEnd: ((Int) -> Void)?
 
@@ -70,11 +71,11 @@ final class PromptDetector {
 
     func commandStarted() {
         isAtPrompt = false
-        isInputEmpty = false
-        onInput?(nil)
+        input = nil
+        onInput?()
     }
 
-    func inputMayHaveChanged() { isInputEmpty = false }
+    func inputMayHaveChanged() { input = nil }
 
     func stop() {
         source.cancel()
@@ -95,7 +96,7 @@ final class PromptDetector {
             }
             if pending.count > 16_384 {
                 pending.removeAll()
-                isAtPrompt = false
+                commandStarted()
             }
         }
     }
@@ -105,11 +106,11 @@ final class PromptDetector {
         if record.hasPrefix("input:buffer:") {
             guard isAtPrompt else { return }
             let buffer = String(record.dropFirst("input:buffer:".count))
-            isInputEmpty = buffer.isEmpty
-            onInput?(buffer)
+            input = buffer
+            onInput?()
         } else if record == "input:hidden" {
-            isInputEmpty = false
-            onInput?(nil)
+            input = nil
+            onInput?()
         } else if record.hasPrefix("\u{1b}]133;C\u{7}") {
             commandStarted()
             let command = String(record.dropFirst("\u{1b}]133;C\u{7}".count))
@@ -121,7 +122,7 @@ final class PromptDetector {
             let cwd = String(record.dropFirst(prompt.count))
             guard cwd.hasPrefix("/") else { return }
             isAtPrompt = true
-            isInputEmpty = true
+            input = ""
             onPrompt?(cwd)
         }
     }

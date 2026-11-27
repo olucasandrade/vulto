@@ -7,48 +7,25 @@ struct AgentPanelView: View {
     @State private var editingKey: HTTPProviderPreset?
 
     private var agent: AgentSession { session.agent }
+    private var foreground: Color { session.terminalAppearance.foreground }
+    private var secondary: Color { foreground.opacity(0.65) }
 
     var body: some View {
-        VStack(spacing: 0) {
-            header
-            Divider()
-            transcript
-            if let request = agent.permissions.first {
-                Divider()
-                permissionCard(request)
-            }
-            Divider()
-            if let modelError = agent.modelError {
-                Text(modelError)
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .padding(.top, 10)
-            }
-            if agent.missingKey, let preset = agent.selectedPreset {
-                Button("Add \(preset.displayName) Key") { editingKey = preset }
-                    .padding(.top, 10)
-            }
-            if !agent.attachments.isEmpty {
-                ScrollView(.horizontal) {
-                    HStack {
-                        ForEach(agent.attachments) { attachment in
-                            Button {
-                                agent.removeAttachment(attachment.id)
-                            } label: {
-                                Label(attachment.title, systemImage: "xmark.circle")
-                                    .lineLimit(1)
-                            }
-                            .buttonStyle(.bordered)
-                            .help("Remove attached output")
-                        }
-                    }
-                    .padding(.horizontal, 14)
-                }
-                .padding(.top, 9)
-            }
+        VStack(alignment: .leading, spacing: 10) {
+            if !agent.turns.isEmpty { transcript }
+            if let request = agent.permissions.first { permissionBlock(request) }
+            connectionStatus
+            if let error = agent.modelError { Text(error).foregroundStyle(secondary) }
+            if !agent.attachments.isEmpty { attachments }
             composer
+            controls
         }
-        .background(Color(nsColor: .underPageBackgroundColor))
+        .padding(.horizontal, 18)
+        .padding(.vertical, 10)
+        .overlay(alignment: .top) {
+            Rectangle().fill(foreground.opacity(0.23)).frame(height: 1)
+        }
+        .buttonStyle(.plain)
         .task {
             agent.refreshAgents()
             agent.connectToTerminal(cwd: session.workingDirectory)
@@ -62,165 +39,153 @@ struct AgentPanelView: View {
         .onExitCommand { session.togglePanel() }
         .sheet(item: $editingKey) { preset in
             ProviderKeyView(preset: preset, agent: agent)
+                .font(.body)
+                .foregroundStyle(.primary)
+                .tint(.accentColor)
         }
     }
 
-    private var header: some View {
-        HStack {
-            Label("Agent", systemImage: "sparkle").font(.callout.weight(.semibold))
-            Spacer(minLength: 6)
-            ModelPickerView(agent: agent)
-            if let preset = agent.selectedPreset, !agent.missingKey {
-                Button {
-                    editingKey = preset
-                } label: {
-                    Image(systemName: "key")
+    @ViewBuilder
+    private var connectionStatus: some View {
+        if !agent.isHTTP {
+            switch agent.connection {
+            case .idle, .starting:
+                Text("Connecting to \(agent.agentName)…").foregroundStyle(secondary)
+            case .failed(let message):
+                HStack(alignment: .firstTextBaseline) {
+                    Text(message).lineLimit(3).foregroundStyle(secondary).textSelection(.enabled)
+                    Button("Retry") { agent.restart(cwd: session.workingDirectory) }.underline()
                 }
-                .buttonStyle(.borderless)
-                .help("Update API Key")
-                .accessibilityLabel("Update API Key")
-                .disabled(agent.activeTurn != nil)
+            case .ready:
+                EmptyView()
             }
-            Button {
-                session.togglePanel()
-            } label: {
-                Image(systemName: "xmark")
-            }
-            .buttonStyle(.borderless)
-            .help("Return to Terminal (⌘L)")
-            .accessibilityLabel("Return to Terminal")
         }
-        .padding(14)
     }
 
     private var transcript: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 16) {
+                LazyVStack(alignment: .leading, spacing: 12) {
                     ForEach(agent.turns) { turn in
                         turnView(turn)
-                    }
-                    if agent.isHTTP {
-                        if agent.turns.isEmpty {
-                            Text("Send a one-shot message to this model.")
-                                .foregroundStyle(.secondary)
-                        }
-                    } else {
-                        switch agent.connection {
-                        case .idle, .starting:
-                            ProgressView("Starting \(agent.agentName)…")
-                                .controlSize(.small)
-                        case .ready where agent.turns.isEmpty:
-                            Text("Ask about this directory.")
-                                .foregroundStyle(.secondary)
-                        case .failed(let message):
-                            VStack(alignment: .leading, spacing: 8) {
-                                Text(message).textSelection(.enabled)
-                                Button("Restart") { agent.restart(cwd: session.workingDirectory) }
-                            }
-                        case .ready:
-                            EmptyView()
-                        }
                     }
                     Color.clear.frame(height: 1).id("transcript-end")
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(14)
             }
+            .frame(maxHeight: 230)
+            .defaultScrollAnchor(.bottom)
             .onChange(of: agent.activeTurn) { _, _ in proxy.scrollTo("transcript-end", anchor: .bottom) }
             .onChange(of: agent.turns.last?.reply) { _, _ in proxy.scrollTo("transcript-end", anchor: .bottom) }
         }
     }
 
     private func turnView(_ turn: AgentSession.Turn) -> some View {
-        VStack(alignment: .leading, spacing: 9) {
-            Text(turn.prompt)
-                .textSelection(.enabled)
-                .padding(9)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(.quaternary, in: RoundedRectangle(cornerRadius: 7))
-            if turn.attachmentCount > 0 {
-                Label("Attached output (\(turn.attachmentCount))", systemImage: "paperclip")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Text("›").foregroundStyle(secondary).accessibilityHidden(true)
+                Text(turn.prompt).textSelection(.enabled)
             }
-            if !turn.thoughts.isEmpty {
-                DisclosureGroup("Reasoning") {
-                    Text(turn.thoughts)
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                        .textSelection(.enabled)
+            VStack(alignment: .leading, spacing: 6) {
+                if turn.attachmentCount > 0 {
+                    Label("Attached output (\(turn.attachmentCount))", systemImage: "paperclip")
+                        .foregroundStyle(secondary)
                 }
-                .font(.caption)
-            }
-            if !turn.plan.isEmpty {
-                VStack(alignment: .leading, spacing: 5) {
-                    Text("Plan").font(.caption.weight(.semibold))
-                    ForEach(turn.plan.indices, id: \.self) { index in
-                        let entry = turn.plan[index]
-                        Label(entry.content, systemImage: entry.status == "completed" ? "checkmark.circle" : "circle")
-                            .font(.callout)
+                if !turn.thoughts.isEmpty {
+                    DisclosureGroup("Reasoning") { Text(turn.thoughts).textSelection(.enabled) }
+                        .foregroundStyle(secondary)
+                }
+                ForEach(turn.plan.indices, id: \.self) { index in
+                    let entry = turn.plan[index]
+                    Label(entry.content, systemImage: entry.status == "completed" ? "checkmark.circle" : "circle")
+                        .foregroundStyle(secondary)
+                }
+                ForEach(turn.tools) { tool in
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(tool.title)
+                        Spacer(minLength: 4)
+                        if let status = tool.status { Text(status.replacingOccurrences(of: "_", with: " ")) }
                     }
+                    .foregroundStyle(secondary)
                 }
+                if !turn.reply.isEmpty { Text(turn.reply).textSelection(.enabled) }
+                if let status = turn.status { Text(status).foregroundStyle(secondary) }
             }
-            ForEach(turn.tools) { tool in
-                HStack(alignment: .firstTextBaseline) {
-                    Image(systemName: "wrench")
-                    Text(tool.title)
-                    Spacer(minLength: 4)
-                    if let status = tool.status { Text(status.replacingOccurrences(of: "_", with: " ")) }
-                }
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .padding(8)
-                .background(.quaternary, in: RoundedRectangle(cornerRadius: 6))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.leading, 12)
+            .overlay(alignment: .leading) {
+                Rectangle().fill(foreground.opacity(0.23)).frame(width: 1)
             }
-            if !turn.reply.isEmpty { Text(turn.reply).textSelection(.enabled) }
-            if let status = turn.status { Text(status).font(.caption).foregroundStyle(.secondary) }
         }
     }
 
-    private func permissionCard(_ request: ACPPermissionRequest) -> some View {
-        VStack(alignment: .leading, spacing: 9) {
-            Text("Permission requested").font(.callout.weight(.semibold))
-            Text(agent.permissionTitle(request)).font(.callout).textSelection(.enabled)
+    private func permissionBlock(_ request: ACPPermissionRequest) -> some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Text("Permission requested").fontWeight(.semibold)
+            Text(agent.permissionTitle(request)).textSelection(.enabled)
             if let command = agent.permissionCommand(request) {
                 ScrollView {
-                    Text(command)
-                        .font(.caption.monospaced())
-                        .textSelection(.enabled)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Text(command).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .frame(maxHeight: 86)
+                .frame(maxHeight: 70)
             }
-            HStack {
+            HStack(spacing: 18) {
                 Button("Deny") { agent.deny(request) }
-                Button("Approve") { agent.approve(request) }
+                Button("Approve once") { agent.approve(request) }
                     .disabled(AgentSession.approvalOption(for: request) == nil)
             }
+            .buttonStyle(.bordered)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(14)
+        .padding(.leading, 12)
+        .overlay(alignment: .leading) { Rectangle().fill(foreground.opacity(0.55)).frame(width: 2) }
+    }
+
+    private var attachments: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 16) {
+                ForEach(agent.attachments) { attachment in
+                    Button {
+                        agent.removeAttachment(attachment.id)
+                    } label: {
+                        Label(attachment.title, systemImage: "paperclip").lineLimit(1)
+                    }
+                    .help("Remove attached output")
+                }
+            }
+        }
+        .foregroundStyle(secondary)
     }
 
     private var composer: some View {
         @Bindable var session = session
-        return HStack(alignment: .bottom, spacing: 8) {
-            TextField("Ask about your terminal", text: $session.agentDraft, axis: .vertical)
-                .textFieldStyle(.roundedBorder)
-                .lineLimit(1...3)
+        return HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Text("›").foregroundStyle(secondary).accessibilityHidden(true)
+            TextField("Ask about your terminal", text: $session.agentDraft, prompt: Text("Ask about your terminal").foregroundStyle(secondary), axis: .vertical)
+                .textFieldStyle(.plain)
+                .lineLimit(1...4)
                 .focused($inputFocused)
                 .onSubmit(send)
+        }
+    }
+
+    private var controls: some View {
+        HStack(spacing: 16) {
+            ModelPickerView(agent: agent)
+            if let preset = agent.selectedPreset {
+                Button(agent.missingKey ? "Add \(preset.displayName) key" : "API key") { editingKey = preset }
+                    .disabled(agent.activeTurn != nil)
+            }
+            Spacer(minLength: 0)
             if agent.activeTurn != nil {
                 Button(agent.stopping ? "Stopping…" : "Stop") { agent.stop() }
                     .disabled(agent.stopping)
             } else {
-                Button("Send", action: send)
+                Button("Send  ⌘↩", action: send)
                     .keyboardShortcut(.return, modifiers: .command)
                     .disabled(!agent.maySend || session.agentDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
         }
-        .padding(14)
+        .foregroundStyle(secondary)
     }
 
     private func send() {

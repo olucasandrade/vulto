@@ -320,7 +320,7 @@ final class AgentSession {
         let remembered = Self.preferences.lastModelID(projectDirectory: cwd)
         let preferred = selectedModel.flatMap { $0.backend == .http ? $0 : nil }
             ?? candidates.first { $0.id == remembered }
-        let choices = [preferred].compactMap { $0 } + smallModels
+        let choices = [preferred].compactMap { $0 } + smallModels + candidates
         var selected: (ModelDescriptor, HTTPProviderPreset)?
         for choice in choices {
             guard let preset = choice.presetID == "custom" ? custom : oneShot.preset(for: choice),

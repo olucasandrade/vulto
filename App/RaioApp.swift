@@ -32,6 +32,8 @@ final class WindowSession {
     var paletteQuery = ""
     var agentDraft = ""
     var agentFocus = 0
+    var terminalAppearance = TerminalAppearance()
+    var commandSuggestion: TerminalAutocomplete.Suggestion?
     private var dismissedFailure: UUID?
     private var promptDirectory: String?
     @ObservationIgnored var newTab: (() -> Void)?

@@ -21,7 +21,10 @@ final class AgentTests: XCTestCase {
         for excluded in ["test-private-value", "command-4", "wrong-directory", "still-running", "unshared-output"] {
             XCTAssertFalse(context.contains(excluded))
         }
-        XCTAssertNil(RedactingPrompt.commandCompletion(prefix: "", cwd: "/empty", blocks: commands, redactor: redactor))
+        let empty = try XCTUnwrap(RedactingPrompt.commandCompletion(
+            prefix: "", cwd: "/empty", blocks: commands, redactor: redactor
+        ))
+        XCTAssertEqual(empty.last?.content, "Directory: /empty\nRecent commands:\n\nCommand prefix: ")
         XCTAssertNil(RedactingPrompt.commandCompletion(prefix: "echo test-private-value", cwd: "/repo", blocks: commands, redactor: redactor))
     }
 

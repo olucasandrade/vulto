@@ -2,13 +2,14 @@
 import AppKit
 import GhosttyKit
 import RaioCore
+import SwiftUI
 
 @MainActor
 final class GhosttyRuntime {
     static let shared = GhosttyRuntime()
 
     private(set) var app: ghostty_app_t?
-    private(set) var completionColor = NSColor.white.withAlphaComponent(0.5).cgColor
+    private(set) var appearance = TerminalAppearance()
     let surfaces = NSHashTable<GhosttyTerminalSurface>.weakObjects()
 
     private init() {
@@ -24,15 +25,7 @@ final class GhosttyRuntime {
         ghostty_config_load_default_files(config)
         ghostty_config_load_recursive_files(config)
         ghostty_config_finalize(config)
-        var foreground = ghostty_config_color_s()
-        let hasForeground = "foreground".withCString { ghostty_config_get(config, &foreground, $0, 10) }
-        if hasForeground {
-            completionColor = NSColor(
-                srgbRed: Double(foreground.r) / 255, green: Double(foreground.g) / 255,
-                blue: Double(foreground.b) / 255, alpha: 0.5
-            ).cgColor
-        }
-
+        appearance = Self.configuredAppearance(config, fallback: appearance)
 
         var callbacks = ghostty_runtime_config_s()
         callbacks.supports_selection_clipboard = false
@@ -108,6 +101,28 @@ final class GhosttyRuntime {
         if let app { ghostty_app_set_focus(app, active) }
     }
 
+    static func configuredAppearance(_ config: ghostty_config_t, fallback: TerminalAppearance) -> TerminalAppearance {
+        func color(_ key: String) -> Color? {
+            var value = ghostty_config_color_s()
+            guard key.withCString({ ghostty_config_get(config, &value, $0, UInt(key.utf8.count)) })
+            else { return nil }
+            return Self.color(value.r, value.g, value.b)
+        }
+
+        var result = fallback
+        result.foreground = color("foreground") ?? result.foreground
+        result.background = color("background") ?? result.background
+        var fontSize: Float = 0
+        if "font-size".withCString({ ghostty_config_get(config, &fontSize, $0, 9) }), fontSize > 0 {
+            result.fontSize = CGFloat(fontSize)
+        }
+        return result
+    }
+
+    private static func color(_ red: UInt8, _ green: UInt8, _ blue: UInt8) -> Color {
+        Color(red: Double(red) / 255, green: Double(green) / 255, blue: Double(blue) / 255)
+    }
+
     private static func view(_ userdata: UnsafeMutableRawPointer?) -> GhosttyTerminalSurface? {
         userdata.map { Unmanaged<GhosttyTerminalSurface>.fromOpaque($0).takeUnretainedValue() }
     }
@@ -118,6 +133,19 @@ final class GhosttyRuntime {
         else { return false }
 
         switch action.tag {
+        case GHOSTTY_ACTION_CONFIG_CHANGE:
+            if let config = action.action.config_change.config {
+                view.publishAppearance(Self.configuredAppearance(config, fallback: view.terminalAppearance))
+            }
+        case GHOSTTY_ACTION_COLOR_CHANGE:
+            let change = action.action.color_change
+            var appearance = view.terminalAppearance
+            switch change.kind {
+            case GHOSTTY_ACTION_COLOR_KIND_FOREGROUND: appearance.foreground = color(change.r, change.g, change.b)
+            case GHOSTTY_ACTION_COLOR_KIND_BACKGROUND: appearance.background = color(change.r, change.g, change.b)
+            default: return false
+            }
+            view.publishAppearance(appearance)
         case GHOSTTY_ACTION_PWD:
             if let path = action.action.pwd.pwd { view.workingDirectory = String(cString: path) }
         case GHOSTTY_ACTION_NEW_TAB:

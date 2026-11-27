@@ -1,5 +1,6 @@
 #if !RAIO_SKIP_GHOSTTY
 import AppKit
+import CoreText
 import GhosttyKit
 import RaioCore
 
@@ -18,7 +19,14 @@ final class GhosttyTerminalSurface: NSView, TerminalSurface, @MainActor NSTextIn
     private var blockFlush: Task<Void, Never>?
     private var pendingBlockEnd: Int?
     private let autocomplete = TerminalAutocomplete()
-    private let ghostText = GhostTextOverlay()
+    private var terminalFocused = false
+    private(set) var terminalAppearance = GhosttyRuntime.shared.appearance
+    var onAppearance: ((TerminalAppearance) -> Void)?
+    var onSuggestion: ((TerminalAutocomplete.Suggestion?) -> Void)?
+    var nextCommand: ((String) -> String)? {
+        get { autocomplete.nextCommand }
+        set { autocomplete.nextCommand = newValue }
+    }
 
     var modelCompletion: ((String, String) async -> String?)? {
         get { autocomplete.modelSuggestion }
@@ -85,8 +93,35 @@ final class GhosttyTerminalSurface: NSView, TerminalSurface, @MainActor NSTextIn
     func focus() { window?.makeFirstResponder(self) }
 
     func setFocused(_ focused: Bool) {
+        terminalFocused = focused
         if !focused { autocomplete.invalidate() }
         if let surface { ghostty_surface_set_focus(surface, focused) }
+        if focused { refreshCompletion() }
+    }
+
+    func acceptCompletion() -> Bool {
+        guard terminalFocused, isAtPrompt, !hasMarkedText(),
+              let suffix = autocomplete.accept(input: promptDetector?.input)
+        else { return false }
+        promptDetector?.inputMayHaveChanged()
+        send(suffix)
+        focus()
+        return true
+    }
+
+    func publishAppearance(_ appearance: TerminalAppearance) {
+        var appearance = appearance
+        if let surface, let raw = ghostty_surface_quicklook_font(surface) {
+            let font = Unmanaged<CTFont>.fromOpaque(raw).takeRetainedValue()
+            appearance.fontName = CTFontCopyPostScriptName(font) as String
+            appearance.fontSize = CTFontGetSize(font)
+        }
+        guard terminalAppearance != appearance else { return }
+        terminalAppearance = appearance
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            onAppearance?(terminalAppearance)
+        }
     }
 
     func send(_ text: String) {
@@ -162,14 +197,14 @@ final class GhosttyTerminalSurface: NSView, TerminalSurface, @MainActor NSTextIn
         config.scale_factor = scale
         config.context = GHOSTTY_SURFACE_CONTEXT_WINDOW
         if let detector = PromptDetector() {
-            autocomplete.onChange = { [weak self] in self?.renderSuggestion() }
+            autocomplete.onChange = { [weak self] suggestion in self?.onSuggestion?(suggestion) }
+            autocomplete.prepare()
             detector.onPrompt = { [weak self] cwd in
                 guard let self else { return }
                 workingDirectory = cwd
                 onPrompt?(cwd)
                 if let onScreenAtPrompt { onScreenAtPrompt(readScreen()) }
-                autocomplete.prepare()
-                if window?.firstResponder === self { autocomplete.update("", cwd: cwd) }
+                refreshCompletion()
             }
             detector.onCommand = { [weak self] command in
                 guard let self else { return }
@@ -178,10 +213,7 @@ final class GhosttyTerminalSurface: NSView, TerminalSurface, @MainActor NSTextIn
                 onCommandStart?(command, workingDirectory)
             }
             detector.onCommandEnd = { [weak self] in self?.commandFinished(status: $0) }
-            detector.onInput = { [weak self] input in
-                guard let self, window?.firstResponder === self else { return }
-                autocomplete.update(input, cwd: workingDirectory)
-            }
+            detector.onInput = { [weak self] in self?.refreshCompletion() }
             promptDetector = detector
             surface = detector.withEnvironment { pairs, count in
                 config.env_vars = pairs
@@ -193,6 +225,7 @@ final class GhosttyTerminalSurface: NSView, TerminalSurface, @MainActor NSTextIn
         }
         if surface != nil {
             GhosttyRuntime.shared.surfaces.add(self)
+            publishAppearance(terminalAppearance)
         } else {
             promptDetector?.stop()
             promptDetector = nil
@@ -208,7 +241,7 @@ final class GhosttyTerminalSurface: NSView, TerminalSurface, @MainActor NSTextIn
         if let display = window?.screen?.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber {
             ghostty_surface_set_display_id(surface, display.uint32Value)
         }
-        renderSuggestion()
+        publishAppearance(terminalAppearance)
     }
 
     private func commandFinished(status: Int) {
@@ -229,9 +262,7 @@ final class GhosttyTerminalSurface: NSView, TerminalSurface, @MainActor NSTextIn
             screen = String(screen[..<lastLine])
         }
         onCommandFinish(end, screen)
-        if isInputEmpty, window?.firstResponder === self {
-            autocomplete.recentCommandsChanged(cwd: workingDirectory)
-        }
+        refreshCompletion()
     }
 
     private func readScreen() -> String {
@@ -247,8 +278,10 @@ final class GhosttyTerminalSurface: NSView, TerminalSurface, @MainActor NSTextIn
         return value.text.map { String(cString: $0) } ?? ""
     }
 
-    private func renderSuggestion() {
-        ghostText.render(autocomplete.suffix, surface: surface, view: self)
+    private func refreshCompletion() {
+        let input = terminalFocused && isAtPrompt && pendingBlockEnd == nil && !hasMarkedText()
+            ? promptDetector?.input : nil
+        autocomplete.update(input, cwd: workingDirectory)
     }
 
     private func updateFocus() {
@@ -260,6 +293,7 @@ final class GhosttyTerminalSurface: NSView, TerminalSurface, @MainActor NSTextIn
     @objc private func settingsChanged(_ notification: Notification) {
         autocomplete.invalidate()
         autocomplete.prepare()
+        refreshCompletion()
     }
 
     @objc private func windowWillClose(_ notification: Notification) { destroySurface() }
@@ -282,12 +316,7 @@ final class GhosttyTerminalSurface: NSView, TerminalSurface, @MainActor NSTextIn
     override func keyDown(with event: NSEvent) {
         guard let surface else { return }
         let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
-        if modifiers.isEmpty, isAtPrompt, !hasMarkedText(), (event.keyCode == 48 || event.keyCode == 124),
-           let suffix = autocomplete.accept() {
-            promptDetector?.inputMayHaveChanged()
-            send(suffix)
-            return
-        }
+        if modifiers.isEmpty, (event.keyCode == 48 || event.keyCode == 124), acceptCompletion() { return }
         if event.keyCode == 53 { autocomplete.dismiss() }
         else { autocomplete.invalidate() }
         if event.keyCode == 36 || event.keyCode == 76 {
@@ -387,6 +416,7 @@ final class GhosttyTerminalSurface: NSView, TerminalSurface, @MainActor NSTextIn
     func setMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange) {
         marked = (string as? NSAttributedString)?.string ?? (string as? String ?? "")
         markedSelection = selectedRange
+        if hasMarkedText() { autocomplete.invalidate() }
         if let surface {
             marked.withCString { ghostty_surface_preedit(surface, $0, UInt(marked.utf8.count)) }
         }
@@ -402,7 +432,11 @@ final class GhosttyTerminalSurface: NSView, TerminalSurface, @MainActor NSTextIn
         guard let text = (string as? NSAttributedString)?.string ?? (string as? String) else { return }
         if hasMarkedText() { unmarkText() }
         if keyText != nil { keyText?.append(text) }
-        else { send(text) }
+        else {
+            autocomplete.invalidate()
+            promptDetector?.inputMayHaveChanged()
+            send(text)
+        }
     }
 
     override func doCommand(by selector: Selector) {}

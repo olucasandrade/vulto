@@ -1,4 +1,5 @@
 import Foundation
+import RaioCore
 
 public enum GhostText {
     public static func suggest(
@@ -21,6 +22,15 @@ public enum GhostText {
             if !suffix.isEmpty && isSafeLine(String(suffix)) { return prefix + suffix }
         }
         return nil
+    }
+
+    public static func nextCommand(after last: CommandBlock?, inGitRepository: Bool) -> String {
+        guard inGitRepository else { return "ls" }
+        if let last, last.result?.exitStatus == 0,
+           CommandLineTokens.tokenize(last.command).prefix(2).elementsEqual(["git", "commit"]) {
+            return "git push"
+        }
+        return "git status"
     }
 
     public static func isSafeLine(_ value: String) -> Bool {

@@ -1,8 +1,18 @@
 import Foundation
+import RaioCore
 import XCTest
 @testable import RaioComplete
 
 final class CompleteTests: XCTestCase {
+    func testEmptyPromptSuggestionsUseRepositoryAndSuccessfulCommit() {
+        let commit = CommandBlock(command: "git commit -m example", cwd: "/repo", result: .init(exitStatus: 0, output: ""))
+        let failed = CommandBlock(command: "git commit", cwd: "/repo", result: .init(exitStatus: 1, output: ""))
+        XCTAssertEqual(GhostText.nextCommand(after: nil, inGitRepository: false), "ls")
+        XCTAssertEqual(GhostText.nextCommand(after: nil, inGitRepository: true), "git status")
+        XCTAssertEqual(GhostText.nextCommand(after: commit, inGitRepository: true), "git push")
+        XCTAssertEqual(GhostText.nextCommand(after: failed, inGitRepository: true), "git status")
+    }
+
     func testZshExtendedHistory() {
         let text = """
         : 1700000000:0;git status
