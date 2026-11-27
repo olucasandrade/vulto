@@ -73,6 +73,8 @@ final class AgentSession {
     @Observable @MainActor
     final class Inventory {
         var catalogs: [String: [ModelDescriptor]] = [:]
+        var connected: [String: String] = [:]
+        var signedInWithoutSession: [String: String] = [:]
         var limits: [CodexAppServerClient.PlanUsage] = []
         var loading = false
     }
@@ -664,6 +666,8 @@ final class AgentSession {
                 environment["XDG_DATA_HOME"] = dataHome
             }
             environment["OPENCODE_DISABLE_PROJECT_CONFIG"] = "true"
+            // Desktop and CLI releases can use incompatible session schemas.
+            environment["OPENCODE_DB"] = ":memory:"
             environment["OPENCODE_PERMISSION"] = #"{"*":"ask","bash":"ask","edit":"ask","read":{"*":"ask","*.env":"deny","*.env.*":"deny","*.zsh_history":"deny","*.bash_history":"deny","*fish_history":"deny"}}"#
             if let configured = settings.openCodeExecutable, !configured.isEmpty {
                 executable = try Self.resolveExecutable(configured, path: path, absoluteOnly: true)
@@ -755,7 +759,13 @@ final class AgentSession {
         modelConfigID = configID
         currentACPModelID = selected
         connection = .ready
-        Self.inventory.catalogs[candidate.id] = registry.models.filter { $0.backend != .http }
+        if candidate.id != "claude-print" {
+            Self.inventory.connected[candidate.id] = candidate.name
+            Self.inventory.signedInWithoutSession.removeValue(forKey: candidate.id)
+            Self.inventory.catalogs[candidate.id] = registry.models.filter {
+                $0.backend != .http && !$0.id.hasPrefix("acp-default/")
+            }
+        }
         if !inventoryOnly, let requestedModelID { Self.preferences.setLastModelID(requestedModelID, projectDirectory: cwd) }
         if inventoryOnly { return }
         if !isHTTP {
@@ -778,9 +788,15 @@ final class AgentSession {
         defer { inventory.loading = false }
         let settings = SettingsStore.load(from: settingsURL)
         let candidates = configuredAgents(settings).filter {
-            !onlyUndiscovered || inventory.catalogs[$0.id] == nil
+            $0.id != "claude-print" && (!onlyUndiscovered || inventory.catalogs[$0.id] == nil)
         }
-        if !onlyUndiscovered { inventory.limits = [] }
+        if !onlyUndiscovered {
+            let ids = Set(candidates.map(\.id))
+            inventory.limits = []
+            inventory.connected = inventory.connected.filter { ids.contains($0.key) }
+            inventory.catalogs = inventory.catalogs.filter { ids.contains($0.key) }
+            inventory.signedInWithoutSession = [:]
+        }
         await withTaskGroup(of: Void.self) { group in
             for candidate in candidates {
                 group.addTask { await probeInventory(candidate, settings: settings) }
@@ -799,9 +815,49 @@ final class AgentSession {
                 Task { @MainActor in probe.releaseProcess() }
             }
         } catch {
-            if !Task.isCancelled { inventory.catalogs.removeValue(forKey: candidate.id) }
+            probe.releaseProcess()
+            guard !Task.isCancelled else { return }
+            inventory.catalogs.removeValue(forKey: candidate.id)
+            inventory.connected.removeValue(forKey: candidate.id)
+            inventory.signedInWithoutSession.removeValue(forKey: candidate.id)
+            if candidate.id == "cursor", await cursorIsSignedIn(candidate, redactor: probe.promptRedactor()), !Task.isCancelled {
+                inventory.signedInWithoutSession[candidate.id] = candidate.name
+            }
+            return
         }
         probe.releaseProcess()
+    }
+
+    private static func cursorIsSignedIn(_ candidate: AgentLaunchConfiguration, redactor: SecretRedactor) async -> Bool {
+        guard let executable = try? resolveExecutable(candidate.executable, path: agentSearchPath) else { return false }
+        let transport = ProcessTransport(
+            executable: executable, arguments: ["status", "--format", "json"],
+            environment: ["HOME": home.path, "PATH": agentSearchPath], workingDirectory: home,
+            inheritEnvironment: false, redactor: redactor, wireFormat: .commandJSON
+        )
+        let result = await withTaskCancellationHandler {
+            await withTaskGroup(of: Bool.self) { group in
+                group.addTask {
+                    do {
+                        try Task.checkCancellation()
+                        try await transport.start()
+                        return try await transport.receiveNext().result?["isAuthenticated"]?.bool == true
+                    } catch { return false }
+                }
+                group.addTask {
+                    do { try await Task.sleep(for: .seconds(5)) } catch { return false }
+                    await transport.stop()
+                    return false
+                }
+                let first = await group.next() ?? false
+                group.cancelAll()
+                return first
+            }
+        } onCancel: {
+            Task { await transport.stop() }
+        }
+        await transport.stop()
+        return result
     }
 
     static func configuredAgents(_ settings: RaioSettings) -> [AgentLaunchConfiguration] {
@@ -842,7 +898,8 @@ final class AgentSession {
             $0.localizedStandardCompare($1) == .orderedDescending
         }.map { versions.appendingPathComponent($0).appendingPathComponent("bin").path }
         let paths = [inherited, "/opt/homebrew/bin", "/usr/local/bin", "/Applications/Codex.app/Contents/Resources",
-                     home.appendingPathComponent(".local/bin").path, home.appendingPathComponent(".npm-global/bin").path]
+                     home.appendingPathComponent(".local/bin").path, home.appendingPathComponent(".npm-global/bin").path,
+                     home.appendingPathComponent(".kimi-code/bin").path]
         return (paths + nodeBins).joined(separator: ":")
     }()
 

@@ -33,6 +33,10 @@ public struct AgentLaunchConfiguration: Codable, Equatable, Identifiable, Sendab
     }
 }
 
+public enum QuickTerminalEdge: String, Codable, CaseIterable, Sendable {
+    case top, bottom, left, right
+}
+
 public struct RaioSettings: Codable, Equatable, Sendable {
     public var appearanceFollowsGhostty: Bool
     public var agentPanelVisible: Bool
@@ -45,6 +49,7 @@ public struct RaioSettings: Codable, Equatable, Sendable {
     public var agentPriority: [String]
     public var httpProviderPriority: [String]
     public var modelUsageEnabled: Bool
+    public var quickTerminalEdge: QuickTerminalEdge
 
     public var orderedAgents: [AgentLaunchConfiguration] {
         AgentLaunchConfiguration.prioritized(customAgents, order: agentPriority)
@@ -61,7 +66,8 @@ public struct RaioSettings: Codable, Equatable, Sendable {
         customAgents: [AgentLaunchConfiguration] = [],
         agentPriority: [String] = [],
         httpProviderPriority: [String] = [],
-        modelUsageEnabled: Bool = true
+        modelUsageEnabled: Bool = true,
+        quickTerminalEdge: QuickTerminalEdge = .top
     ) {
         self.appearanceFollowsGhostty = appearanceFollowsGhostty
         self.agentPanelVisible = agentPanelVisible
@@ -74,12 +80,13 @@ public struct RaioSettings: Codable, Equatable, Sendable {
         self.agentPriority = agentPriority
         self.httpProviderPriority = httpProviderPriority
         self.modelUsageEnabled = modelUsageEnabled
+        self.quickTerminalEdge = quickTerminalEdge
     }
 
     private enum CodingKeys: String, CodingKey {
         case appearanceFollowsGhostty, agentPanelVisible, autocompleteEnabled, aiAutocompleteEnabled
         case customHTTPBaseURL, customHTTPModel, openCodeExecutable
-        case customAgents, agentPriority, httpProviderPriority, modelUsageEnabled
+        case customAgents, agentPriority, httpProviderPriority, modelUsageEnabled, quickTerminalEdge
     }
 
     public init(from decoder: any Decoder) throws {
@@ -95,7 +102,8 @@ public struct RaioSettings: Codable, Equatable, Sendable {
             customAgents: try values.decodeIfPresent([AgentLaunchConfiguration].self, forKey: .customAgents) ?? [],
             agentPriority: try values.decodeIfPresent([String].self, forKey: .agentPriority) ?? [],
             httpProviderPriority: try values.decodeIfPresent([String].self, forKey: .httpProviderPriority) ?? [],
-            modelUsageEnabled: try values.decodeIfPresent(Bool.self, forKey: .modelUsageEnabled) ?? true
+            modelUsageEnabled: try values.decodeIfPresent(Bool.self, forKey: .modelUsageEnabled) ?? true,
+            quickTerminalEdge: (try? values.decode(QuickTerminalEdge.self, forKey: .quickTerminalEdge)) ?? .top
         )
     }
 }

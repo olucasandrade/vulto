@@ -46,6 +46,8 @@ final class CoreTests: XCTestCase {
         XCTAssertNil(settings.openCodeExecutable)
         XCTAssertTrue(settings.modelUsageEnabled)
         XCTAssertTrue(settings.httpProviderPriority.isEmpty)
+        XCTAssertEqual(settings.quickTerminalEdge, .top)
+        settings.quickTerminalEdge = .right
         settings.openCodeExecutable = "~/.local/bin/opencode"
         let encoded = try JSONEncoder().encode(settings)
         XCTAssertEqual(try JSONDecoder().decode(RaioSettings.self, from: encoded), settings)

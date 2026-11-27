@@ -5,12 +5,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var shortcutMonitor: Any?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        QuickTerminalController.shared.registerHotKey()
         shortcutMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
             let handled = MainActor.assumeIsolated {
                 guard let session = WindowSession.forWindow(event.window ?? NSApp.keyWindow) else { return false }
-                if event.keyCode == 53, case .terminalActions = session.dialog {
-                    session.dismissDialog()
-                    return true
+                if event.keyCode == 53 {
+                    if session.commitRequest != nil {
+                        session.commitRequest = nil
+                        session.terminal?.focus()
+                        return true
+                    }
+                    if session.dialog != nil {
+                        session.dismissDialog()
+                        return true
+                    }
+                    if session.paletteVisible {
+                        session.closePalette()
+                        return true
+                    }
+                    if session.modelPickerVisible {
+                        session.modelPickerVisible = false
+                        session.agentFocus += 1
+                        return true
+                    }
                 }
                 guard let shortcut = RaioShortcut(event: event), !session.hasDialog else { return false }
                 if shortcut == .failedCommand {
@@ -47,6 +64,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     #endif
 
     func applicationWillTerminate(_ notification: Notification) {
+        QuickTerminalController.shared.unregisterHotKey()
         if let shortcutMonitor { NSEvent.removeMonitor(shortcutMonitor) }
         #if !RAIO_SKIP_GHOSTTY
         GhosttyRuntime.shared.shutdown()

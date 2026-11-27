@@ -43,10 +43,12 @@ public final class PaletteIndex: @unchecked Sendable {
         return nil
     }
 
-    public func load(cwd: String, actions: [PaletteItem]) -> PaletteSnapshot {
+    public func load(cwd: String, actions: [PaletteItem], includeFiles: Bool = true) -> PaletteSnapshot {
         let root = repositoryRoot(cwd: cwd)
         let names: [String]
-        if let root, git == nil {
+        if !includeFiles {
+            names = []
+        } else if let root, git == nil {
             names = Self.walk(root: root)
         } else if let root, let output = try? run(["ls-files", "-z", "--cached"], cwd: root) {
             names = output.split(separator: "\0", maxSplits: Self.fileLimit).map(String.init)

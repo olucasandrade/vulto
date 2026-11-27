@@ -1,27 +1,32 @@
+import AppKit
 import SwiftUI
 
 struct TerminalActionStyle: ButtonStyle {
+    var quiet = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.isEnabled) private var enabled
 
     func makeBody(configuration: Configuration) -> some View {
-        ActionLabel(configuration: configuration, enabled: enabled, reduceMotion: reduceMotion)
+        ActionLabel(configuration: configuration, enabled: enabled, reduceMotion: reduceMotion, quiet: quiet)
     }
 
     private struct ActionLabel: View {
         let configuration: Configuration
         let enabled: Bool
         let reduceMotion: Bool
+        let quiet: Bool
         @State private var hovered = false
 
         var body: some View {
             let shape = RoundedRectangle(cornerRadius: 6)
-            let fill = configuration.isPressed ? 0.20 : (hovered && enabled ? 0.13 : 0.07)
+            let fill = configuration.isPressed ? 0.20 : (hovered && enabled ? 0.11 : (quiet ? 0 : 0.07))
             configuration.label
                 .padding(.horizontal, 9)
                 .padding(.vertical, 6)
                 .background(.foreground.opacity(fill), in: shape)
-                .overlay { shape.strokeBorder(.foreground.opacity(hovered && enabled ? 0.19 : 0.10)) }
+                .overlay {
+                    if !quiet { shape.strokeBorder(.foreground.opacity(hovered && enabled ? 0.19 : 0.10)) }
+                }
                 .contentShape(shape)
                 .onHover { hovered = $0 }
                 .opacity(enabled ? 1 : 0.45)
@@ -63,8 +68,9 @@ struct TerminalDialog<Content: View>: View {
         .font(appearance.font)
         .foregroundStyle(appearance.foreground)
         .tint(appearance.foreground)
-        .buttonStyle(TerminalActionStyle())
+        .buttonStyle(TerminalActionStyle(quiet: true))
         .textFieldStyle(.plain)
+        .background { DialogEscapeHandler(close: close).frame(width: 0, height: 0) }
         .onExitCommand(perform: close)
         .transition(.opacity)
     }
@@ -86,6 +92,43 @@ struct TerminalProgress: View {
                         withAnimation(.linear(duration: 1.2).repeatForever(autoreverses: false)) { rotating = true }
                     }
                 }
+        }
+    }
+}
+
+private struct DialogEscapeHandler: NSViewRepresentable {
+    let close: () -> Void
+
+    func makeNSView(context: Context) -> Listener {
+        let view = Listener(frame: .zero)
+        view.close = close
+        return view
+    }
+
+    func updateNSView(_ nsView: Listener, context: Context) { nsView.close = close }
+    static func dismantleNSView(_ nsView: Listener, coordinator: ()) { nsView.removeMonitor() }
+
+    final class Listener: NSView {
+        var close: (() -> Void)?
+        private var monitor: Any?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            removeMonitor()
+            guard window != nil else { return }
+            monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+                let handled = MainActor.assumeIsolated {
+                    guard let self, let window = self.window, (event.window ?? NSApp.keyWindow) === window, event.keyCode == 53 else { return false }
+                    if !event.isARepeat { self.close?() }
+                    return true
+                }
+                return handled ? nil : event
+            }
+        }
+
+        func removeMonitor() {
+            if let monitor { NSEvent.removeMonitor(monitor) }
+            monitor = nil
         }
     }
 }

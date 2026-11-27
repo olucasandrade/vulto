@@ -57,7 +57,7 @@ final class WindowSession {
     var panelVisible = false
     var modelPickerVisible = false
     var paletteVisible = false
-    var paletteFilesOnly = false
+    var paletteFoldersOnly = false
     var paletteQuery = ""
     var agentDraft = ""
     var agentFocus = 0
@@ -103,12 +103,12 @@ final class WindowSession {
         origin.addTabbedWindow(window, ordered: .above)
     }
 
-    func togglePalette(filesOnly: Bool = false) {
-        if paletteVisible && paletteFilesOnly == filesOnly {
+    func togglePalette(foldersOnly: Bool = false) {
+        if paletteVisible && paletteFoldersOnly == foldersOnly {
             closePalette()
         } else {
             paletteQuery = ""
-            paletteFilesOnly = filesOnly
+            paletteFoldersOnly = foldersOnly
             paletteVisible = true
         }
     }
@@ -236,14 +236,17 @@ private final class TerminalLayout {
 }
 
 private struct TerminalWindow: View {
+    var isQuickTerminal = false
+    @Environment(\.openWindow) private var openWindow
     @State private var layout = TerminalLayout()
     @Environment(\.openSettings) private var openSettings
 
     var body: some View {
         GeometryReader { geometry in
             let placements = layout.root.placements(in: CGRect(origin: .zero, size: geometry.size))
+            let appearance = placements.first?.session.terminalAppearance ?? TerminalAppearance()
             ZStack(alignment: .topLeading) {
-                (placements.first?.session.terminalAppearance.foreground ?? .gray).opacity(0.30)
+                appearance.background.overlay(appearance.foreground.opacity(0.12))
                 // Stable leaf IDs keep the existing Ghostty views and PTYs alive as the layout changes.
                 ForEach(placements) { placement in
                     let session = placement.session
@@ -269,7 +272,16 @@ private struct TerminalWindow: View {
                 }
             }
         }
-        .frame(minWidth: 840, minHeight: 520)
+        .frame(minWidth: isQuickTerminal ? 400 : 840, minHeight: isQuickTerminal ? 225 : 520)
+        .background {
+            if isQuickTerminal {
+                QuickTerminalWindowReader()
+            }
+        }
+        .onAppear {
+            let open = openWindow
+            QuickTerminalController.shared.open = { open(id: QuickTerminalController.sceneID) }
+        }
     }
 }
 
@@ -277,7 +289,7 @@ enum RaioShortcut: String {
     case agent = "l"
     case ask = "k"
     case palette = "p"
-    case fileSearch = "o"
+    case folderSearch = "o"
     case agentMode = "a"
     case settings = "s"
     case window = "n"
@@ -316,7 +328,7 @@ enum RaioShortcut: String {
         case .ask, .agentMode: session.openAgent()
         case .failedCommand: session.askAboutFailure()
         case .palette: session.togglePalette()
-        case .fileSearch: session.togglePalette(filesOnly: true)
+        case .folderSearch: session.togglePalette(foldersOnly: true)
         case .settings: session.openSettings?()
         case .window: session.newWindow?()
         case .tab: session.newTab?()
@@ -336,9 +348,11 @@ private struct RaioCommands: Commands {
             Button("Toggle Agent") { perform(.agent) }
                 .keyboardShortcut("l", modifiers: .command)
             Button("Ask AI") { perform(.ask) }
+            Button("Toggle Quick Terminal") { QuickTerminalController.shared.toggle() }
+                .keyboardShortcut("`", modifiers: .control)
             Button("Quick Open") { perform(.palette) }
                 .keyboardShortcut("p", modifiers: .command)
-            Button("Find File") { perform(.fileSearch) }
+            Button("Find Folder") { perform(.folderSearch) }
                 .keyboardShortcut("o", modifiers: .command)
         }
     }
@@ -357,6 +371,11 @@ struct RaioApp: App {
             TerminalWindow()
         }
         .commands { RaioCommands() }
+
+        Window("Quick Terminal", id: QuickTerminalController.sceneID) {
+            TerminalWindow(isQuickTerminal: true)
+        }
+        .windowStyle(.hiddenTitleBar)
 
         Settings { SettingsView() }
     }

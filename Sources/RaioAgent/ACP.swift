@@ -341,6 +341,30 @@ public enum AgentCatalog {
             badge: .free
         ),
         ExternalAgent(
+            id: "antigravity",
+            displayName: "Antigravity",
+            protocolKind: .acp,
+            executable: "agy",
+            arguments: ["acp", "--disable-telemetry"],
+            badge: .plan
+        ),
+        ExternalAgent(
+            id: "cursor",
+            displayName: "Cursor",
+            protocolKind: .acp,
+            executable: "cursor-agent",
+            arguments: ["acp"],
+            badge: .plan
+        ),
+        ExternalAgent(
+            id: "kimi",
+            displayName: "Kimi Code",
+            protocolKind: .acp,
+            executable: "kimi",
+            arguments: ["acp"],
+            badge: .plan
+        ),
+        ExternalAgent(
             id: "gemini",
             displayName: "Gemini CLI",
             protocolKind: .acp,

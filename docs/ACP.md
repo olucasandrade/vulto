@@ -30,6 +30,12 @@ One prompt at a time per session. The composer disables Send while a prompt is r
 
 The client is the request side for `initialize`, `session/new`, `session/prompt`, `session/set_config_option`, `session/cancel`. The agent is the request side for `fs/read_text_file`, `fs/write_text_file`, and `session/request_permission`. Notifications (`session/update`, `session/cancel`) have no `id`.
 
+## Local account discovery
+
+AI Connections lists configurable executables. Usage verifies an ACP session before listing a local agent and its advertised models. It uses `agy acp --disable-telemetry` for Antigravity, `kimi acp` for Kimi Code, and `cursor-agent acp` for Cursor. When Cursor ACP rejects the session, a read-only `cursor-agent status --format json` can still confirm the CLI sign-in. Claude's print adapter does not verify a session at startup, so it does not supply an account or models to Usage. The Codex app-server supplies quota windows independently of the ACP model catalog.
+
+Raio uses `OPENCODE_DB=:memory:` for OpenCode sessions to avoid CLI and desktop schema conflicts. OpenCode still resolves its existing provider credentials through its own data directory.
+
 ## initialize
 
 Raio to the agent:

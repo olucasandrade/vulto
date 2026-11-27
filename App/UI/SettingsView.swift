@@ -168,6 +168,20 @@ struct SettingsView: View {
                 Toggle("Suggest with AI using recent commands", isOn: $settings.aiAutocompleteEnabled)
                     .disabled(!settings.autocompleteEnabled)
             }
+            settingsGroup("Quick Terminal") {
+                HStack(spacing: 8) {
+                    ForEach(QuickTerminalEdge.allCases, id: \.self) { edge in
+                        Button {
+                            settings.quickTerminalEdge = edge
+                        } label: {
+                            Label(edge.rawValue.capitalized,
+                                  systemImage: settings.quickTerminalEdge == edge ? "checkmark.circle.fill" : "circle")
+                        }
+                        .accessibilityAddTraits(settings.quickTerminalEdge == edge ? .isSelected : [])
+                    }
+                }
+                Text("Control + ` shows or hides Quick Terminal from any app.").font(.caption).foregroundStyle(muted)
+            }
             settingsGroup("Privacy") {
                 Toggle("Track model usage on this Mac", isOn: $settings.modelUsageEnabled)
             }
@@ -180,7 +194,7 @@ struct SettingsView: View {
                 shortcutRow("Split Right / Down", keys: "⌘D / ⇧⌘D")
                 shortcutRow("Toggle Agent", keys: "⌘L")
                 shortcutRow("Quick Open", keys: "⌘P")
-                shortcutRow("Find File", keys: "⌘O")
+                shortcutRow("Find Folder", keys: "⌘O")
             }
         }
     }
@@ -251,6 +265,22 @@ struct SettingsView: View {
                 }
                 Button("Refresh", systemImage: "arrow.clockwise") { inventoryRefresh = UUID() }
                     .disabled(AgentSession.inventory.loading)
+            }
+            settingsGroup("Local Agents") {
+                ForEach(AgentSession.inventory.connected.keys.sorted(), id: \.self) { id in
+                    if let name = AgentSession.inventory.connected[id] {
+                        LabeledContent(name, value: "Ready")
+                    }
+                }
+                ForEach(AgentSession.inventory.signedInWithoutSession.keys.sorted(), id: \.self) { id in
+                    if let name = AgentSession.inventory.signedInWithoutSession[id] {
+                        LabeledContent(name, value: "Signed in · ACP unavailable")
+                    }
+                }
+                if AgentSession.inventory.connected.isEmpty && AgentSession.inventory.signedInWithoutSession.isEmpty
+                    && !AgentSession.inventory.loading {
+                    Text("No local agents confirmed.").foregroundStyle(muted)
+                }
             }
             settingsGroup("Available Models") {
                 let models = settingsAgent.availableModels.sorted { $0.displayName.localizedStandardCompare($1.displayName) == .orderedAscending }
@@ -402,6 +432,7 @@ struct SettingsView: View {
         latest.agentPriority = settings.agentPriority
         latest.httpProviderPriority = settings.httpProviderPriority
         latest.modelUsageEnabled = settings.modelUsageEnabled
+        latest.quickTerminalEdge = settings.quickTerminalEdge
         latest.autocompleteEnabled = settings.autocompleteEnabled
         latest.aiAutocompleteEnabled = settings.aiAutocompleteEnabled
         do {

@@ -6,13 +6,11 @@ enum FilesystemSearch {
         query == "~" || query == "." || query == ".." || query.contains("/")
     }
 
-    static func isSystemItem(_ item: PaletteItem) -> Bool { item.id.hasPrefix("system:") }
-
     @MainActor
-    static func results(_ query: String, cwd: String, kind: PaletteKind?) async -> [PaletteItem] {
+    static func folders(_ query: String, cwd: String) async -> [PaletteItem] {
         if isPath(query) {
             return await Task.detached(priority: .userInitiated) {
-                paths(query, cwd: cwd, kind: kind)
+                paths(query, cwd: cwd)
             }.value
         }
 
@@ -22,7 +20,7 @@ enum FilesystemSearch {
         let search = NSMetadataQuery()
         search.notificationBatchingInterval = 0.05
         search.searchScopes = [NSMetadataQueryIndexedLocalComputerScope]
-        search.predicate = NSPredicate(format: "%K CONTAINS[cd] %@", NSMetadataItemFSNameKey, query)
+        search.predicate = NSPredicate(format: "%K CONTAINS[cd] %@ AND %K == %@", NSMetadataItemFSNameKey, query, NSMetadataItemContentTypeKey, "public.folder")
         guard search.start() else { return [] }
         defer { search.stop() }
         for _ in 0 ..< 12 {
@@ -39,35 +37,34 @@ enum FilesystemSearch {
         }
         search.enableUpdates()
         return await Task.detached(priority: .userInitiated) {
-            let candidates = urls.compactMap { item($0, kind: kind) }
+            let candidates = urls.compactMap { item($0) }
             return PaletteSearch(limit: 25).search(query: query, items: candidates)
         }.value
     }
 
-    private static func paths(_ query: String, cwd: String, kind: PaletteKind?) -> [PaletteItem] {
+    private static func paths(_ query: String, cwd: String) -> [PaletteItem] {
         let expanded = (query as NSString).expandingTildeInPath
         let base = URL(fileURLWithPath: cwd, isDirectory: true)
         let url = URL(fileURLWithPath: expanded, relativeTo: base).standardizedFileURL
-        let exact = item(url, kind: kind)
+        let exact = item(url)
         let browsing = query.hasSuffix("/") || [".", "..", "~"].contains(query)
         let directory = browsing ? url : url.deletingLastPathComponent()
         let prefix = browsing ? "" : url.lastPathComponent
-        let children = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.isDirectoryKey])) ?? []
+        let children = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.isDirectoryKey, .isPackageKey])) ?? []
         let matching = children.filter {
             $0.path != exact?.payload && (prefix.isEmpty || $0.lastPathComponent.localizedStandardContains(prefix))
         }.sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
-        return (exact.map { [$0] } ?? []) + matching.lazy.compactMap { item($0, kind: kind) }.prefix(50)
+        return (exact.map { [$0] } ?? []) + matching.lazy.compactMap { item($0) }.prefix(50)
     }
 
-    private static func item(_ url: URL, kind: PaletteKind?) -> PaletteItem? {
-        var directory: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: url.path, isDirectory: &directory) else { return nil }
-        let actual: PaletteKind = directory.boolValue ? .directory : .file
-        guard kind == nil || kind == actual else { return nil }
+    private static func item(_ url: URL) -> PaletteItem? {
+        guard let properties = try? url.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey]),
+              properties.isDirectory == true, properties.isPackage != true
+        else { return nil }
         return PaletteItem(
             id: "system:" + url.path, title: url.lastPathComponent.isEmpty ? "/" : url.lastPathComponent,
             subtitle: (url.deletingLastPathComponent().path as NSString).abbreviatingWithTildeInPath,
-            kind: actual, payload: url.path
+            kind: .directory, payload: url.path
         )
     }
 }

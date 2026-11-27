@@ -22,10 +22,7 @@ struct AgentPanelView: View {
         }
         .padding(.horizontal, 18)
         .padding(.vertical, 10)
-        .overlay(alignment: .top) {
-            Rectangle().fill(foreground.opacity(0.23)).frame(height: 1)
-        }
-        .buttonStyle(TerminalActionStyle())
+        .buttonStyle(TerminalActionStyle(quiet: true))
         .task {
             agent.refreshSettings()
             agent.connectToTerminal(cwd: session.workingDirectory)
@@ -137,7 +134,6 @@ struct AgentPanelView: View {
                 Button("Approve once") { agent.approve(request) }
                     .disabled(AgentSession.approvalOption(for: request) == nil)
             }
-            .buttonStyle(TerminalActionStyle())
         }
         .padding(.leading, 12)
         .overlay(alignment: .leading) { Rectangle().fill(foreground.opacity(0.55)).frame(width: 2) }

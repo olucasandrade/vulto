@@ -22,14 +22,15 @@ struct PaletteView: View {
     private struct SearchInput: Equatable {
         let query: String
         let sourceID: UUID
-        let filesOnly: Bool
+        let foldersOnly: Bool
     }
 
     private var searchInput: SearchInput {
-        SearchInput(query: session.paletteQuery, sourceID: sourceID, filesOnly: session.paletteFilesOnly)
+        SearchInput(query: session.paletteQuery, sourceID: sourceID, foldersOnly: session.paletteFoldersOnly)
     }
 
     private static let actions = [
+        PaletteItem(id: "action:quick-terminal", title: "Toggle Quick Terminal", subtitle: "⌃`", kind: .action, payload: "quick-terminal"),
         PaletteItem(id: "action:panel", title: "Toggle Agent", subtitle: "⌘L", kind: .action, payload: "panel"),
         PaletteItem(id: "action:tab", title: "New Tab", subtitle: "⌘T", kind: .action, payload: "tab"),
         PaletteItem(id: "action:window", title: "New Window", subtitle: "⌘N", kind: .action, payload: "window"),
@@ -48,7 +49,7 @@ struct PaletteView: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 10) {
                 Image(systemName: "magnifyingglass").foregroundStyle(muted)
-                TextField(session.paletteFilesOnly ? "Find a file or folder" : "Search actions, files, and folders", text: $session.paletteQuery)
+                TextField(session.paletteFoldersOnly ? "Find a folder" : "Search actions and folders", text: $session.paletteQuery)
                     .textFieldStyle(.plain)
                     .focused($searchFocused)
                     .onKeyPress(keys: [.upArrow, .downArrow, .rightArrow, .return, .escape], phases: [.down, .repeat]) { press in
@@ -60,9 +61,8 @@ struct PaletteView: View {
             }
             .padding(10)
             .background(foreground.opacity(0.07))
-            if !session.paletteFilesOnly {
+            if !session.paletteFoldersOnly {
                 HStack(spacing: 18) {
-                    filterButton("Files", prefix: "files:")
                     filterButton("Directories", prefix: "dirs:")
                     filterButton("Actions", prefix: "actions:")
                 }
@@ -77,22 +77,18 @@ struct PaletteView: View {
             if !results.isEmpty {
                 resultList
             } else if snapshot == nil || findingPaths {
-                TerminalProgress(label: "Finding files…").padding(6)
+                TerminalProgress(label: "Finding folders…").padding(6)
             } else {
                 Text("No matches").foregroundStyle(muted).padding(6)
             }
             if let selected = results.first(where: { $0.id == selectedID }) {
-                Text(FilesystemSearch.isSystemItem(selected) ? (selected.kind == .directory ? "↵ Open  ·  ⌥→ Browse  ·  ⌥↵ Insert path" : "↵ Open  ·  ⌥↵ Insert path") : selected.kind == .file
-                    ? (session.paletteFilesOnly ? "↵ Open file  ·  ⌥↵ Insert path" : "↵ Insert path  ·  ⌘↵ Open file")
+                Text(selected.kind == .directory
+                    ? "↵ Open  ·  ⌥→ Browse  ·  ⌥↵ Insert path"
                     : "↑ ↓ Select  ·  ↵ Activate")
                     .font(.caption.monospaced())
                     .foregroundStyle(muted)
             }
-            if snapshot?.filesWereCapped == true {
-                Text("Showing the first \(PaletteIndex.fileLimit.formatted()) files.")
-                    .font(.caption)
-                    .foregroundStyle(muted)
-            }
+
         }
         .padding(14)
         .frame(maxWidth: 575)
@@ -121,8 +117,8 @@ struct PaletteView: View {
 
     private func parsedQuery() -> (query: String, kind: PaletteKind?) {
         let text = session.paletteQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-        if session.paletteFilesOnly { return (text, nil) }
-        let filters: [(String, PaletteKind)] = [("files:", .file), ("dirs:", .directory), ("actions:", .action)]
+        if session.paletteFoldersOnly { return (text, .directory) }
+        let filters: [(String, PaletteKind)] = [("dirs:", .directory), ("actions:", .action)]
         for (prefix, kind) in filters where text.lowercased().hasPrefix(prefix) {
             return (String(text.dropFirst(prefix.count)).trimmingCharacters(in: .whitespaces), kind)
         }
@@ -175,7 +171,7 @@ struct PaletteView: View {
         let actions = Self.actions + (session.failedCommand == nil ? [] : [
             PaletteItem(id: "action:failed", title: "Ask Why It Failed", subtitle: "⇧⌘A", kind: .action, payload: "failed"),
         ])
-        let worker = Task.detached(priority: .userInitiated) { index.load(cwd: directory, actions: actions) }
+        let worker = Task.detached(priority: .userInitiated) { index.load(cwd: directory, actions: actions, includeFiles: false) }
         let loaded = await worker.value
         guard !Task.isCancelled else { return }
         snapshot = loaded
@@ -188,8 +184,7 @@ struct PaletteView: View {
         let (query, kind) = parsedQuery()
         let worker = Task.detached(priority: .userInitiated) {
             let scoped = items.filter { item in
-                if input.filesOnly { return item.kind == .file || item.kind == .directory }
-                return kind == nil || item.kind == kind
+                return item.kind != .file && (kind == nil || item.kind == kind)
             }
             let ordered = query.isEmpty
                 ? scoped.filter { $0.kind == .action } + scoped.filter { $0.kind != .action }
@@ -202,14 +197,11 @@ struct PaletteView: View {
         publish(isPath ? [] : matches, for: input)
         findingPaths = kind != .action && !query.isEmpty
         guard findingPaths else { return }
-        let systemItems = await FilesystemSearch.results(query, cwd: session.workingDirectory, kind: kind)
+        let systemItems = await FilesystemSearch.folders(query, cwd: session.workingDirectory)
         guard !Task.isCancelled, input == searchInput else { return }
         findingPaths = false
         let systemPaths = Set(systemItems.map(\.payload))
-        let local = matches.filter { item in
-            guard item.kind == .file, let root = snapshot?.repositoryRoot else { return !systemPaths.contains(item.payload) }
-            return !systemPaths.contains(URL(fileURLWithPath: root).appendingPathComponent(item.payload).path)
-        }
+        let local = matches.filter { $0.kind != .directory || !systemPaths.contains($0.payload) }
         publish(isPath ? systemItems : systemItems + local, for: input)
     }
 
@@ -256,34 +248,21 @@ struct PaletteView: View {
     private func activate(_ item: PaletteItem, external: Bool = false) {
         guard activation == nil, appliedSearch == searchInput else { return }
         error = nil
-        if FilesystemSearch.isSystemItem(item) {
-            if external { insert(PaletteIndex.quote(item.payload)) }
-            else { open(URL(fileURLWithPath: item.payload)) }
-            return
-        }
         switch item.kind {
         case .file:
-            guard let root = snapshot?.repositoryRoot else { return }
-            if external != session.paletteFilesOnly {
-                let file = URL(fileURLWithPath: root).appendingPathComponent(item.payload)
-                if NSWorkspace.shared.open(file) { session.closePalette() }
-                else { error = "Could not open the selected file." }
-            } else {
-                let path = PaletteIndex.relativePath(item.payload, root: root, cwd: session.workingDirectory)
-                insert(PaletteIndex.quote(path))
-            }
+            break
         case .directory:
-            if session.paletteFilesOnly && !external {
-                open(URL(fileURLWithPath: item.payload))
-                return
-            }
-            insert("cd " + PaletteIndex.quote(item.payload) + "\n", requiresEmptyInput: true)
+            if external { insert(PaletteIndex.quote(item.payload)) }
+            else { open(URL(fileURLWithPath: item.payload, isDirectory: true)) }
         case .branch:
             checkAndCheckout(item.payload)
         case .command:
             insert(item.payload.trimmingCharacters(in: .newlines))
         case .action:
             switch item.payload {
+            case "quick-terminal":
+                session.closePalette(restoreFocus: false)
+                QuickTerminalController.shared.toggle()
             case "panel":
                 session.closePalette(restoreFocus: false)
                 session.togglePanel()

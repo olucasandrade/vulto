@@ -562,6 +562,17 @@ final class AgentTests: XCTestCase {
         XCTAssertEqual(AgentCatalog.builtins.first { $0.id == "opencode" }?.arguments, ["acp"])
     }
 
+    func testProcessTransportDecodesMultilineCommandStatus() async throws {
+        let transport = ProcessTransport(
+            executable: "/bin/sh", arguments: ["-c", "printf '%s\\n' '{' '  \"isAuthenticated\":true' '}'"],
+            wireFormat: .commandJSON
+        )
+        try await transport.start()
+        let response = try await transport.receiveNext()
+        XCTAssertEqual(response.result?["isAuthenticated"]?.bool, true)
+        await transport.stop()
+    }
+
     func testProcessTransportRejectsMissingBinary() async {
         let transport = ProcessTransport(executable: "/no/such/opencode", arguments: ["acp"])
         do {

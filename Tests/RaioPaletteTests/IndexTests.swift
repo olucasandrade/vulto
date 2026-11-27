@@ -29,6 +29,10 @@ final class IndexTests: XCTestCase {
         XCTAssertFalse(snapshot.items.contains { $0.payload == "ignored.log" })
         XCTAssertEqual(PaletteSearch().search(query: "read", items: snapshot.items).first?.title, "README.md")
         XCTAssertEqual(PaletteSearch().search(query: "", items: snapshot.items).first?.payload, nested.path)
+        let folderSnapshot = index.load(cwd: nested.path, actions: [], includeFiles: false)
+        XCTAssertFalse(folderSnapshot.items.contains { $0.kind == .file })
+        XCTAssertTrue(folderSnapshot.items.contains { $0.kind == .branch && $0.payload == "qa" })
+        XCTAssertEqual(folderSnapshot.items.first { $0.kind == .directory }?.payload, nested.path)
         XCTAssertNoThrow(try index.cleanForCheckout(cwd: nested.path))
         try "changed".write(to: root.appendingPathComponent("README.md"), atomically: true, encoding: .utf8)
         XCTAssertThrowsError(try index.cleanForCheckout(cwd: nested.path)) { error in

@@ -120,7 +120,7 @@ struct MainWindowView: View {
                     }
                 }
                 .padding(6)
-                .buttonStyle(TerminalActionStyle())
+                .buttonStyle(TerminalActionStyle(quiet: true))
                 .frame(width: width)
                 .background(session.terminalAppearance.background, in: shape)
                 .overlay { shape.strokeBorder(session.terminalAppearance.foreground.opacity(0.22)) }
@@ -156,11 +156,10 @@ struct MainWindowView: View {
             }
             .help("Open Settings (⌘S)")
         }
-        .buttonStyle(TerminalActionStyle())
+        .buttonStyle(TerminalActionStyle(quiet: true))
         .padding(.horizontal, 18)
         .frame(height: max(34, session.terminalAppearance.fontSize + 17))
         .background(session.terminalAppearance.background)
-        .overlay(alignment: .top) { terminalRule }
     }
 
     private func failureAction(_ block: CommandBlock) -> some View {
@@ -178,16 +177,12 @@ struct MainWindowView: View {
             .opacity(0.64)
             .accessibilityLabel("Dismiss suggestion")
         }
-        .buttonStyle(TerminalActionStyle())
+        .buttonStyle(TerminalActionStyle(quiet: true))
         .padding(.horizontal, 18)
         .frame(height: max(34, session.terminalAppearance.fontSize + 17))
         .background(session.terminalAppearance.background)
-        .overlay(alignment: .top) { terminalRule }
     }
 
-    private var terminalRule: some View {
-        Rectangle().fill(session.terminalAppearance.foreground.opacity(0.14)).frame(height: 1)
-    }
 
 }
 

@@ -101,7 +101,7 @@ public enum ProcessTransportError: LocalizedError, Equatable, Sendable {
 
 /// Owns one child process and its newline-delimited JSON-RPC stream.
 public actor ProcessTransport: JSONRPCTransport {
-    public enum WireFormat: Sendable { case jsonRPC, claudeEvents }
+    public enum WireFormat: Sendable { case jsonRPC, claudeEvents, commandJSON }
 
     private let wireFormat: WireFormat
     private let executable: String
@@ -191,6 +191,19 @@ public actor ProcessTransport: JSONRPCTransport {
 
     private func readOutput(_ chunks: AsyncThrowingStream<Data, any Error>) async {
         do {
+            if wireFormat == .commandJSON {
+                var output = Data()
+                for try await part in chunks {
+                    guard output.count + part.count <= 32_768 else {
+                        throw ACPDecodeError.malformed("Agent status returned too much data.")
+                    }
+                    output.append(part)
+                }
+                let status = try JSONDecoder().decode(JSONValue.self, from: output)
+                deliver(JSONRPCMessage(jsonrpc: nil, result: status))
+                finish(ProcessTransportError.processExited)
+                return
+            }
             for try await data in chunks {
                 let format = wireFormat
                 for message in try framer.append(data, decode: { payload in
@@ -199,14 +212,18 @@ public actor ProcessTransport: JSONRPCTransport {
                     }
                     return try JSONDecoder().decode(JSONRPCMessage.self, from: payload)
                 }) {
-                    if waiters.isEmpty { buffered.append(message) }
-                    else { waiters.removeFirst().resume(returning: message) }
+                    deliver(message)
                 }
             }
             finish(ProcessTransportError.processExited)
         } catch {
             finish(error)
         }
+    }
+
+    private func deliver(_ message: JSONRPCMessage) {
+        if waiters.isEmpty { buffered.append(message) }
+        else { waiters.removeFirst().resume(returning: message) }
     }
 
     private func readErrors(_ chunks: AsyncThrowingStream<Data, any Error>) async {
