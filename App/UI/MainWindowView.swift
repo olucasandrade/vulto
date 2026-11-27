@@ -1,5 +1,4 @@
 import AppKit
-import RaioComplete
 import RaioCore
 import SwiftUI
 
@@ -26,9 +25,6 @@ struct MainWindowView: View {
         .overlay {
             if session.paletteVisible {
                 PaletteView()
-                    .font(.body)
-                    .foregroundStyle(.primary)
-                    .tint(.accentColor)
             }
         }
         .onDisappear { session.agent.disconnect() }
@@ -42,21 +38,8 @@ struct MainWindowView: View {
 
     private var commandBar: some View {
         HStack(spacing: 16) {
-            if let suggestion = session.commandSuggestion {
-                let text = suggestion.prefix.isEmpty ? suggestion.command : "…" + suggestion.suffix
-                Button {
-                    _ = session.terminal?.acceptCompletion()
-                } label: {
-                    HStack(spacing: 8) {
-                        Text("Suggestion")
-                            .foregroundStyle(session.terminalAppearance.foreground.opacity(0.64))
-                        Text(text).lineLimit(1).truncationMode(.tail)
-                        Text("⇥").foregroundStyle(session.terminalAppearance.foreground.opacity(0.64))
-                    }
-                }
-                .help("Insert suggested command (Tab)")
-                .accessibilityLabel("Insert \(text)")
-            }
+            Button { session.togglePalette() } label: { Text("Quick Open  ⌘P") }
+                .help("Search files and terminal actions")
             Spacer(minLength: 0)
             if session.panelVisible {
                 Button(action: session.togglePanel) { Text("Terminal  Esc") }
@@ -143,12 +126,8 @@ struct TerminalHostView: NSViewRepresentable {
             }
         }
         nsView.onAppearance = { [weak current] appearance in current?.terminalAppearance = appearance }
-        nsView.onSuggestion = { [weak current] suggestion in current?.commandSuggestion = suggestion }
-        nsView.nextCommand = { [weak current] cwd in
-            GhostText.nextCommand(
-                after: current?.blocks.blocks.first(where: { $0.cwd == cwd }),
-                inGitRepository: Self.isInGitRepository(cwd)
-            )
+        nsView.nextCommandContext = { [weak current] cwd in
+            (current?.blocks.blocks.first(where: { $0.cwd == cwd }), Self.isInGitRepository(cwd))
         }
         let appearance = nsView.terminalAppearance
         if current.terminalAppearance != appearance {

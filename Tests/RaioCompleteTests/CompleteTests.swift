@@ -13,6 +13,28 @@ final class CompleteTests: XCTestCase {
         XCTAssertEqual(GhostText.nextCommand(after: failed, inGitRepository: true), "git status")
     }
 
+    @MainActor
+    func testHistoricalFollowUpRanksRepeatedSequences() async throws {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: home) }
+        let history = """
+        git add .
+        git add .
+        git diff --cached
+        git add .
+        git diff --cached
+        git add .
+        git status
+        """
+        try history.write(to: home.appendingPathComponent(".zsh_history"), atomically: true, encoding: .utf8)
+        let cache = HistoryCompletionCache(home: home)
+        let followUp = await cache.following("git add .", cwd: "/repo")
+        XCTAssertEqual(followUp, "git diff --cached")
+        let unknownFollowUp = await cache.following("unknown command", cwd: "/repo")
+        XCTAssertNil(unknownFollowUp)
+    }
+
     func testZshExtendedHistory() {
         let text = """
         : 1700000000:0;git status

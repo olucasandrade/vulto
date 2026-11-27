@@ -29,7 +29,7 @@ final class TerminalAutocomplete {
         }
     }
     var onChange: ((Suggestion?) -> Void)?
-    var nextCommand: ((String) -> String)?
+    var nextCommandContext: ((String) -> (last: CommandBlock?, inGitRepository: Bool))?
     var modelSuggestion: ((String, String) async -> String?)?
 
     func prepare() {
@@ -51,15 +51,17 @@ final class TerminalAutocomplete {
         let token = revision
         let store = specs
         let history = Self.history
+        let context = input.isEmpty ? nextCommandContext?(cwd) : nil
+        func localCandidate() async -> String? {
+            if !input.isEmpty { return await history.suggest(prefix: input, cwd: cwd, specs: store) }
+            guard let last = context?.last, last.result?.exitStatus != nil else { return nil }
+            return await history.following(last.command, cwd: cwd)
+        }
         worker = Task { [weak self] in
-            let start = ContinuousClock.now
-            let local = input.isEmpty ? nil : await history.suggest(prefix: input, cwd: cwd, specs: store)
+            let local = await localCandidate()
             guard let self, !Task.isCancelled, revision == token else { return }
-            if let local {
-                install(local, prefix: input)
-                return
-            }
-            let fallback = input.isEmpty ? nextCommand?(cwd) : nil
+            if let local, install(local, prefix: input) { return }
+            let fallback = context.map { GhostText.nextCommand(after: $0.last, inGitRepository: $0.inGitRepository) }
             guard settings.aiAutocompleteEnabled, let modelSuggestion else {
                 install(fallback, prefix: input)
                 return
@@ -70,9 +72,11 @@ final class TerminalAutocomplete {
             guard revision == token else { return }
             let result = await modelSuggestion(input, cwd)
             guard !Task.isCancelled, revision == token else { return }
-            let latestLocal = input.isEmpty ? nil : await history.suggest(prefix: input, cwd: cwd, specs: store)
+            let latestLocal = await localCandidate()
             guard !Task.isCancelled, revision == token else { return }
-            install(latestLocal ?? result ?? fallback, prefix: input)
+            if !install(latestLocal, prefix: input), !install(result, prefix: input) {
+                install(fallback, prefix: input)
+            }
         }
     }
 
@@ -94,16 +98,18 @@ final class TerminalAutocomplete {
         invalidate()
     }
 
-    func accept(input: String?) -> String? {
-        guard let suggestion, suggestion.prefix == input else { return nil }
+    func accept(input: String?, visibleSuffix: String?) -> String? {
+        guard let suggestion, suggestion.prefix == input, suggestion.suffix == visibleSuffix else { return nil }
         invalidate()
         return suggestion.suffix
     }
 
-    private func install(_ command: String?, prefix: String) {
+    @discardableResult
+    private func install(_ command: String?, prefix: String) -> Bool {
         guard let command, command.hasPrefix(prefix), command.count > prefix.count,
               GhostText.isSafeLine(command), SecretRedactor().redact(command) == command
-        else { return }
+        else { return false }
         suggestion = Suggestion(command: command, prefix: prefix)
+        return true
     }
 }

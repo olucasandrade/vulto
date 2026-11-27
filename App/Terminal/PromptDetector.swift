@@ -9,6 +9,9 @@ final class PromptDetector {
     private let directory: URL
     private let source: any DispatchSourceRead
     private let descriptor: Int32
+    private let suggestionDescriptor: Int32
+    private var promptNumber = ""
+    private(set) var visibleSuffix: String?
     private let environment: [String: String]
     private var pending = Data()
     private(set) var isAtPrompt = false
@@ -24,10 +27,11 @@ final class PromptDetector {
         let manager = FileManager.default
         let directory = manager.temporaryDirectory.appendingPathComponent("raio-prompt-\(UUID())", isDirectory: true)
         let fifo = directory.appendingPathComponent("events")
+        let suggestionFIFO = directory.appendingPathComponent("suggestions")
         do {
             try manager.createDirectory(at: directory, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
             try manager.copyItem(at: script, to: directory.appendingPathComponent(".zshenv"))
-            guard mkfifo(fifo.path, 0o600) == 0 else { throw POSIXError(.EIO) }
+            guard mkfifo(fifo.path, 0o600) == 0, mkfifo(suggestionFIFO.path, 0o600) == 0 else { throw POSIXError(.EIO) }
         } catch {
             try? manager.removeItem(at: directory)
             return nil
@@ -37,12 +41,20 @@ final class PromptDetector {
             try? manager.removeItem(at: directory)
             return nil
         }
+        let suggestionDescriptor = open(suggestionFIFO.path, O_RDWR | O_NONBLOCK | O_CLOEXEC)
+        guard suggestionDescriptor >= 0 else {
+            _ = Darwin.close(descriptor)
+            try? manager.removeItem(at: directory)
+            return nil
+        }
+        self.suggestionDescriptor = suggestionDescriptor
         self.directory = directory
         self.descriptor = descriptor
         let existing = ProcessInfo.processInfo.environment["ZDOTDIR"]
         environment = [
             "ZDOTDIR": directory.path,
             "RAIO_PROMPT_FIFO": fifo.path,
+            "RAIO_SUGGESTION_FIFO": suggestionFIFO.path,
             "RAIO_ZDOTDIR_WAS_SET": existing == nil ? "0" : "1",
             "RAIO_ORIGINAL_ZDOTDIR": existing ?? "",
         ]
@@ -50,7 +62,10 @@ final class PromptDetector {
         source.setEventHandler { [weak self] in
             MainActor.assumeIsolated { self?.drain() }
         }
-        source.setCancelHandler { _ = Darwin.close(descriptor) }
+        source.setCancelHandler {
+            _ = Darwin.close(descriptor)
+            _ = Darwin.close(suggestionDescriptor)
+        }
         source.activate()
     }
 
@@ -71,11 +86,25 @@ final class PromptDetector {
 
     func commandStarted() {
         isAtPrompt = false
-        input = nil
+        inputMayHaveChanged()
         onInput?()
     }
 
-    func inputMayHaveChanged() { input = nil }
+    func inputMayHaveChanged() {
+        input = nil
+        visibleSuffix = nil
+    }
+
+    func show(_ suggestion: TerminalAutocomplete.Suggestion?) {
+        guard !promptNumber.isEmpty else { return }
+        visibleSuffix = nil
+        let frame = "\(promptNumber)\t\(suggestion?.prefix ?? "")\t\(suggestion?.suffix ?? "")\n"
+        let limit = fpathconf(suggestionDescriptor, _PC_PIPE_BUF)
+        guard frame.utf8.count <= limit else { return }
+        frame.utf8CString.withUnsafeBufferPointer { bytes in
+            _ = Darwin.write(suggestionDescriptor, bytes.baseAddress, bytes.count - 1)
+        }
+    }
 
     func stop() {
         source.cancel()
@@ -103,13 +132,18 @@ final class PromptDetector {
 
     private func handle(_ record: String) {
         let prompt = "\u{1b}]133;B\u{7}"
-        if record.hasPrefix("input:buffer:") {
+        if record.hasPrefix("shown:"), isAtPrompt {
+            let parts = record.dropFirst("shown:".count).split(separator: "\t", maxSplits: 1, omittingEmptySubsequences: false)
+            guard parts.count == 2, parts[0] == promptNumber else { return }
+            visibleSuffix = parts[1].isEmpty ? nil : String(parts[1])
+        } else if record.hasPrefix("input:buffer:") {
             guard isAtPrompt else { return }
             let buffer = String(record.dropFirst("input:buffer:".count))
+            if input != buffer { visibleSuffix = nil }
             input = buffer
             onInput?()
         } else if record == "input:hidden" {
-            input = nil
+            inputMayHaveChanged()
             onInput?()
         } else if record.hasPrefix("\u{1b}]133;C\u{7}") {
             commandStarted()
@@ -119,11 +153,13 @@ final class PromptDetector {
             let status = record.dropFirst("\u{1b}]133;D;".count).dropLast()
             if let code = Int(status) { onCommandEnd?(code) }
         } else if record.hasPrefix(prompt) {
-            let cwd = String(record.dropFirst(prompt.count))
-            guard cwd.hasPrefix("/") else { return }
+            let parts = record.dropFirst(prompt.count).split(separator: "\t", maxSplits: 1)
+            guard parts.count == 2, !parts[0].isEmpty, parts[1].hasPrefix("/") else { return }
+            promptNumber = String(parts[0])
             isAtPrompt = true
             input = ""
-            onPrompt?(cwd)
+            visibleSuffix = nil
+            onPrompt?(String(parts[1]))
         }
     }
 }

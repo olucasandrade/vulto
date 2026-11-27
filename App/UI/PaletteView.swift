@@ -5,8 +5,13 @@ import SwiftUI
 
 struct PaletteView: View {
     @Environment(WindowSession.self) private var session
+    @Environment(\.openSettings) private var openSettings
+
+    private var foreground: Color { session.terminalAppearance.foreground }
+    private var muted: Color { foreground.opacity(0.68) }
     @FocusState private var searchFocused: Bool
     @State private var snapshot: PaletteSnapshot?
+    @State private var appliedSearch: SearchInput?
     @State private var sourceID = UUID()
     @State private var results: [PaletteItem] = []
     @State private var selectedID: String?
@@ -16,6 +21,11 @@ struct PaletteView: View {
     private struct SearchInput: Equatable {
         let query: String
         let sourceID: UUID
+        let filesOnly: Bool
+    }
+
+    private var searchInput: SearchInput {
+        SearchInput(query: session.paletteQuery, sourceID: sourceID, filesOnly: session.paletteFilesOnly)
     }
 
     private static let actions = [
@@ -23,52 +33,92 @@ struct PaletteView: View {
         PaletteItem(id: "action:tab", title: "New Tab", subtitle: "Terminal", kind: .action, payload: "tab"),
         PaletteItem(id: "action:commit", title: "Draft Commit Message", subtitle: "Staged changes", kind: .action, payload: "commit"),
         PaletteItem(id: "action:ask", title: "Ask Agent", subtitle: "⌘K", kind: .action, payload: "ask"),
+        PaletteItem(id: "action:settings", title: "Settings", subtitle: "⌘,", kind: .action, payload: "settings"),
     ]
 
     var body: some View {
         @Bindable var session = session
         VStack(alignment: .leading, spacing: 10) {
-            TextField("Quick Open", text: $session.paletteQuery)
-                .textFieldStyle(.plain)
-                .font(.title3)
-                .focused($searchFocused)
-                .padding(10)
-                .background(.quaternary, in: RoundedRectangle(cornerRadius: 6))
-                .onKeyPress(keys: [.upArrow, .downArrow, .return, .escape], phases: [.down, .repeat]) { press in
-                    handleKey(press)
+            HStack(spacing: 10) {
+                Image(systemName: "magnifyingglass").foregroundStyle(muted)
+                TextField(session.paletteFilesOnly ? "Find a file" : "Find files, directories, and actions", text: $session.paletteQuery)
+                    .textFieldStyle(.plain)
+                    .focused($searchFocused)
+                    .onKeyPress(keys: [.upArrow, .downArrow, .return, .escape], phases: [.down, .repeat]) { press in
+                        handleKey(press)
+                    }
+                    .onSubmit { activateSelected() }
+                Text("Esc").foregroundStyle(muted)
+                    .accessibilityHidden(true)
+            }
+            .padding(10)
+            .background(foreground.opacity(0.07))
+            if !session.paletteFilesOnly {
+                HStack(spacing: 18) {
+                    filterButton("Files", prefix: "files:")
+                    filterButton("Directories", prefix: "dirs:")
+                    filterButton("Actions", prefix: "actions:")
                 }
-                .onSubmit { activateSelected() }
+                .padding(.horizontal, 8)
+            }
             if let error {
                 Text(error)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(muted)
                     .textSelection(.enabled)
             }
             if snapshot == nil {
                 ProgressView("Indexing files…").controlSize(.small).padding(6)
             } else if results.isEmpty {
-                Text("No matches").foregroundStyle(.secondary).padding(6)
+                Text("No matches").foregroundStyle(muted).padding(6)
             } else {
                 resultList
+            }
+            if let selected = results.first(where: { $0.id == selectedID }) {
+                Text(selected.kind == .file
+                    ? (session.paletteFilesOnly ? "↵ Open file  ·  ⌥↵ Insert path" : "↵ Insert path  ·  ⌘↵ Open file")
+                    : "↑ ↓ Select  ·  ↵ Activate")
+                    .font(.caption.monospaced())
+                    .foregroundStyle(muted)
             }
             if snapshot?.filesWereCapped == true {
                 Text("Showing the first \(PaletteIndex.fileLimit.formatted()) files.")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(muted)
             }
         }
         .padding(14)
-        .frame(width: 530)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 11))
+        .frame(width: 575)
+        .background(session.terminalAppearance.background, in: RoundedRectangle(cornerRadius: 8))
+        .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(foreground.opacity(0.23)) }
         .shadow(radius: 18, y: 7)
         .padding(.top, 38)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background { Color.black.opacity(0.14).onTapGesture { session.closePalette() } }
         .task { await loadIndex() }
-        .task(id: SearchInput(query: session.paletteQuery, sourceID: sourceID)) {
+        .task(id: searchInput) {
             await refreshResults()
         }
         .onDisappear { activation?.cancel() }
+    }
+
+    private func filterButton(_ title: String, prefix: String) -> some View {
+        Button(title) {
+            session.paletteQuery = prefix + " " + parsedQuery().query
+            searchFocused = true
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(session.paletteQuery.hasPrefix(prefix) ? foreground : muted)
+    }
+
+    private func parsedQuery() -> (query: String, kind: PaletteKind?) {
+        let text = session.paletteQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        if session.paletteFilesOnly { return (text, .file) }
+        let filters: [(String, PaletteKind)] = [("files:", .file), ("dirs:", .directory), ("actions:", .action)]
+        for (prefix, kind) in filters where text.lowercased().hasPrefix(prefix) {
+            return (String(text.dropFirst(prefix.count)).trimmingCharacters(in: .whitespaces), kind)
+        }
+        return (text, nil)
     }
 
     private var resultList: some View {
@@ -82,11 +132,11 @@ struct PaletteView: View {
                         } label: {
                             HStack(spacing: 10) {
                                 Image(systemName: icon(item.kind))
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(muted)
                                     .frame(width: 18)
                                 Text(item.title).lineLimit(1).truncationMode(.middle)
                                 Spacer(minLength: 8)
-                                Text(item.subtitle).font(.caption).foregroundStyle(.secondary)
+                                Text(item.subtitle).font(.caption).foregroundStyle(muted)
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.vertical, 7)
@@ -94,7 +144,7 @@ struct PaletteView: View {
                             .contentShape(Rectangle())
                             .background {
                                 if item.id == selectedID {
-                                    RoundedRectangle(cornerRadius: 5).fill(.quaternary)
+                                    RoundedRectangle(cornerRadius: 5).fill(foreground.opacity(0.13))
                                 }
                             }
                         }
@@ -124,13 +174,16 @@ struct PaletteView: View {
 
     private func refreshResults() async {
         guard let snapshot else { return }
-        let query = session.paletteQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        let input = searchInput
+        let (query, kind) = parsedQuery()
         let worker = Task.detached(priority: .userInitiated) {
-            PaletteSearch(limit: query.isEmpty ? 120 : 50).search(query: query, items: snapshot.items)
+            let items = kind.map { filter in snapshot.items.filter { $0.kind == filter } } ?? snapshot.items
+            return PaletteSearch(limit: query.isEmpty ? 120 : 50).search(query: query, items: items)
         }
         let matches = await withTaskCancellationHandler { await worker.value } onCancel: { worker.cancel() }
-        guard !Task.isCancelled else { return }
+        guard !Task.isCancelled, input == searchInput else { return }
         results = matches
+        appliedSearch = input
         if !matches.contains(where: { $0.id == selectedID }) { selectedID = matches.first?.id }
         error = nil
     }
@@ -164,12 +217,12 @@ struct PaletteView: View {
     }
 
     private func activate(_ item: PaletteItem, external: Bool = false) {
-        guard activation == nil else { return }
+        guard activation == nil, appliedSearch == searchInput else { return }
         error = nil
         switch item.kind {
         case .file:
             guard let root = snapshot?.repositoryRoot else { return }
-            if external {
+            if external != session.paletteFilesOnly {
                 let file = URL(fileURLWithPath: root).appendingPathComponent(item.payload)
                 if NSWorkspace.shared.open(file) { session.closePalette() }
                 else { error = "Could not open the selected file." }
@@ -194,6 +247,9 @@ struct PaletteView: View {
             case "ask":
                 session.closePalette(restoreFocus: false)
                 session.openAgent()
+            case "settings":
+                session.closePalette()
+                openSettings()
             case "commit":
                 session.closePalette(restoreFocus: false)
                 session.commitRequest = CommitDraftRequest(cwd: session.workingDirectory)

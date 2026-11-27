@@ -13,9 +13,9 @@ Raio renders its terminal with Ghostty and loads your Ghostty configuration. The
 | GhosttyKit | `scripts/build-ghosttykit.sh` builds the static library and resources on arm64 from the pinned submodule. |
 | Agent | Streams OpenCode and configured local ACP agents in a composer that follows Ghostty’s font and colors. Free OpenCode models need no API key. Requested tool permissions are shown in the composer. |
 | Model picker | Switches agents, live ACP models, and HTTP presets from one menu. Stores API keys in Keychain and selection per directory. |
-| Quick Open | Finds repository files and branches, recent directories, snippets, and Raio actions. |
-| Autocomplete | One suggestion row offers a next command even before typing. Shell history and bundled specs complete typed commands. Opt-in AI suggestions use a configured HTTP model and up to four recent commands from the same directory. |
-| Settings | ⌘, opens appearance overrides, ACP agent order, HTTP provider setup and priority, autocomplete, and usage. |
+| Quick Open | ⌘P searches files, branches, directories, snippets, and actions. ⌘O opens file search directly. |
+| Autocomplete | One inline suggestion can appear at an empty prompt. Historical follow-ups take priority when available. Shell history and bundled specs complete typed commands. Opt-in AI suggestions use a configured HTTP model and up to four recent commands from the same directory. |
+| Settings | ⌘, opens the Ghostty-themed Settings sidebar for appearance, AI connections, autocomplete, and usage. |
 | Model usage | Local per-model request counts and HTTP token counts when reported. Tracking defaults to on and can be disabled or cleared in Settings. |
 | Homebrew | The cask is defined. It needs the first published arm64 archive and checksum. |
 | Command blocks and AI commit drafts | Select terminal text or an agent reply and choose Attach to Agent. Command blocks also offer redacted output. Draft a subject from staged changes and confirm before inserting the commit command. |

@@ -29,11 +29,11 @@ final class WindowSession {
     var commitRequest: CommitDraftRequest?
     var panelVisible = false
     var paletteVisible = false
+    var paletteFilesOnly = false
     var paletteQuery = ""
     var agentDraft = ""
     var agentFocus = 0
     var terminalAppearance = TerminalAppearance()
-    var commandSuggestion: TerminalAutocomplete.Suggestion?
     private var dismissedFailure: UUID?
     private var promptDirectory: String?
     @ObservationIgnored var newTab: (() -> Void)?
@@ -71,11 +71,12 @@ final class WindowSession {
         origin.addTabbedWindow(window, ordered: .above)
     }
 
-    func togglePalette() {
-        if paletteVisible {
+    func togglePalette(filesOnly: Bool = false) {
+        if paletteVisible && paletteFilesOnly == filesOnly {
             closePalette()
         } else {
             paletteQuery = ""
+            paletteFilesOnly = filesOnly
             paletteVisible = true
         }
     }
@@ -134,6 +135,7 @@ enum RaioShortcut: String {
     case agent = "l"
     case ask = "k"
     case palette = "p"
+    case fileSearch = "o"
     case agentMode
     case failedCommand
 
@@ -158,6 +160,7 @@ enum RaioShortcut: String {
         case .ask, .agentMode: session.openAgent()
         case .failedCommand: session.askAboutFailure()
         case .palette: session.togglePalette()
+        case .fileSearch: session.togglePalette(filesOnly: true)
         }
     }
 }
@@ -171,6 +174,8 @@ private struct RaioCommands: Commands {
                 .keyboardShortcut("k", modifiers: .command)
             Button("Quick Open") { perform(.palette) }
                 .keyboardShortcut("p", modifiers: .command)
+            Button("Find File") { perform(.fileSearch) }
+                .keyboardShortcut("o", modifiers: .command)
         }
     }
 

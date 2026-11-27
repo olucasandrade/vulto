@@ -1,12 +1,12 @@
 # Ghostty sources this as the original .zshenv. Restore the real ZDOTDIR
 # before loading the user's startup so zprofile, zshrc, and zlogin are unchanged.
-'builtin' 'typeset' _raio_fifo=${RAIO_PROMPT_FIFO-}
+'builtin' 'typeset' _raio_fifo=${RAIO_PROMPT_FIFO-} _raio_suggestions=${RAIO_SUGGESTION_FIFO-}
 if [[ ${RAIO_ZDOTDIR_WAS_SET-} == 1 ]]; then
     'builtin' 'export' ZDOTDIR="$RAIO_ORIGINAL_ZDOTDIR"
 else
     'builtin' 'unset' ZDOTDIR
 fi
-'builtin' 'unset' RAIO_PROMPT_FIFO RAIO_ZDOTDIR_WAS_SET RAIO_ORIGINAL_ZDOTDIR
+'builtin' 'unset' RAIO_PROMPT_FIFO RAIO_SUGGESTION_FIFO RAIO_ZDOTDIR_WAS_SET RAIO_ORIGINAL_ZDOTDIR
 if [[ -r "${ZDOTDIR-$HOME}/.zshenv" ]]; then
     'builtin' 'source' '--' "${ZDOTDIR-$HOME}/.zshenv"
 fi
@@ -14,7 +14,45 @@ fi
 if [[ -o interactive && -p "$_raio_fifo" ]]; then
     'builtin' 'exec' {_raio_prompt_fd}>"$_raio_fifo"
 
-    'builtin' 'typeset' '-gi' _raio_command_running=0
+    'builtin' 'typeset' '-gi' _raio_command_running=0 _raio_prompt_number=0
+    'builtin' 'typeset' _raio_rendered='' _raio_rendered_prefix=''
+    if [[ -p "$_raio_suggestions" ]]; then
+        'builtin' 'zmodload' zsh/system
+        'builtin' 'sysopen' -r -o cloexec -u _raio_suggestion_fd -- "$_raio_suggestions"
+    fi
+
+    _raio_clear_suggestion() {
+        if [[ -n "$_raio_rendered" ]]; then
+            if [[ "$POSTDISPLAY" == "$_raio_rendered" ]]; then POSTDISPLAY=''; fi
+            _raio_rendered=''
+            'builtin' 'print' '-rn' '-u' "$_raio_prompt_fd" '--' "shown:$_raio_prompt_number"$'\t\0'
+        fi
+        region_highlight=("${(@)region_highlight:#* memo=raio}")
+    }
+
+    _raio_receive_suggestion() {
+        'builtin' 'local' frame remainder number prefix suffix
+        IFS= 'builtin' 'read' '-r' '-u' "$_raio_suggestion_fd" frame || return
+        number=${frame%%$'\t'*}
+        remainder=${frame#*$'\t'}
+        prefix=${remainder%%$'\t'*}
+        suffix=${remainder#*$'\t'}
+        [[ "$number" == "$_raio_prompt_number" ]] || return
+        _raio_clear_suggestion
+        if [[ -n "$suffix" && -z "$POSTDISPLAY" && "$prefix" == "$BUFFER" && "$CURSOR" -eq "${#BUFFER}" && "$KEYMAP" != vicmd ]]; then
+            _raio_rendered=$suffix
+            _raio_rendered_prefix=$prefix
+            POSTDISPLAY=$suffix
+            region_highlight+=("${#BUFFER} $(( ${#BUFFER} + ${#suffix} )) fg=8 memo=raio")
+            'builtin' 'print' '-rn' '-u' "$_raio_prompt_fd" '--' "shown:$_raio_prompt_number"$'\t'"$suffix"$'\0'
+        fi
+        'builtin' 'zle' '-R'
+    }
+
+    _raio_suspend_suggestions() {
+        _raio_clear_suggestion
+        if [[ -n ${_raio_suggestion_fd-} ]]; then 'builtin' 'zle' '-F' "$_raio_suggestion_fd"; fi
+    }
 
     _raio_prompt_start() {
         'builtin' 'local' _raio_exit=$?
@@ -22,7 +60,8 @@ if [[ -o interactive && -p "$_raio_fifo" ]]; then
             _raio_command_running=0
             'builtin' 'print' '-rn' '-u' "$_raio_prompt_fd" '--' $'\e]133;D;'"$_raio_exit"$'\a\0'
         fi
-        'builtin' 'print' '-rn' '-u' "$_raio_prompt_fd" '--' $'\e]133;B\a'"$PWD"$'\0'
+        (( _raio_prompt_number += 1 ))
+        'builtin' 'print' '-rn' '-u' "$_raio_prompt_fd" '--' $'\e]133;B\a'"$_raio_prompt_number"$'\t'"$PWD"$'\0'
         # The private FIFO does not update Ghostty's screen. Advertise prompt
         # clicks before drawing, including when the theme replaces Ghostty's PS1.
         'builtin' 'print' '-rn' '--' $'\e]133;A;cl=line\a'
@@ -33,6 +72,9 @@ if [[ -o interactive && -p "$_raio_fifo" ]]; then
     }
 
     _raio_input_start() {
+        if [[ -n ${_raio_suggestion_fd-} ]]; then
+            'builtin' 'zle' '-F' '-w' "$_raio_suggestion_fd" _raio_receive_suggestion
+        fi
         if [[ ! -o prompt_percent || "$PS1" != *$'\e]133;B'* ]]; then
             'builtin' 'print' '-rn' '--' $'\e]133;B\a'
         fi
@@ -47,6 +89,10 @@ if [[ -o interactive && -p "$_raio_fifo" ]]; then
     }
 
     _raio_prompt_buffer() {
+        if [[ -n "$_raio_rendered" ]] &&
+            [[ "$BUFFER" != "$_raio_rendered_prefix" || "$POSTDISPLAY" != "$_raio_rendered" || "$CURSOR" -ne "${#BUFFER}" || "$KEYMAP" == vicmd ]]; then
+            _raio_clear_suggestion
+        fi
         if [[ "$KEYMAP" == vicmd || "$CURSOR" -ne "${#BUFFER}" || "${#BUFFER}" -gt 1024 ]]; then
             'builtin' 'print' '-rn' '-u' "$_raio_prompt_fd" '--' $'input:hidden\0'
         else
@@ -57,9 +103,12 @@ if [[ -o interactive && -p "$_raio_fifo" ]]; then
     'builtin' 'autoload' '-Uz' 'add-zsh-hook' 'add-zle-hook-widget'
     'builtin' 'zle' '-N' '_raio_prompt_buffer'
     'builtin' 'zle' '-N' '_raio_input_start'
+    'builtin' 'zle' '-N' '_raio_receive_suggestion'
+    'builtin' 'zle' '-N' '_raio_suspend_suggestions'
     add-zle-hook-widget line-init _raio_input_start
+    add-zle-hook-widget line-finish _raio_suspend_suggestions
     add-zle-hook-widget line-pre-redraw _raio_prompt_buffer
     add-zsh-hook precmd _raio_prompt_start
     add-zsh-hook preexec _raio_command_start
 fi
-'builtin' 'unset' _raio_fifo
+'builtin' 'unset' _raio_fifo _raio_suggestions

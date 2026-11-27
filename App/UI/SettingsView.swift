@@ -12,6 +12,27 @@ struct SettingsView: View {
     private static let home = FileManager.default.homeDirectoryForCurrentUser
     private static let url = RaioPaths.settingsFile(home: home)
 
+    private enum Page: String, CaseIterable {
+        case general = "General"
+        case appearance = "Appearance"
+        case connections = "AI Connections"
+        case usage = "Usage"
+
+        var icon: String {
+            switch self {
+            case .general: "slider.horizontal.3"
+            case .appearance: "circle.lefthalf.filled"
+            case .connections: "point.3.connected.trianglepath.dotted"
+            case .usage: "chart.bar"
+            }
+        }
+    }
+
+    @State private var page = Page.general
+    @State private var theme = TerminalAppearance()
+    private var foreground: Color { theme.foreground }
+    private var muted: Color { foreground.opacity(0.66) }
+
     @State private var settings = SettingsStore.load(from: Self.url)
     @State private var executable = ""
     @State private var appearance = ""
@@ -26,27 +47,82 @@ struct SettingsView: View {
     @State private var confirmingReset = false
 
     var body: some View {
-        VStack(spacing: 0) {
-            TabView {
-                generalTab.tabItem { Label("General", systemImage: "gearshape") }
-                appearanceTab.tabItem { Label("Appearance", systemImage: "paintbrush") }
-                connectionsTab.tabItem { Label("AI Connections", systemImage: "point.3.connected.trianglepath.dotted") }
-                usageTab.tabItem { Label("Usage", systemImage: "chart.bar") }
-            }
-            HStack {
-                if let status { Text(status).font(.caption).foregroundStyle(.secondary) }
+        HStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 5) {
+                Text("Settings")
+                    .fontWeight(.semibold)
+                    .padding(.bottom, 19)
+                    .padding(.leading, 9)
+                    .accessibilityAddTraits(.isHeader)
+                ForEach(Page.allCases, id: \.self) { destination in
+                    Button {
+                        page = destination
+                    } label: {
+                        HStack(spacing: 9) {
+                            Image(systemName: destination.icon).frame(width: 18)
+                            Text(destination.rawValue).lineLimit(1).minimumScaleFactor(0.8)
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 9)
+                        .background(foreground.opacity(page == destination ? 0.13 : 0))
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(page == destination ? foreground : muted)
+                    .accessibilityAddTraits(page == destination ? .isSelected : [])
+                }
                 Spacer()
-                Button("Save Changes", action: save).keyboardShortcut(.defaultAction)
             }
-            .padding()
+            .padding(18)
+            .frame(width: 216)
+            .background(foreground.opacity(0.045))
+
+            VStack(alignment: .leading, spacing: 0) {
+                Text(page.rawValue)
+                    .font(.system(size: 25, weight: .medium, design: .monospaced))
+                    .accessibilityAddTraits(.isHeader)
+                    .padding(.horizontal, 26)
+                    .padding(.vertical, 23)
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 26) {
+                        switch page {
+                        case .general: generalTab
+                        case .appearance: appearanceTab
+                        case .connections: connectionsTab
+                        case .usage: usageTab
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 26)
+                    .padding(.bottom, 24)
+                }
+                HStack {
+                    if let status { Text(status).foregroundStyle(muted) }
+                    Spacer()
+                    Button("Save Changes", action: save).keyboardShortcut(.defaultAction)
+                }
+                .padding(.horizontal, 26)
+                .padding(.vertical, 13)
+                .background(foreground.opacity(0.05))
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .frame(width: 660, height: 570)
+        .font(theme.font)
+        .foregroundStyle(foreground)
+        .tint(foreground)
+        .buttonStyle(SettingsButtonStyle())
+        .toggleStyle(SettingsToggleStyle())
+        .textFieldStyle(.plain)
+        .background(theme.background)
+        .frame(width: 735, height: 565)
         .onAppear {
             settings = SettingsStore.load(from: Self.url)
             executable = settings.openCodeExecutable ?? ""
             settingsAgent.refreshSettings()
             #if !RAIO_SKIP_GHOSTTY
             appearance = (try? String(contentsOf: GhosttyRuntime.appearanceFile, encoding: .utf8)) ?? ""
+            theme = GhosttyRuntime.shared.appearance
             #endif
             refreshUsage()
         }
@@ -62,10 +138,10 @@ struct SettingsView: View {
             }
         }
         .sheet(item: $editingProvider) { preset in
-            ProviderKeyView(preset: preset, agent: settingsAgent)
+            ProviderKeyView(preset: preset, agent: settingsAgent).buttonStyle(.automatic)
         }
         .sheet(isPresented: $editingEndpoint, onDismiss: { settingsAgent.refreshSettings() }) {
-            CustomEndpointView(agent: settingsAgent)
+            CustomEndpointView(agent: settingsAgent).buttonStyle(.automatic)
         }
         .sheet(item: $editingAgent) { agent in
             AgentConfigurationEditor(configuration: agent) { edited in
@@ -80,25 +156,34 @@ struct SettingsView: View {
     }
 
     private var generalTab: some View {
-        Form {
-            Section("Autocomplete") {
+        VStack(alignment: .leading, spacing: 26) {
+            settingsGroup("Autocomplete") {
                 Toggle("Suggest from history and command specs", isOn: $settings.autocompleteEnabled)
                 Toggle("Suggest with AI using recent commands", isOn: $settings.aiAutocompleteEnabled)
                     .disabled(!settings.autocompleteEnabled)
             }
-            Section("Shortcuts") {
-                LabeledContent("Ask Agent", value: "⌘↩ or ⌘K")
-                LabeledContent("Ask About a Failed Command", value: "⌃↩")
-                LabeledContent("Toggle Agent", value: "⌘L")
-                LabeledContent("Quick Open", value: "⌘P")
+            settingsGroup("Shortcuts") {
+                shortcutRow("Ask Agent", keys: "⌘↩ or ⌘K")
+                shortcutRow("Ask About a Failed Command", keys: "⌃↩")
+                shortcutRow("Toggle Agent", keys: "⌘L")
+                shortcutRow("Quick Open", keys: "⌘P")
+                shortcutRow("Find File", keys: "⌘O")
             }
         }
-        .formStyle(.grouped)
+    }
+
+    private func shortcutRow(_ title: String, keys: String) -> some View {
+        HStack {
+            Text(title)
+            Spacer(minLength: 10)
+            Text(keys).foregroundStyle(muted)
+        }
+        .accessibilityElement(children: .combine)
     }
 
     private var connectionsTab: some View {
-        Form {
-            Section("Agents") {
+        VStack(alignment: .leading, spacing: 26) {
+            settingsGroup("Agents") {
                 ForEach(Array(settings.orderedAgents.enumerated()), id: \.element.id) { index, agent in
                     agentRow(agent, index: index)
                 }
@@ -107,13 +192,13 @@ struct SettingsView: View {
                 }
                 Text("Raio starts with the first available agent. Select a different agent from the model menu.")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(muted)
 
                 TextField("OpenCode Executable", text: $executable, prompt: Text("Locate automatically"))
                     .onSubmit(save)
                 Text("An absolute path or one beginning with ~/. Applies next time OpenCode starts.")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(muted)
                 Button("Reset Saved Model Selections") {
                     do {
                         try AgentSession.preferences.reset()
@@ -125,29 +210,28 @@ struct SettingsView: View {
                 Toggle("Redact secrets before model calls", isOn: .constant(true))
                     .disabled(true)
             }
-            Section("HTTP Providers") {
+            settingsGroup("HTTP Providers") {
                 ForEach(Array(orderedProviders.enumerated()), id: \.element.id) { index, preset in
                     providerRow(preset, index: index)
                 }
                 Button("Configure Custom Endpoint…") { editingEndpoint = true }
                 Text("The selected HTTP model has first priority for AI autocomplete. The provider order applies when Raio chooses a fallback.")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(muted)
             }
         }
-        .formStyle(.grouped)
     }
 
     private var usageTab: some View {
-        Form {
-            Section("Model Usage") {
+        VStack(alignment: .leading, spacing: 26) {
+            settingsGroup("Model Usage") {
                 Toggle("Track model usage on this Mac", isOn: $settings.modelUsageEnabled)
                 if usageUnavailable {
                     Text("Usage data could not be loaded.")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(muted)
                 } else if usage.isEmpty {
                     Text("Model usage will appear after your first request.")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(muted)
                 }
                 ForEach(usage) { entry in
                     LabeledContent(entry.name) {
@@ -156,7 +240,7 @@ struct SettingsView: View {
                             if entry.requestsWithTokenCounts > 0 {
                                 Text("\(entry.inputTokens) input · \(entry.outputTokens) output tokens")
                                     .font(.caption)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(muted)
                             }
                         }
                         .monospacedDigit()
@@ -167,40 +251,50 @@ struct SettingsView: View {
                 }
             }
         }
-        .formStyle(.grouped)
     }
 
     private var appearanceTab: some View {
-        Form {
-            Section("Ghostty Appearance Overrides") {
+        VStack(alignment: .leading, spacing: 26) {
+            settingsGroup("Ghostty Appearance Overrides") {
                 Text("Raio applies these settings on top of your Ghostty configuration.")
                 TextEditor(text: $appearance)
                     .font(.system(.body, design: .monospaced))
+                    .scrollContentBackground(.hidden)
                     .frame(minHeight: 140)
+                    .background(foreground.opacity(0.07))
                     .accessibilityLabel("Ghostty appearance settings")
                 Text("Enter one Ghostty option per line. For example, font-size = 15 or background = #171c23.")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(muted)
                 #if !RAIO_SKIP_GHOSTTY
                 Button("Apply Appearance") {
                     do {
                         try GhosttyRuntime.shared.saveAppearance(appearance)
+                        theme = GhosttyRuntime.shared.appearance
                         appearingStatus = "Appearance applied."
                     } catch {
                         appearingStatus = error.localizedDescription
                     }
                 }
                 #endif
-                if let appearingStatus { Text(appearingStatus).font(.caption).foregroundStyle(.secondary) }
+                if let appearingStatus { Text(appearingStatus).font(.caption).foregroundStyle(muted) }
             }
             if let configuration {
-                Section("Ghostty Configuration") {
+                settingsGroup("Ghostty Configuration") {
                     Button("Open Ghostty Configuration") { NSWorkspace.shared.open(configuration) }
                     Text(configuration.path).font(.caption.monospaced()).textSelection(.enabled)
                 }
             }
         }
-        .formStyle(.grouped)
+    }
+
+    private func settingsGroup<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 11) {
+            Text(title).fontWeight(.semibold).accessibilityAddTraits(.isHeader)
+            Rectangle().fill(foreground.opacity(0.15)).frame(height: 1)
+            content()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var orderedProviders: [HTTPProviderPreset] {
@@ -305,6 +399,40 @@ struct SettingsView: View {
             NotificationCenter.default.post(name: .raioSettingsChanged, object: nil)
         } catch {
             status = "Could not save settings."
+        }
+    }
+}
+
+private struct SettingsButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .padding(.horizontal, 9)
+            .padding(.vertical, 6)
+            .background(.foreground.opacity(configuration.isPressed ? 0.17 : 0.07))
+            .overlay { Rectangle().strokeBorder(.foreground.opacity(0.21)) }
+            .opacity(isEnabled ? 1 : 0.5)
+    }
+}
+
+private struct SettingsToggleStyle: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Button {
+            configuration.isOn.toggle()
+        } label: {
+            HStack {
+                configuration.label
+                Spacer()
+                Text(configuration.isOn ? "[ on ]" : "[ off ]")
+                    .opacity(configuration.isOn ? 1 : 0.65)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityRepresentation {
+            Toggle(isOn: configuration.$isOn) { configuration.label }
+                .toggleStyle(.automatic)
         }
     }
 }

@@ -23,10 +23,9 @@ final class GhosttyTerminalSurface: NSView, TerminalSurface, @MainActor NSTextIn
     private(set) var terminalAppearance = GhosttyRuntime.shared.appearance
     var onAttachSelection: ((String) -> Void)?
     var onAppearance: ((TerminalAppearance) -> Void)?
-    var onSuggestion: ((TerminalAutocomplete.Suggestion?) -> Void)?
-    var nextCommand: ((String) -> String)? {
-        get { autocomplete.nextCommand }
-        set { autocomplete.nextCommand = newValue }
+    var nextCommandContext: ((String) -> (last: CommandBlock?, inGitRepository: Bool))? {
+        get { autocomplete.nextCommandContext }
+        set { autocomplete.nextCommandContext = newValue }
     }
 
     var modelCompletion: ((String, String) async -> String?)? {
@@ -100,11 +99,11 @@ final class GhosttyTerminalSurface: NSView, TerminalSurface, @MainActor NSTextIn
         if focused { refreshCompletion() }
     }
 
-    func acceptCompletion() -> Bool {
-        guard terminalFocused, isAtPrompt, !hasMarkedText(),
-              let suffix = autocomplete.accept(input: promptDetector?.input)
+    private func acceptCompletion() -> Bool {
+        guard terminalFocused, isAtPrompt, !hasMarkedText(), let promptDetector,
+              let suffix = autocomplete.accept(input: promptDetector.input, visibleSuffix: promptDetector.visibleSuffix)
         else { return false }
-        promptDetector?.inputMayHaveChanged()
+        promptDetector.inputMayHaveChanged()
         send(suffix)
         focus()
         return true
@@ -198,7 +197,7 @@ final class GhosttyTerminalSurface: NSView, TerminalSurface, @MainActor NSTextIn
         config.scale_factor = scale
         config.context = GHOSTTY_SURFACE_CONTEXT_WINDOW
         if let detector = PromptDetector() {
-            autocomplete.onChange = { [weak self] suggestion in self?.onSuggestion?(suggestion) }
+            autocomplete.onChange = { [weak detector] suggestion in detector?.show(suggestion) }
             autocomplete.prepare()
             detector.onPrompt = { [weak self] cwd in
                 guard let self else { return }
@@ -317,7 +316,9 @@ final class GhosttyTerminalSurface: NSView, TerminalSurface, @MainActor NSTextIn
     override func keyDown(with event: NSEvent) {
         guard let surface else { return }
         let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
-        if modifiers.isEmpty, (event.keyCode == 48 || event.keyCode == 124), acceptCompletion() { return }
+        let accepts = modifiers.isEmpty && (event.keyCode == 48 || event.keyCode == 124)
+            || modifiers == .control && (event.charactersIgnoringModifiers?.lowercased() == "f" || event.characters == "\u{06}")
+        if accepts, acceptCompletion() { return }
         if event.keyCode == 53 { autocomplete.dismiss() }
         else { autocomplete.invalidate() }
         if event.keyCode == 36 || event.keyCode == 76 {

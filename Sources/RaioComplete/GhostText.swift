@@ -44,6 +44,7 @@ public actor HistoryCompletionCache {
         let size: Int
         let inode: UInt64?
         let prefixes: [String: [HistoryCommand]]
+        let successors: [String: [HistoryCommand]]
     }
 
     private let files: [(source: HistorySource, url: URL)]
@@ -65,6 +66,12 @@ public actor HistoryCompletionCache {
         return GhostText.suggest(prefix: prefix, cwd: cwd, history: candidates, specs: specs, now: now)
     }
 
+    public func following(_ command: String, cwd: String, now: Date = Date()) -> String? {
+        refresh()
+        let candidates = files.flatMap { cache[$0.url]?.successors[command] ?? [] }
+        return HistoryRanker().rank(commands: candidates, prefix: "", cwd: cwd, now: now, limit: 1).first?.command
+    }
+
     private func refresh() {
         for file in files {
             let resolved = file.url.resolvingSymlinksInPath()
@@ -83,8 +90,13 @@ public actor HistoryCompletionCache {
                 case .fish: return HistoryParser.parseFish(String(decoding: bytes, as: UTF8.self))
                 }
             } ?? []
+            let recent = commands.suffix(40_000)
+            var successors: [String: [HistoryCommand]] = [:]
+            for (previous, next) in zip(recent, recent.dropFirst()) where previous.command != next.command && GhostText.isSafeLine(next.command) {
+                successors[previous.command, default: []].append(next)
+            }
             var prefixes: [String: [HistoryCommand]] = [:]
-            for command in commands.suffix(40_000) {
+            for command in recent {
                 if let initial = command.command.first {
                     prefixes[String(initial), default: []].append(command)
                     if command.command.count >= 2 {
@@ -92,7 +104,9 @@ public actor HistoryCompletionCache {
                     }
                 }
             }
-            cache[file.url] = Entry(modification: date, size: size, inode: inode, prefixes: prefixes)
+            cache[file.url] = Entry(
+                modification: date, size: size, inode: inode, prefixes: prefixes, successors: successors
+            )
         }
     }
 

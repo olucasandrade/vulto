@@ -1,6 +1,6 @@
 # Autocomplete
 
-A single suggestion appears in the row below the terminal. Accept it with Tab, Right Arrow, or a click. Acceptance inserts text at the shell prompt for review. Escape dismisses the current suggestion.
+A single dimmed suggestion appears inline after the shell cursor. Accept it with Right Arrow, Control+F, or Tab. Acceptance inserts text at the shell prompt for review. Escape dismisses the current suggestion.
 
 ## When it is allowed to appear
 
@@ -8,7 +8,7 @@ Raio shows a suggestion between OSC 133 `B` (input area) and `C` (command start)
 
 Ghostty’s shell integration still emits its normal marks. Raio’s independent hook records prompt transitions over a private pipe and reads the current buffer from the Zsh Line Editor. The buffer stays in memory.
 
-The pinned `include/ghostty.h` exposes `GHOSTTY_ACTION_COMMAND_FINISHED`, which `src/Surface.zig` emits with exit status and duration after OSC 133 command completion. The action callback provides no prompt-start mark, command-start mark, or raw PTY output. Raio’s zsh hook mirrors `B` and `C` through `precmd` and `preexec`. The `line-pre-redraw` widget supplies the buffer and cursor check. The suggestion row uses the current Ghostty font and colors. Its layout sits outside the terminal cells so a shell plugin’s inline text stays readable.
+The pinned `include/ghostty.h` exposes `GHOSTTY_ACTION_COMMAND_FINISHED`, which `src/Surface.zig` emits with exit status and duration after OSC 133 command completion. The action callback provides no prompt-start mark, command-start mark, or raw PTY output. Raio’s zsh hook mirrors `B` and `C` through `precmd` and `preexec`. The `line-pre-redraw` widget supplies the buffer and cursor check. Raio sends the suffix through a second private pipe. Zsh draws it in its display buffer with the terminal’s dim palette color. Raio checks the prompt number, current buffer, and cursor position before rendering or accepting a suggestion. A shell plugin already using the display buffer keeps ownership of it. For atomic delivery, Raio only shows suggestions whose prefix and suffix fit in one pipe message.
 
 ## Sources, in order
 
@@ -16,9 +16,9 @@ The pinned `include/ghostty.h` exposes `GHOSTTY_ACTION_COMMAND_FINISHED`, which 
 2. Fig-derived command specs, once the first token is a command name. Same budget, shared with history. Specs refine the suggestion. They do not wait on a network.
 3. An optional model suggestion, after 300 ms of idle input, when a typed prefix has no local match.
 
-At an empty prompt, pick a local next command when AI is off or the model has no result. In a Git repository this is normally `git status`, or `git push` following a successful `git commit`. Elsewhere it starts with `ls`. With AI autocomplete enabled and a configured HTTP model, wait for its result before filling the same row.
+At an empty prompt, look locally for commands that historically followed the last completed command. If history has no follow-up, try the optional model. Use a local default when AI is off or returns no result. In a Git repository this is normally `git status`, or `git push` following a successful `git commit`. Elsewhere it starts with `ls`. With AI autocomplete enabled and a configured HTTP model, wait for its result before filling the same prompt.
 
-Show the best local match immediately. Before displaying a model result, recheck history and command specs for the current input. The result must preserve the typed prefix. All sources use the same row and label. Tab or Right Arrow inserts the suggestion for review.
+Show the best local match immediately. Before displaying a model result, recheck history and command specs for the current input. The result must preserve the typed prefix. All sources use the same prompt and label. Right Arrow, Control+F, or Tab inserts the suggestion for review.
 
 ## History ranking
 
@@ -77,3 +77,8 @@ The cache checks modification time, size, and file identity. It parses at most 4
 ## Tests already in the repo
 
 `Tests/RaioCompleteTests/CompleteTests.swift` covers zsh, bash, and fish parsing, cwd-aware ranking, prefix ranking, and a spec walk. Extend those tests when you change the formula. Update this file in the same commit if the numbers change.
+
+
+## Interaction reference
+
+Warp’s Next Command model starts a prediction after a block completes and looks up historical command sequences. Its UI puts the prediction inline and lets the user insert it before executing it. Raio ranks follow-ups locally, uses its existing redacted command context for optional model requests, and draws the result through zsh. [Warp client source](https://github.com/warpdotdev/warp/blob/1c7fda1191bdfcd727c76b39a2c783a46d080d61/app/src/ai/predict/next_command_model.rs) · [Next Command documentation](https://docs.warp.dev/agents/local-agents/active-ai/#next-command)

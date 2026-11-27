@@ -1,6 +1,6 @@
 # Quick open
 
-⌘P opens the palette. Escape or ⌘P again closes it. The text field is focused while it is open. Arrow keys move the selection. Enter runs the highlighted row.
+⌘P opens Quick Open. ⌘O opens the same palette in file mode. Escape or the current shortcut closes it. Type a query, use the arrow keys to move, and press Enter to activate a result. The full palette supports `files:`, `dirs:`, and `actions:` filters.
 
 The view is `PaletteView`. `PaletteIndex` builds a snapshot when it opens. `PaletteSearch` ranks it using `FuzzyMatcher` off the main thread.
 
@@ -8,11 +8,11 @@ The view is `PaletteView`. `PaletteIndex` builds a snapshot when it opens. `Pale
 
 | Kind | What a row is | Enter |
 | --- | --- | --- |
-| `file` | A file in the git repo of the current cwd | Insert the shell-quoted path relative to the current directory. Option-Return or ⌘Return opens the file. |
+| `file` | A file in the git repo of the current cwd | Insert the shell-quoted path relative to the current directory. Option-Return or ⌘Return opens the file. In file mode, Return opens the file in its default Mac app and Option-Return inserts the path. |
 | `directory` | A recent directory | Run `cd` at an empty zsh prompt. |
 | `branch` | A git branch in the current repo | `git checkout <name>` at an empty zsh prompt. A dirty tree leaves Quick Open open and shows the Git status. |
 | `command` | A saved snippet | Insert the snippet. |
-| `action` | A Raio command | Run it. Actions include toggling the agent composer, opening a terminal tab, drafting an inline question, and drafting a commit subject from staged changes. |
+| `action` | A Raio command | Run it. Actions include opening Settings, toggling the agent composer, opening a terminal tab, drafting an inline question, and drafting a commit subject from staged changes. |
 
 Empty query lists recent directories, then recent files, then actions. `FuzzyMatcher.score` returns 0 for an empty query, so `PaletteSearch` keeps that input order.
 
