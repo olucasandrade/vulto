@@ -2,6 +2,7 @@
 import AppKit
 import CoreText
 import GhosttyKit
+import QuartzCore
 import RaioAgent
 import RaioCore
 
@@ -273,6 +274,13 @@ final class GhosttyTerminalSurface: NSView, TerminalSurface, @MainActor NSTextIn
 
     private func updateGeometry() {
         guard let surface, bounds.width > 0, bounds.height > 0 else { return }
+        // The Metal layer is hosted by the view. AppKit does not update its scale when the window changes displays.
+        if let layer, let backingScale = window?.backingScaleFactor, layer.contentsScale != backingScale {
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            layer.contentsScale = backingScale
+            CATransaction.commit()
+        }
         let pixels = convertToBacking(bounds).size
         ghostty_surface_set_content_scale(surface, pixels.width / bounds.width, pixels.height / bounds.height)
         ghostty_surface_set_size(surface, UInt32(pixels.width.rounded()), UInt32(pixels.height.rounded()))
