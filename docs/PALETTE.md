@@ -8,7 +8,7 @@ The view is `PaletteView`. `PaletteIndex` builds a snapshot when it opens. `Pale
 
 | Kind | What a row is | Enter |
 | --- | --- | --- |
-| `directory` | A folder from the current directory, Spotlight, a typed path, or recent terminal history | Change directories in the active terminal at an empty zsh prompt. |
+| `directory` | A folder from the current directory or its descendants, Spotlight, a typed path, or recent terminal history | Change directories in the active terminal at an empty zsh prompt. |
 | `branch` | A git branch in the current repo | `git checkout <name>` at an empty zsh prompt. A dirty tree leaves Quick Open open and shows the Git status. |
 | `command` | A saved snippet | Insert the snippet. |
 | `action` | A Raio command | Run it. Actions include opening Settings, toggling the agent composer, opening a terminal tab, drafting an inline question, and drafting a commit subject from staged changes. |
@@ -34,7 +34,7 @@ Then subtract `gap / 8`, where `gap` is the number of unmatched characters insid
 
 ## Folders
 
-Quick Open immediately searches the current directory and adds Spotlight matches as they arrive. Type an absolute path, a home-relative path beginning with `~/`, or a relative path beginning with `./` to browse directly. A trailing slash lists subfolders. When browsing a folder, the search filters its subfolders. Use the Open in Terminal button in the path header to change to the folder you are browsing.
+Typing a folder name searches recursively from the active terminal directory or the folder you are browsing. Local search also finds folders outside the Spotlight index. Quick Open adds Spotlight matches when you search from the initial view. A blank query shows immediate subfolders for browsing. Type an absolute path, a home-relative path beginning with `~/`, or a relative path beginning with `./` to go directly to a path. Use the Open in Terminal button in the path header to change to the folder you are browsing.
 
 ## Recent directories
 

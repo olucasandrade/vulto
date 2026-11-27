@@ -52,6 +52,25 @@ enum FilesystemSearch {
         return PaletteSearch(limit: 40).search(query: query, items: sorted.compactMap(item))
     }
 
+    static func descendants(of directory: URL, matching query: String) -> [PaletteItem] {
+        let keys: Set<URLResourceKey> = [.isDirectoryKey, .isPackageKey]
+        guard let entries = FileManager.default.enumerator(
+            at: directory.resolvingSymlinksInPath(), includingPropertiesForKeys: Array(keys),
+            options: [.skipsHiddenFiles, .skipsPackageDescendants], errorHandler: { _, _ in true }
+        ) else { return [] }
+
+        var folders: [PaletteItem] = []
+        for case let url as URL in entries {
+            guard !Task.isCancelled else { return [] }
+            guard entries.level > 1,
+                  let properties = try? url.resourceValues(forKeys: keys),
+                  properties.isDirectory == true, properties.isPackage != true
+            else { continue }
+            folders.append(folderItem(url))
+        }
+        return PaletteSearch(limit: 40).search(query: query, items: folders)
+    }
+
     private static func paths(_ query: String, cwd: String) -> [PaletteItem] {
         let expanded = (query as NSString).expandingTildeInPath
         let base = URL(fileURLWithPath: cwd, isDirectory: true)
@@ -71,7 +90,11 @@ enum FilesystemSearch {
         guard let properties = try? url.resolvingSymlinksInPath().resourceValues(forKeys: [.isDirectoryKey, .isPackageKey]),
               properties.isDirectory == true, properties.isPackage != true
         else { return nil }
-        return PaletteItem(
+        return folderItem(url)
+    }
+
+    private static func folderItem(_ url: URL) -> PaletteItem {
+        PaletteItem(
             id: "system:" + url.path, title: url.lastPathComponent.isEmpty ? "/" : url.lastPathComponent,
             subtitle: (url.deletingLastPathComponent().path as NSString).abbreviatingWithTildeInPath,
             kind: .directory, payload: url.path

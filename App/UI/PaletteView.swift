@@ -221,13 +221,33 @@ struct PaletteView: View {
         let matches = await withTaskCancellationHandler { await worker.value } onCancel: { worker.cancel() }
         guard !Task.isCancelled, input == searchInput else { return }
         publish(isPath ? [] : matches, for: input)
-        findingPaths = kind != .action && !query.isEmpty && (input.browsingFolder == nil || isPath)
+        findingPaths = kind != .action && !query.isEmpty
         guard findingPaths else { return }
-        let systemItems = await FilesystemSearch.folders(query, cwd: base)
-        guard !Task.isCancelled, input == searchInput else { return }
-        findingPaths = false
-        let existingPaths = Set(matches.filter { $0.kind == .directory }.map(\.payload))
-        publish(isPath ? systemItems : matches + systemItems.filter { !existingPaths.contains($0.payload) }, for: input)
+        await withTaskGroup(of: (local: Bool, items: [PaletteItem]).self) { group in
+            if !isPath {
+                group.addTask {
+                    try? await Task.sleep(for: .milliseconds(120))
+                    guard !Task.isCancelled else { return (true, []) }
+                    return (true, FilesystemSearch.descendants(of: URL(fileURLWithPath: base, isDirectory: true), matching: query))
+                }
+            }
+            if input.browsingFolder == nil || isPath {
+                group.addTask { await (false, FilesystemSearch.folders(query, cwd: base)) }
+            }
+            var local: [PaletteItem] = []
+            var system: [PaletteItem] = []
+            for await batch in group {
+                guard !Task.isCancelled, input == searchInput else { break }
+                if batch.local { local = batch.items }
+                else { system = batch.items }
+                var seen = Set<String>()
+                let merged = (matches + local + system).filter {
+                    $0.kind != .directory || seen.insert($0.payload).inserted
+                }
+                publish(isPath ? system : merged, for: input)
+            }
+            if !Task.isCancelled, input == searchInput { findingPaths = false }
+        }
     }
 
     private func publish(_ matches: [PaletteItem], for input: SearchInput) {
