@@ -101,6 +101,9 @@ public enum ProcessTransportError: LocalizedError, Equatable, Sendable {
 
 /// Owns one child process and its newline-delimited JSON-RPC stream.
 public actor ProcessTransport: JSONRPCTransport {
+    public enum WireFormat: Sendable { case jsonRPC, claudeEvents }
+
+    private let wireFormat: WireFormat
     private let executable: String
     private let arguments: [String]
     private let environment: [String: String]?
@@ -122,8 +125,10 @@ public actor ProcessTransport: JSONRPCTransport {
         environment: [String: String]? = nil,
         workingDirectory: URL? = nil,
         inheritEnvironment: Bool = true,
-        redactor: SecretRedactor = SecretRedactor()
+        redactor: SecretRedactor = SecretRedactor(),
+        wireFormat: WireFormat = .jsonRPC
     ) {
+        self.wireFormat = wireFormat
         self.executable = executable
         self.arguments = arguments
         self.environment = environment
@@ -163,7 +168,13 @@ public actor ProcessTransport: JSONRPCTransport {
     public func send(_ message: JSONRPCMessage) async throws {
         if let terminalError { throw terminalError }
         guard let stdinHandle, process?.isRunning == true else { throw ProcessTransportError.notStarted }
-        try stdinHandle.write(contentsOf: NewlineFramer.encode(message))
+        if wireFormat == .claudeEvents {
+            var line = try JSONEncoder().encode(message.params ?? .null)
+            line.append(10)
+            try stdinHandle.write(contentsOf: line)
+        } else {
+            try stdinHandle.write(contentsOf: NewlineFramer.encode(message))
+        }
     }
 
     public func receiveNext() async throws -> JSONRPCMessage {
@@ -181,7 +192,13 @@ public actor ProcessTransport: JSONRPCTransport {
     private func readOutput(_ chunks: AsyncThrowingStream<Data, any Error>) async {
         do {
             for try await data in chunks {
-                for message in try framer.append(data) {
+                let format = wireFormat
+                for message in try framer.append(data, decode: { payload in
+                    if format == .claudeEvents {
+                        return JSONRPCMessage(jsonrpc: nil, params: try JSONDecoder().decode(JSONValue.self, from: payload))
+                    }
+                    return try JSONDecoder().decode(JSONRPCMessage.self, from: payload)
+                }) {
                     if waiters.isEmpty { buffered.append(message) }
                     else { waiters.removeFirst().resume(returning: message) }
                 }

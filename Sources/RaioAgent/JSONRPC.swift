@@ -100,6 +100,10 @@ public struct NewlineFramer: Sendable {
     }
 
     public mutating func append(_ chunk: Data) throws -> [JSONRPCMessage] {
+        try append(chunk) { try JSONDecoder().decode(JSONRPCMessage.self, from: $0) }
+    }
+
+    mutating func append(_ chunk: Data, decode: (Data) throws -> JSONRPCMessage) throws -> [JSONRPCMessage] {
         buffer.append(chunk)
         var messages: [JSONRPCMessage] = []
         while let newline = buffer.firstIndex(of: 0x0A) {
@@ -112,7 +116,7 @@ public struct NewlineFramer: Sendable {
             if payload.isEmpty {
                 continue
             }
-            messages.append(try JSONDecoder().decode(JSONRPCMessage.self, from: payload))
+            messages.append(try decode(payload))
         }
         return messages
     }

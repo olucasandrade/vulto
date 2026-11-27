@@ -149,6 +149,101 @@ final class AgentTests: XCTestCase {
         )
     }
 
+    func testCodexUsesExistingAccountAndRequiresApproval() async throws {
+        let transport = MemoryTransport()
+        let client = CodexAppServerClient(transport: transport)
+        let setup = Task { try await client.initialize(clientName: "Raio", clientVersion: "0") }
+        let initialize = await transport.nextSent()
+        XCTAssertEqual(initialize.method, "initialize")
+        XCTAssertNil(initialize.jsonrpc)
+        await transport.enqueue(.init(id: initialize.id, result: .object([:])))
+        let initialized = await transport.nextSent()
+        XCTAssertEqual(initialized.method, "initialized")
+        let account = await transport.nextSent()
+        XCTAssertEqual(account.method, "account/read")
+        XCTAssertEqual(account.params?["refreshToken"]?.bool, false)
+        await transport.enqueue(.init(id: account.id, result: .object([
+            "account": .object(["type": .string("chatgpt")]), "requiresOpenaiAuth": .bool(true),
+        ])))
+        _ = try await setup.value
+
+        let session = Task { try await client.newSession(cwd: "/fixture") }
+        let list = await transport.nextSent()
+        XCTAssertEqual(list.method, "model/list")
+        await transport.enqueue(.init(id: list.id, result: .object(["data": .array([])])))
+        let start = await transport.nextSent()
+        XCTAssertEqual(start.method, "thread/start")
+        XCTAssertEqual(start.params?["sandbox"]?.string, "read-only")
+        XCTAssertEqual(start.params?["approvalPolicy"]?.string, "on-request")
+        await transport.enqueue(.init(id: start.id, result: .object(["thread": .object(["id": .string("t1")])])))
+        _ = try await session.value
+
+        let id = UUID()
+        let turn = Task { try await client.prompt(sessionID: "t1", text: "hello", attachments: [], turnID: id) }
+        let request = await transport.nextSent()
+        XCTAssertEqual(request.method, "turn/start")
+        await transport.enqueue(.init(id: request.id, result: .object(["turn": .object(["id": .string("r1")])])))
+        _ = try await turn.value
+        let approval = JSONRPCID.number(42)
+        await transport.enqueue(.init(id: approval, method: "item/commandExecution/requestApproval", params: .object([
+            "threadId": .string("t1"), "turnId": .string("r1"), "command": .string("pwd"),
+        ])))
+        var events = client.events.makeAsyncIterator()
+        guard case .permission(let permission) = await events.next() else {
+            XCTFail("Expected visible approval")
+            await client.stop()
+            return
+        }
+        XCTAssertEqual(permission.id, approval)
+        try await client.deny(permission)
+        let denied = await transport.nextSent()
+        XCTAssertEqual(denied.result?["decision"]?.string, "decline")
+        await transport.enqueue(.init(method: "turn/completed", params: .object([
+            "threadId": .string("t1"), "turn": .object(["id": .string("r1"), "status": .string("completed")]),
+        ])))
+        guard case .turnEnded(let completed, let result) = await events.next() else {
+            XCTFail("Expected a completed turn")
+            await client.stop()
+            return
+        }
+        XCTAssertEqual(completed, id)
+        XCTAssertEqual(result.stopReason, "end_turn")
+        await client.stop()
+    }
+
+    func testClaudePrintRedactsAndStreamsWithoutDuplicateText() async throws {
+        let transport = MemoryTransport()
+        let client = ClaudePrintClient(transport: transport, redactor: SecretRedactor(extraLiterals: ["fixture-secret"]))
+        _ = try await client.initialize(clientName: "Raio", clientVersion: "0")
+        let session = try await client.newSession(cwd: "/fixture")
+        let id = UUID()
+        _ = try await client.prompt(sessionID: session.sessionID, text: "inspect fixture-secret", attachments: [], turnID: id)
+        let request = await transport.nextSent()
+        XCTAssertEqual(request.params?["message"]?["content"]?.string, "inspect [REDACTED]")
+        await transport.enqueue(.init(params: .object([
+            "type": .string("stream_event"), "event": .object(["delta": .object(["text": .string("hello")])]),
+        ])))
+        await transport.enqueue(.init(params: .object([
+            "type": .string("assistant"), "message": .object(["content": .array([.object(["text": .string("hello")])])]),
+        ])))
+        await transport.enqueue(.init(params: .object(["type": .string("result"), "is_error": .bool(false)])))
+        var events = client.events.makeAsyncIterator()
+        guard case .update(let updateID, let note) = await events.next() else {
+            XCTFail("Expected streamed text")
+            await client.stop()
+            return
+        }
+        XCTAssertEqual(updateID, id)
+        XCTAssertEqual(note.update, .agentMessageChunk(messageID: nil, text: "hello"))
+        guard case .turnEnded(let completed, _) = await events.next() else {
+            XCTFail("Expected a completed turn without duplicate chunks")
+            await client.stop()
+            return
+        }
+        XCTAssertEqual(completed, id)
+        await client.stop()
+    }
+
     func testACPInitializeRoundTrip() async throws {
         let transport = MemoryTransport()
         let client = ACPClient(transport: transport)
