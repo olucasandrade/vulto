@@ -204,6 +204,34 @@ public struct HTTPProvider: Sendable {
         return name == "big-pickle" || name?.hasSuffix("-free") == true
     }
 
+    static func decodeOpenCodeGoUsage(_ response: JSONValue) -> [ProviderPlanUsage] {
+        let windows: [(key: String, label: String, minutes: Int?)] = [
+            ("rolling", "OpenCode Go", 300), ("weekly", "OpenCode Go", 10_080),
+            ("monthly", "OpenCode Go · Monthly", nil),
+        ]
+        return windows.compactMap { window in
+            guard let used = response["usage"]?[window.key]?["percent"]?.int, (0...100).contains(used) else { return nil }
+            return ProviderPlanUsage(
+                id: "opencode-go/" + window.key, name: window.label, plan: nil,
+                durationMinutes: window.minutes, remainingPercent: Double(100 - used)
+            )
+        }
+    }
+
+    #if os(macOS)
+    public func openCodeGoUsage(session: URLSession = .shared) async throws -> [ProviderPlanUsage] {
+        guard preset.id == "opencode", preset.keychainAccount == KeychainAccount.openCode,
+              let key = try secrets.load(account: KeychainAccount.openCode), !key.isEmpty
+        else { return [] }
+        var request = URLRequest(url: StaticURL.make("https://opencode.ai/inference/go/v1/usage"))
+        request.timeoutInterval = 5
+        request.setValue("Bearer " + key, forHTTPHeaderField: "Authorization")
+        let (body, response) = try await session.data(for: request)
+        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else { return [] }
+        return Self.decodeOpenCodeGoUsage(try JSONDecoder().decode(JSONValue.self, from: body))
+    }
+    #endif
+
     #if os(macOS)
     public func complete(
         body: ChatCompletionBody,

@@ -39,6 +39,27 @@ final class CompleteTests: XCTestCase {
         XCTAssertNil(GhostText.correction(for: "gittt", specs: specs, commands: ["git;"]))
     }
 
+    func testNpmRecoveryUsesTheActualFailure() {
+        let missing = CommandBlock(command: "npm install", cwd: "/repo", result: .init(exitStatus: 127, output: "zsh: command not found: npm"))
+        XCTAssertEqual(GhostText.recoveryAction(after: missing, commands: ["nvm"], hasNodeVersionFile: true), "nvm use")
+        XCTAssertEqual(
+            GhostText.recoveryAction(after: missing, commands: [], hasNodeVersionFile: false, homebrewNodeDirectory: "/opt/homebrew/bin"),
+            "export PATH=\"/opt/homebrew/bin:$PATH\""
+        )
+        let noProject = CommandBlock(command: "npm install", cwd: "/repo", result: .init(exitStatus: 254, output: "npm ERR! code ENOENT: package.json"))
+        XCTAssertEqual(
+            GhostText.recoveryAction(after: noProject, commands: ["npm"], hasNodeVersionFile: false),
+            "find . -maxdepth 3 -name package.json"
+        )
+    }
+
+    func testGitRecoveryDistinguishesRepositoryAndPushFailures() {
+        let outside = CommandBlock(command: "git status", cwd: "/tmp", result: .init(exitStatus: 128, output: "fatal: not a git repository"))
+        let rejected = CommandBlock(command: "git push", cwd: "/repo", result: .init(exitStatus: 1, output: "[rejected] main -> main (non-fast-forward)"))
+        XCTAssertEqual(GhostText.recoveryAction(after: outside, commands: ["git"], hasNodeVersionFile: false), "find . -maxdepth 3 -name .git")
+        XCTAssertEqual(GhostText.recoveryAction(after: rejected, commands: ["git"], hasNodeVersionFile: false), "git fetch")
+    }
+
     func testStagedCommandOnlyTriggersAfterSuccess() {
         let staged = CommandBlock(command: "git add Readme.md", cwd: "/repo", result: .init(exitStatus: 0, output: ""))
         let failed = CommandBlock(command: "git add unknown", cwd: "/repo", result: .init(exitStatus: 1, output: ""))

@@ -232,14 +232,14 @@ private struct SelectableAgentReply: NSViewRepresentable {
     }
 
     func updateNSView(_ view: ReplyView, context: Context) {
-        if view.string != text {
+        if view.renderedSource != text || view.renderedAppearance != appearance {
             let range = view.selectedRange()
-            view.string = text
-            if NSMaxRange(range) <= text.utf16.count { view.setSelectedRange(range) }
+            view.textStorage?.setAttributedString(AgentReplyMarkdown.render(text, appearance: appearance))
+            view.renderedSource = text
+            view.renderedAppearance = appearance
+            if NSMaxRange(range) <= view.string.utf16.count { view.setSelectedRange(range) }
         }
-        view.font = appearance.fontName.flatMap { NSFont(name: $0, size: appearance.fontSize) }
-            ?? NSFont.monospacedSystemFont(ofSize: appearance.fontSize, weight: .regular)
-        view.textColor = NSColor(appearance.foreground)
+        view.linkTextAttributes = [.foregroundColor: NSColor(appearance.foreground), .underlineStyle: NSUnderlineStyle.single.rawValue]
         view.attach = attach
     }
 
@@ -255,6 +255,8 @@ private struct SelectableAgentReply: NSViewRepresentable {
     @MainActor
     final class ReplyView: NSTextView {
         var attach: ((String) -> Void)?
+        var renderedSource: String?
+        var renderedAppearance: TerminalAppearance?
 
         override func rightMouseDown(with event: NSEvent) {
             guard let range = Range(selectedRange(), in: string), !range.isEmpty else { return }

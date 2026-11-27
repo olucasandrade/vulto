@@ -63,11 +63,25 @@ final class TerminalAutocomplete {
             install(GhostText.immediateAction(after: context.last, inGitRepository: context.inGitRepository), prefix: input)
         }
         let commands = shellCommands
+        if let failed = context?.last, let status = failed.result?.exitStatus, status != 0 {
+            let files = FileManager.default
+            let manifest = URL(fileURLWithPath: cwd, isDirectory: true).appendingPathComponent(".nvmrc")
+            let brewNode = ["/opt/homebrew/bin", "/usr/local/bin"].first {
+                files.isExecutableFile(atPath: $0 + "/node") && files.isExecutableFile(atPath: $0 + "/npm")
+            }
+            let recovery = GhostText.recoveryAction(
+                after: failed, commands: commands, hasNodeVersionFile: files.fileExists(atPath: manifest.path),
+                homebrewNodeDirectory: brewNode
+            )
+            if install(recovery, prefix: input) { return }
+        }
         worker = Task { [weak self] in
             if let last = context?.last, let status = last.result?.exitStatus, status != 0 {
                 let correction = await history.correction(for: last.command, specs: store, commands: commands, afterFailure: true)
                 guard let self, !Task.isCancelled, revision == token else { return }
                 if install(correction, prefix: input) { return }
+                if let diagnostic = GhostText.missingCommandDiagnostic(after: last, commands: commands),
+                   install(diagnostic, prefix: input) { return }
             }
             let local = await localCandidate()
             guard let self, !Task.isCancelled, revision == token else { return }

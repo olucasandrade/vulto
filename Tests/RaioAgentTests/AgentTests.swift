@@ -5,6 +5,13 @@ import RaioCore
 @testable import RaioSecrets
 
 final class AgentTests: XCTestCase {
+    func testOpenCodeGoUsageDecodesOnlyReportedValidWindows() throws {
+        let response = Data(#"{"usage":{"rolling":{"percent":30},"weekly":{"percent":100},"monthly":{"percent":101}}}"#.utf8)
+        let usage = HTTPProvider.decodeOpenCodeGoUsage(try JSONDecoder().decode(JSONValue.self, from: response))
+        XCTAssertEqual(usage.map(\.remainingPercent), [70, 0])
+        XCTAssertEqual(usage.map(\.durationMinutes), [300, 10_080])
+    }
+
     func testCodexPlanUsageUsesReportedWindowsAndIgnoresUnknownValues() throws {
         let response = Data("""
         {"rateLimits":{"primary":{"usedPercent":99}},

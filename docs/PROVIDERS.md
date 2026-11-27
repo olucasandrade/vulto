@@ -26,7 +26,7 @@ Streaming events `HTTPProvider.parseSSE` understands:
 
 ## Model usage
 
-Raio records each HTTP attempt and ACP prompt for the selected model on this Mac, including autocomplete and commit drafts. HTTP fallbacks count under the model actually called. Raio uses the selected model label for routing aliases and records an agent’s default separately when it exposes no model ID. Reported HTTP input and output token counts are included when the provider supplies both. ACP context-window snapshots describe session state and are excluded from token totals. Raio stores counts and model labels locally, and Settings can turn tracking off or clear the history.
+Raio records each HTTP attempt and ACP prompt for the selected model on this Mac, including autocomplete and commit drafts. HTTP fallbacks count under the model actually called. Raio uses the selected model label for routing aliases and records an agent’s default separately when it exposes no model ID. Reported HTTP input and output token counts are included when the provider supplies both. ACP context-window snapshots describe session state and are excluded from token totals. Raio stores counts and model labels locally, and Settings can turn local tracking off.
 
 ### OpenRouter
 
@@ -105,3 +105,7 @@ Free ids seen on that page:
 - Do not copy `User-Agent` from the OpenCode binary.
 - Do not log the Bearer token. `SecretRedactor` on a debug print of the request is still required, because the body can contain a secret the user typed.
 - Do not store the key in `settings.json`, `UserDefaults`, or the Ghostty config.
+
+## Plan percentages in Settings
+
+Usage puts connected sources and their quota availability in one place. Codex uses app-server rate limits. The OpenCode Go usage endpoint is queried only when an OpenCode key is saved in Raio’s Keychain entry. OpenCode’s keyless free models do not provide plan percentages. Antigravity and Kimi show quota in their CLI’s `/usage` view. Cursor shows quota in its account settings. Raio displays a percentage only when a provider supplies one.

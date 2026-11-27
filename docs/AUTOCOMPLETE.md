@@ -19,6 +19,8 @@ The pinned `include/ghostty.h` exposes `GHOSTTY_ACTION_COMMAND_FINISHED`, which 
 
 At an empty prompt, Raio shows a clear workflow action immediately when one is known. Examples include `git diff --cached` after staging, `git push` after committing, and tests after a successful Swift or Cargo build. Otherwise it shows a historical follow-up or a local inspection command. The model starts as soon as the empty prompt is ready and can refine the same inline suggestion.
 
+After a failed command, Raio checks the captured error locally for recognized recovery steps. If npm is missing from the shell, it can suggest activating Node with nvm or adding an installed Homebrew Node to PATH. If npm cannot find the package manifest, it suggests looking for the project. Automatic model requests still exclude command output.
+
 Show a typed history or command-spec match immediately. Before displaying a model result for a typed prefix, recheck those local sources. The result must preserve the typed prefix. All sources use the same prompt and label. Right Arrow, Control+F, or Tab inserts the suggestion for review.
 
 ## History ranking

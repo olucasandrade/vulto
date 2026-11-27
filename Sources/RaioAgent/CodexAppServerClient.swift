@@ -54,21 +54,7 @@ public actor CodexAppServerClient: LocalAgentClient {
         return ACPInitializeResult(protocolVersion: 1)
     }
 
-    public struct PlanUsage: Equatable, Identifiable, Sendable {
-        public let id: String
-        public let name: String
-        public let plan: String?
-        public let durationMinutes: Int?
-        public let remainingPercent: Double
-
-        public init(id: String, name: String, plan: String?, durationMinutes: Int?, remainingPercent: Double) {
-            self.id = id
-            self.name = name
-            self.plan = plan
-            self.durationMinutes = durationMinutes
-            self.remainingPercent = remainingPercent
-        }
-    }
+    public typealias PlanUsage = ProviderPlanUsage
 
     public func planUsage() async throws -> [PlanUsage] {
         Self.decodePlanUsage(try await request("account/rateLimits/read", [:]))

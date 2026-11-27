@@ -155,6 +155,53 @@ public enum GhostText {
         }
     }
 
+    public static func recoveryAction(
+        after block: CommandBlock, commands: Set<String>, hasNodeVersionFile: Bool, homebrewNodeDirectory: String? = nil
+    ) -> String? {
+        guard let result = block.result, let status = result.exitStatus, status != 0,
+              isSafeLine(block.command)
+        else { return nil }
+        let line = CommandLineTokens.scan(block.command)
+        guard !line.hasOperators, !line.unclosedQuote,
+              let command = line.tokens.first, isCommandToken(command), !command.hasPrefix("-")
+        else { return nil }
+
+        let output = result.output.lowercased()
+        if status == 127 {
+            if ["node", "npm", "npx"].contains(command) {
+                if commands.contains("nvm") { return hasNodeVersionFile ? "nvm use" : "nvm install --lts" }
+                if let directory = homebrewNodeDirectory, ["/opt/homebrew/bin", "/usr/local/bin"].contains(directory) {
+                    return "export PATH=\"\(directory):$PATH\""
+                }
+                if commands.contains("brew") { return "brew install node" }
+                return "command -v node npm"
+            }
+            return nil
+        }
+        if command == "npm" || command == "npx" {
+            if output.contains("enoent"), output.contains("package.json") {
+                return "find . -maxdepth 3 -name package.json"
+            }
+            if output.contains("eresolve") { return "npm ls" }
+            if output.contains("eacces"), output.contains("permission denied") { return "npm config get prefix" }
+        }
+        if command == "git" {
+            if output.contains("not a git repository") { return "find . -maxdepth 3 -name .git" }
+            if output.contains("non-fast-forward") { return "git fetch" }
+            if output.contains("nothing to commit") { return "git status --short" }
+        }
+        return nil
+    }
+
+    public static func missingCommandDiagnostic(after block: CommandBlock, commands: Set<String>) -> String? {
+        let line = CommandLineTokens.scan(block.command)
+        guard block.result?.exitStatus == 127, !line.hasOperators, !line.unclosedQuote,
+              let command = line.tokens.first, isCommandToken(command), !command.hasPrefix("-"),
+              !commands.contains(command)
+        else { return nil }
+        return "command -v " + command
+    }
+
     public static func nextCommand(after last: CommandBlock?, inGitRepository: Bool) -> String {
         immediateAction(after: last, inGitRepository: inGitRepository) ?? (inGitRepository ? "git status" : "ls")
     }

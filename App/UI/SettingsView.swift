@@ -252,35 +252,27 @@ struct SettingsView: View {
     private var usageTab: some View {
         VStack(alignment: .leading, spacing: 26) {
             settingsGroup("Plan Usage") {
-                ForEach(AgentSession.inventory.limits) { limit in
+                ForEach(AgentSession.inventory.limits + AgentSession.inventory.openCodeGoLimits) { limit in
                     let plan = limit.plan.map { " · " + $0.capitalized } ?? ""
                     LabeledContent(limit.name + plan + windowLabel(limit.durationMinutes)) {
                         Text(limit.remainingPercent.formatted(.number.precision(.fractionLength(0 ... 1))) + "% remaining")
                     }
                 }
+                let providers = AgentSession.inventory.connected.merging(AgentSession.inventory.signedInWithoutSession) { ready, _ in ready }
+                ForEach(providers.keys.sorted(), id: \.self) { id in
+                    if let name = providers[id], id != "codex" || AgentSession.inventory.limits.isEmpty {
+                        if id != "opencode" || AgentSession.inventory.openCodeGoLimits.isEmpty {
+                            LabeledContent(name, value: providerUsageDetail(id))
+                        }
+                    }
+                }
                 if AgentSession.inventory.loading {
                     TerminalProgress(label: "Checking local connections…").foregroundStyle(muted)
-                } else if AgentSession.inventory.limits.isEmpty {
+                } else if providers.isEmpty && AgentSession.inventory.openCodeGoLimits.isEmpty {
                     Text("No connected plan reports remaining usage.").foregroundStyle(muted)
                 }
                 Button("Refresh", systemImage: "arrow.clockwise") { inventoryRefresh = UUID() }
                     .disabled(AgentSession.inventory.loading)
-            }
-            settingsGroup("Local Agents") {
-                ForEach(AgentSession.inventory.connected.keys.sorted(), id: \.self) { id in
-                    if let name = AgentSession.inventory.connected[id] {
-                        LabeledContent(name, value: "Ready")
-                    }
-                }
-                ForEach(AgentSession.inventory.signedInWithoutSession.keys.sorted(), id: \.self) { id in
-                    if let name = AgentSession.inventory.signedInWithoutSession[id] {
-                        LabeledContent(name, value: "Signed in · ACP unavailable")
-                    }
-                }
-                if AgentSession.inventory.connected.isEmpty && AgentSession.inventory.signedInWithoutSession.isEmpty
-                    && !AgentSession.inventory.loading {
-                    Text("No local agents confirmed.").foregroundStyle(muted)
-                }
             }
             settingsGroup("Available Models") {
                 let models = settingsAgent.availableModels.sorted { $0.displayName.localizedStandardCompare($1.displayName) == .orderedAscending }
@@ -296,6 +288,14 @@ struct SettingsView: View {
             }
         }
         .task(id: inventoryRefresh) { await AgentSession.refreshInventory() }
+    }
+
+    private func providerUsageDetail(_ id: String) -> String {
+        switch id {
+        case "antigravity", "kimi": "Quota in /usage"
+        case "cursor": AgentSession.inventory.signedInWithoutSession[id] == nil ? "Quota in Cursor settings" : "Signed in · quota in Cursor settings"
+        default: "Quota unavailable"
+        }
     }
 
     private func windowLabel(_ minutes: Int?) -> String {

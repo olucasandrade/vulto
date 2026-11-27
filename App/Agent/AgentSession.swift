@@ -76,6 +76,7 @@ final class AgentSession {
         var connected: [String: String] = [:]
         var signedInWithoutSession: [String: String] = [:]
         var limits: [CodexAppServerClient.PlanUsage] = []
+        var openCodeGoLimits: [ProviderPlanUsage] = []
         var loading = false
     }
 
@@ -653,6 +654,7 @@ final class AgentSession {
         }
         let path = Self.agentSearchPath
         environment["PATH"] = path
+        environment["HOME"] = home.path
         let fileExists: (String) -> Bool = { FileManager.default.isExecutableFile(atPath: $0) }
         let openCode = candidate.id == AgentLaunchConfiguration.openCodeID
         let executable: String
@@ -799,11 +801,21 @@ final class AgentSession {
         if !onlyUndiscovered {
             let ids = Set(candidates.map(\.id))
             inventory.limits = []
+            inventory.openCodeGoLimits = []
             inventory.connected = inventory.connected.filter { ids.contains($0.key) }
             inventory.catalogs = inventory.catalogs.filter { ids.contains($0.key) }
             inventory.signedInWithoutSession = [:]
         }
         await withTaskGroup(of: Void.self) { group in
+            if !onlyUndiscovered, let preset = HTTPPresets.named("opencode") {
+                group.addTask {
+                    let provider = HTTPProvider(preset: preset, secrets: KeychainSecretStore())
+                    let limits = try? await provider.openCodeGoUsage()
+                    if !Task.isCancelled {
+                        await MainActor.run { inventory.openCodeGoLimits = limits ?? [] }
+                    }
+                }
+            }
             for candidate in candidates {
                 group.addTask { await probeInventory(candidate, settings: settings) }
             }
