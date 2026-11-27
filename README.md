@@ -11,14 +11,14 @@ Raio renders its terminal with Ghostty and loads your Ghostty configuration. The
 | `RaioCore`, `RaioAgent`, `RaioComplete`, `RaioPalette`, `RaioSecrets` | Compile. `swift test` covers JSON-RPC framing, ACP message shapes, history ranking, fuzzy match, redaction, and the HTTP request builder. |
 | `Raio.app` | arm64 macOS app with a Ghostty terminal. ⌘↩ opens the agent composer. ⌃↩ drafts an editable question about the latest failed command. ⌘P opens Quick Open. |
 | GhosttyKit | `scripts/build-ghosttykit.sh` builds the static library and resources on arm64 from the pinned submodule. |
-| Agent | Streams OpenCode and configured local ACP agents in a composer that follows Ghostty’s font and colors. Free OpenCode models need no API key. Requested tool permissions are shown in the composer. |
+| Agent | Streams OpenCode, detected Codex and Claude Code CLIs, and installed ACP agents. Local agents use their existing CLI sign-in. Free OpenCode models need no API key. Requested tool permissions are shown in the composer. |
 | Model picker | Switches agents, live ACP models, and HTTP presets from one menu. Stores API keys in Keychain and selection per directory. |
 | Quick Open | ⌘P searches files, branches, directories, snippets, and actions. ⌘O opens file search directly. |
-| Autocomplete | One inline suggestion can appear at an empty prompt. Historical follow-ups take priority when available. Shell history and bundled specs complete typed commands. Opt-in AI suggestions use a configured HTTP model and up to four recent commands from the same directory. |
+| Autocomplete | One inline suggestion can appear at an empty prompt. Typed history takes priority. At an empty prompt, a contextual next action can take priority over a historical follow-up. Shell history and bundled specs complete typed commands. Opt-in AI suggestions use a configured HTTP model or an advertised free OpenCode model after a command. Staged path names can inform a commit suggestion. |
 | Settings | ⌘, opens the Ghostty-themed Settings sidebar for appearance, AI connections, autocomplete, and usage. |
 | Model usage | Local per-model request counts and HTTP token counts when reported. Tracking defaults to on and can be disabled or cleared in Settings. |
 | Homebrew | The cask is defined. It needs the first published arm64 archive and checksum. |
-| Command blocks and AI commit drafts | Select terminal text or an agent reply and choose Attach to Agent. Command blocks also offer redacted output. Draft a subject from staged changes and confirm before inserting the commit command. |
+| Command blocks and AI commit drafts | Select terminal text or an agent reply and choose Attach to Agent. Failed-command prompts can attach captured output. Draft a subject from staged changes and confirm before inserting the commit command. |
 
 ## Mac quickstart
 

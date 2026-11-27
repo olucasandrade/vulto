@@ -10,7 +10,7 @@ struct CommitDraftRequest: Identifiable {
 struct CommitDraftView: View {
     let request: CommitDraftRequest
     @Environment(WindowSession.self) private var session
-    @Environment(\.dismiss) private var dismiss
+    let close: () -> Void
     @State private var subject = ""
     @State private var status = "Reading staged changes…"
     @State private var error: String?
@@ -21,7 +21,6 @@ struct CommitDraftView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Commit Message").font(.headline)
             if truncated {
                 Text("The staged diff was shortened to 20,000 characters.")
                     .font(.caption)
@@ -29,18 +28,21 @@ struct CommitDraftView: View {
             }
             if ready {
                 TextField("Commit subject", text: $subject)
-                    .textFieldStyle(.roundedBorder)
+                    .padding(8)
+                    .background(.foreground.opacity(0.07))
             } else if error == nil {
-                ProgressView(status).controlSize(.small)
+                TerminalProgress(label: status)
             }
+            if confirmInsertion { Text("Insert this command at the shell prompt for review?").foregroundStyle(.secondary) }
             if let error {
                 Text(error).foregroundStyle(.secondary).textSelection(.enabled)
             }
             HStack {
                 Spacer()
-                Button("Close") { dismiss() }.keyboardShortcut(.cancelAction)
                 if ready {
-                    Button("Insert Commit Command") { confirmInsertion = true }
+                    Button(confirmInsertion ? "Confirm Insertion" : "Review Insertion") {
+                        if confirmInsertion { insertCommand() } else { confirmInsertion = true }
+                    }
                         .keyboardShortcut(.defaultAction)
                         .disabled(subject.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 } else if error != nil {
@@ -48,17 +50,13 @@ struct CommitDraftView: View {
                 }
             }
         }
-        .frame(width: 440, alignment: .leading)
-        .padding(20)
         .task(id: generationID) { await generate() }
-        .confirmationDialog("Insert the commit command at the prompt?", isPresented: $confirmInsertion, titleVisibility: .visible) {
-            Button("Insert") { insertCommand() }
-        }
     }
 
     private func generate() async {
         error = nil
         ready = false
+        confirmInsertion = false
         truncated = false
         status = "Reading staged changes…"
         let index = WindowSession.paletteIndex
@@ -108,7 +106,7 @@ struct CommitDraftView: View {
             error = "Could not insert into the terminal."
             return
         }
-        dismiss()
+        close()
         DispatchQueue.main.async { terminal.focus() }
     }
 }

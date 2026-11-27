@@ -56,19 +56,36 @@ final class GhosttyRuntime {
         callbacks.confirm_read_clipboard_cb = { userdata, confirm, state, request in
             MainActor.assumeIsolated {
                 guard let view = GhosttyRuntime.view(userdata), let surface = view.surface else { return }
-                // Only user-initiated paste can proceed after explicit confirmation.
+                // The borrowed C buffers expire at the end of this callback.
                 guard request == GHOSTTY_CLIPBOARD_REQUEST_PASTE,
-                      let confirm,
-                      view.confirm("Paste potentially unsafe text into the terminal?")
+                      let confirm, let contents = confirm.pointee.contents,
+                      let entry = UnsafeBufferPointer(start: contents, count: confirm.pointee.contents_len).first(where: {
+                          $0.mime.map { String(cString: $0) == "text/plain" } == true
+                      }), let bytes = entry.data
                 else {
                     ghostty_surface_deny_clipboard_request(surface, state)
                     return
                 }
-                var complete = ghostty_clipboard_complete_s(
-                    contents: confirm.pointee.contents, contents_len: confirm.pointee.contents_len,
-                    available: nil, available_len: 0, confirmed: true, remember: false
-                )
-                ghostty_surface_complete_clipboard_request(surface, &complete, state)
+                let data = Data(bytes: bytes, count: entry.len)
+                view.requestConfirmation("Paste potentially unsafe text?") { [weak view] approved in
+                    guard let active = view?.surface, active == surface else { return }
+                    if !approved {
+                        ghostty_surface_deny_clipboard_request(active, state)
+                        return
+                    }
+                    "text/plain".withCString { mime in
+                        data.withUnsafeBytes { bytes in
+                            var entry = ghostty_clipboard_content_s(mime: mime, data: bytes.bindMemory(to: CChar.self).baseAddress, len: bytes.count)
+                            withUnsafePointer(to: &entry) {
+                                var complete = ghostty_clipboard_complete_s(
+                                    contents: $0, contents_len: 1, available: nil, available_len: 0,
+                                    confirmed: true, remember: false
+                                )
+                                ghostty_surface_complete_clipboard_request(active, &complete, state)
+                            }
+                        }
+                    }
+                }
             }
         }
         callbacks.write_clipboard_cb = { userdata, location, contents, count, confirm in
@@ -79,11 +96,17 @@ final class GhosttyRuntime {
                       }), let bytes = entry.data,
                       let text = String(bytes: UnsafeRawBufferPointer(start: bytes, count: entry.len), encoding: .utf8)
                 else { return }
-                if confirm && GhosttyRuntime.view(userdata)?.confirm("Allow the terminal to write to the clipboard?") != true {
-                    return
+                let write = {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(text, forType: .string)
                 }
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(text, forType: .string)
+                if confirm {
+                    GhosttyRuntime.view(userdata)?.requestConfirmation("Allow this clipboard write?") { approved in
+                        if approved { write() }
+                    }
+                } else {
+                    write()
+                }
             }
         }
 

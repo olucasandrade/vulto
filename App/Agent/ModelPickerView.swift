@@ -4,62 +4,62 @@ import SwiftUI
 struct ModelPickerView: View {
     @Environment(WindowSession.self) private var session
     let agent: AgentSession
-    @State private var editingCustom = false
-
     var body: some View {
-        Menu {
-            choices(.free, title: "Free")
-            choices(.key, title: "Key")
-            choices(.plan, title: agent.agentName)
-            if !agent.availableAgents.isEmpty {
-                Section("Agents") {
-                    ForEach(agent.availableAgents) { configuration in
-                        Button {
-                            agent.selectAgent(configuration.id, cwd: session.workingDirectory)
-                        } label: {
-                            if agent.connectedAgent?.id == configuration.id, !agent.isHTTP {
-                                Label(configuration.name, systemImage: "checkmark")
-                            } else {
-                                Text(configuration.name)
-                            }
-                        }
-                    }
-                }
-            }
-            Divider()
-            Button("Configure Custom Endpoint…") { editingCustom = true }
+        Button {
+            session.presentDialog(.models)
         } label: {
             HStack(spacing: 6) {
                 Text(agent.selectedModel?.displayName ?? "Choose model").lineLimit(1)
                 Image(systemName: "chevron.down").imageScale(.small)
             }
         }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
-        .fixedSize(horizontal: false, vertical: true)
         .disabled(agent.activeTurn != nil || agent.changingModel)
         .help("Switch model or agent")
-        .sheet(isPresented: $editingCustom) {
-            CustomEndpointView(agent: agent)
-                .font(.body)
-                .foregroundStyle(.primary)
-                .tint(.accentColor)
+    }
+}
+
+struct ModelChoicesView: View {
+    @Environment(WindowSession.self) private var session
+    let agent: AgentSession
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                if !agent.availableAgents.isEmpty {
+                    Text("Local agents").fontWeight(.semibold)
+                    ForEach(agent.availableAgents) { configuration in
+                        Button {
+                            agent.selectAgent(configuration.id, cwd: session.workingDirectory)
+                            session.dismissDialog()
+                        } label: {
+                            Label(configuration.name, systemImage: agent.connectedAgent?.id == configuration.id && !agent.isHTTP
+                                  ? "checkmark" : "terminal")
+                        }
+                    }
+                }
+                choices(.free, title: "Free models")
+                choices(.key, title: "API providers")
+                choices(.plan, title: agent.agentName)
+                Button("Configure Custom Endpoint…") { session.presentDialog(.endpoint) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .frame(maxHeight: 350)
     }
 
     @ViewBuilder
     private func choices(_ badge: ModelBadge, title: String) -> some View {
         let models = agent.registry.models.filter { $0.badge == badge }
         if !models.isEmpty {
-            Section(title) {
-                ForEach(models) { choice($0) }
-            }
+            Text(title).fontWeight(.semibold)
+            ForEach(models) { choice($0) }
         }
     }
 
     private func choice(_ model: ModelDescriptor) -> some View {
         Button {
             agent.selectModel(model)
+            session.dismissDialog()
         } label: {
             let provider = model.presetID.flatMap(HTTPPresets.named)?.displayName
             let name = provider.map { "\($0) · \(model.displayName)" } ?? model.displayName
@@ -75,30 +75,31 @@ struct ModelPickerView: View {
 struct ProviderKeyView: View {
     let preset: HTTPProviderPreset
     let agent: AgentSession
-    @Environment(\.dismiss) private var dismiss
+    let close: () -> Void
+    @FocusState private var inputFocused: Bool
     @State private var draft = ""
     @State private var error: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("\(preset.displayName) API Key").font(.headline)
             SecureField("API key", text: $draft)
-                .textFieldStyle(.roundedBorder)
+                .focused($inputFocused)
+                .padding(8)
+                .background(.foreground.opacity(0.08))
                 .onSubmit(save)
+                .task { inputFocused = true }
             Text("Raio stores this key in your Mac’s Keychain.")
-                .font(.callout)
                 .foregroundStyle(.secondary)
             if let error { Text(error).foregroundStyle(.red) }
             HStack {
                 Spacer()
-                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Cancel") { close() }.keyboardShortcut(.cancelAction)
                 Button("Save Key", action: save)
                     .keyboardShortcut(.defaultAction)
                     .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
         }
-        .frame(width: 360)
-        .padding(20)
+
     }
 
     private func save() {
@@ -106,7 +107,7 @@ struct ProviderKeyView: View {
         do {
             try agent.saveKey(draft, for: preset.keychainAccount)
             draft = ""
-            dismiss()
+            close()
         } catch {
             self.error = "Could not save the key in Keychain."
         }
@@ -115,39 +116,42 @@ struct ProviderKeyView: View {
 
 struct CustomEndpointView: View {
     let agent: AgentSession
-    @Environment(\.dismiss) private var dismiss
+    let close: () -> Void
+    @FocusState private var inputFocused: Bool
     @State private var base = ""
     @State private var model = ""
     @State private var error: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Custom Endpoint").font(.headline)
             TextField("Base URL", text: $base, prompt: Text("https://example.com/v1"))
-                .textFieldStyle(.roundedBorder)
+                .focused($inputFocused)
+                .padding(8)
+                .background(.foreground.opacity(0.08))
             TextField("Model ID", text: $model)
-                .textFieldStyle(.roundedBorder)
+                .padding(8)
+                .background(.foreground.opacity(0.08))
             if let error { Text(error).foregroundStyle(.red) }
             HStack {
                 Spacer()
-                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Cancel") { close() }.keyboardShortcut(.cancelAction)
                 Button("Save Endpoint") { save() }
                     .keyboardShortcut(.defaultAction)
                     .disabled(base.isEmpty || model.isEmpty)
             }
         }
-        .frame(width: 420)
-        .padding(20)
+
         .onAppear {
             base = agent.customBaseURL?.absoluteString ?? ""
             model = agent.customModelID ?? ""
+            inputFocused = true
         }
     }
 
     private func save() {
         do {
             try agent.configureCustom(base: base, model: model)
-            dismiss()
+            close()
         } catch {
             self.error = error.localizedDescription
         }

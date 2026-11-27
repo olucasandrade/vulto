@@ -1,8 +1,17 @@
 import AppKit
 import Observation
+import RaioAgent
 import RaioCore
 import RaioPalette
 import SwiftUI
+
+enum TerminalDialogRequest {
+    case models
+    case providerKey(HTTPProviderPreset)
+    case endpoint
+    case selection(String, title: String)
+    case confirm(String, (Bool) -> Void)
+}
 
 @MainActor
 @Observable
@@ -27,6 +36,8 @@ final class WindowSession {
     let agent = AgentSession()
     let blocks = CommandBlockCapture()
     var commitRequest: CommitDraftRequest?
+    private(set) var dialog: TerminalDialogRequest?
+    var hasDialog: Bool { dialog != nil || commitRequest != nil }
     var panelVisible = false
     var paletteVisible = false
     var paletteFilesOnly = false
@@ -91,6 +102,22 @@ final class WindowSession {
               let status = block.result?.exitStatus, status != 0, dismissedFailure != block.id
         else { return nil }
         return block
+    }
+
+    func presentDialog(_ value: TerminalDialogRequest) {
+        if case .confirm(_, let cancel) = dialog { cancel(false) }
+        dialog = value
+        (terminal as? NSView)?.window?.makeFirstResponder(nil)
+    }
+
+    func dismissDialog(approved: Bool = false, restoreFocus: Bool = true) {
+        let previous = dialog
+        dialog = nil
+        if case .confirm(_, let completion) = previous { completion(approved) }
+        if restoreFocus {
+            if panelVisible { agentFocus += 1 }
+            else { DispatchQueue.main.async { [weak self] in self?.terminal?.focus() } }
+        }
     }
 
     func openAgent() {
@@ -180,7 +207,7 @@ private struct RaioCommands: Commands {
     }
 
     private func perform(_ shortcut: RaioShortcut) {
-        if let session = WindowSession.current { shortcut.perform(in: session) }
+        if let session = WindowSession.current, !session.hasDialog { shortcut.perform(in: session) }
     }
 }
 

@@ -68,7 +68,7 @@ struct PaletteView: View {
                     .textSelection(.enabled)
             }
             if snapshot == nil {
-                ProgressView("Indexing files…").controlSize(.small).padding(6)
+                TerminalProgress(label: "Indexing files…").padding(6)
             } else if results.isEmpty {
                 Text("No matches").foregroundStyle(muted).padding(6)
             } else {

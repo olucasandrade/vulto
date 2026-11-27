@@ -5,7 +5,6 @@ import SwiftUI
 struct AgentPanelView: View {
     @Environment(WindowSession.self) private var session
     @FocusState private var inputFocused: Bool
-    @State private var editingKey: HTTPProviderPreset?
 
     private var agent: AgentSession { session.agent }
     private var foreground: Color { session.terminalAppearance.foreground }
@@ -26,7 +25,7 @@ struct AgentPanelView: View {
         .overlay(alignment: .top) {
             Rectangle().fill(foreground.opacity(0.23)).frame(height: 1)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(TerminalActionStyle())
         .task {
             agent.refreshSettings()
             agent.connectToTerminal(cwd: session.workingDirectory)
@@ -38,12 +37,7 @@ struct AgentPanelView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: .raioSettingsChanged)) { _ in agent.refreshSettings() }
         .onExitCommand { session.togglePanel() }
-        .sheet(item: $editingKey) { preset in
-            ProviderKeyView(preset: preset, agent: agent)
-                .font(.body)
-                .foregroundStyle(.primary)
-                .tint(.accentColor)
-        }
+
     }
 
     @ViewBuilder
@@ -51,7 +45,7 @@ struct AgentPanelView: View {
         if !agent.isHTTP {
             switch agent.connection {
             case .idle, .starting:
-                Text("Connecting to \(agent.agentName)…").foregroundStyle(secondary)
+                TerminalProgress(label: "Connecting to \(agent.agentName)…").foregroundStyle(secondary)
             case .failed(let message):
                 HStack(alignment: .firstTextBaseline) {
                     Text(message).lineLimit(3).foregroundStyle(secondary).textSelection(.enabled)
@@ -111,7 +105,8 @@ struct AgentPanelView: View {
                 }
                 if !turn.reply.isEmpty {
                     SelectableAgentReply(text: turn.reply, appearance: session.terminalAppearance) { selection in
-                        agent.attachSelection(selection, title: "Agent reply selection")
+                        let safe = agent.promptRedactor().redact(selection)
+                        session.presentDialog(.selection(String(safe.prefix(24_000)), title: "Agent reply selection"))
                     }
                 }
                 if let status = turn.status { Text(status).foregroundStyle(secondary) }
@@ -139,7 +134,7 @@ struct AgentPanelView: View {
                 Button("Approve once") { agent.approve(request) }
                     .disabled(AgentSession.approvalOption(for: request) == nil)
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(TerminalActionStyle())
         }
         .padding(.leading, 12)
         .overlay(alignment: .leading) { Rectangle().fill(foreground.opacity(0.55)).frame(width: 2) }
@@ -177,7 +172,7 @@ struct AgentPanelView: View {
         HStack(spacing: 16) {
             ModelPickerView(agent: agent)
             if let preset = agent.selectedPreset {
-                Button(agent.missingKey ? "Add \(preset.displayName) key" : "API key") { editingKey = preset }
+                Button(agent.missingKey ? "Add \(preset.displayName) key" : "API key") { session.presentDialog(.providerKey(preset)) }
                     .disabled(agent.activeTurn != nil)
             }
             Spacer(minLength: 0)
@@ -242,19 +237,10 @@ private struct SelectableAgentReply: NSViewRepresentable {
     final class ReplyView: NSTextView {
         var attach: ((String) -> Void)?
 
-        override func menu(for event: NSEvent) -> NSMenu? {
-            let menu = super.menu(for: event) ?? NSMenu()
-            if selectedRange().length > 0 {
-                let item = NSMenuItem(title: "Attach to Agent", action: #selector(attachReplySelection), keyEquivalent: "")
-                item.target = self
-                menu.insertItem(item, at: 0)
-            }
-            return menu
-        }
-
-        @objc private func attachReplySelection() {
+        override func rightMouseDown(with event: NSEvent) {
             guard let range = Range(selectedRange(), in: string), !range.isEmpty else { return }
             attach?(String(string[range]))
         }
+
     }
 }

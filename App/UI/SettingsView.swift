@@ -28,8 +28,10 @@ struct SettingsView: View {
         }
     }
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var page = Page.general
     @State private var theme = TerminalAppearance()
+    private var showingDialog: Bool { confirmingReset || editingProvider != nil || editingEndpoint || editingAgent != nil }
     private var foreground: Color { theme.foreground }
     private var muted: Color { foreground.opacity(0.66) }
 
@@ -111,11 +113,15 @@ struct SettingsView: View {
         .font(theme.font)
         .foregroundStyle(foreground)
         .tint(foreground)
-        .buttonStyle(SettingsButtonStyle())
+        .buttonStyle(TerminalActionStyle())
         .toggleStyle(SettingsToggleStyle())
         .textFieldStyle(.plain)
         .background(theme.background)
         .frame(width: 735, height: 565)
+        .disabled(showingDialog)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.13), value: page)
+        .overlay { settingsDialog }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: showingDialog)
         .onAppear {
             settings = SettingsStore.load(from: Self.url)
             executable = settings.openCodeExecutable ?? ""
@@ -127,29 +133,45 @@ struct SettingsView: View {
             refreshUsage()
         }
         .onReceive(NotificationCenter.default.publisher(for: .raioUsageChanged)) { _ in refreshUsage() }
-        .confirmationDialog("Clear local model usage history?", isPresented: $confirmingReset) {
-            Button("Clear Usage History", role: .destructive) {
-                do {
-                    try AgentSession.usage.reset()
-                    refreshUsage()
-                } catch {
-                    status = "Could not clear usage history."
+    }
+
+    @ViewBuilder
+    private var settingsDialog: some View {
+        if confirmingReset {
+            TerminalDialog(appearance: theme, title: "Clear usage history?", close: { confirmingReset = false }) {
+                Button("Clear History") {
+                    confirmingReset = false
+                    do {
+                        try AgentSession.usage.reset()
+                        refreshUsage()
+                    } catch {
+                        status = "Could not clear usage history."
+                    }
                 }
             }
-        }
-        .sheet(item: $editingProvider) { preset in
-            ProviderKeyView(preset: preset, agent: settingsAgent).buttonStyle(.automatic)
-        }
-        .sheet(isPresented: $editingEndpoint, onDismiss: { settingsAgent.refreshSettings() }) {
-            CustomEndpointView(agent: settingsAgent).buttonStyle(.automatic)
-        }
-        .sheet(item: $editingAgent) { agent in
-            AgentConfigurationEditor(configuration: agent) { edited in
-                if let index = settings.customAgents.firstIndex(where: { $0.id == edited.id }) {
-                    settings.customAgents[index] = edited
-                } else {
-                    settings.agentPriority = settings.orderedAgents.map(\.id) + [edited.id]
-                    settings.customAgents.append(edited)
+        } else if let preset = editingProvider {
+            let close = { editingProvider = nil as HTTPProviderPreset? }
+            TerminalDialog(appearance: theme, title: preset.displayName + " API Key", close: close) {
+                ProviderKeyView(preset: preset, agent: settingsAgent, close: close)
+            }
+        } else if editingEndpoint {
+            let close = {
+                editingEndpoint = false
+                settingsAgent.refreshSettings()
+            }
+            TerminalDialog(appearance: theme, title: "Custom endpoint", close: close) {
+                CustomEndpointView(agent: settingsAgent, close: close)
+            }
+        } else if let agent = editingAgent {
+            let close = { editingAgent = nil as AgentLaunchConfiguration? }
+            TerminalDialog(appearance: theme, title: "Local agent", close: close) {
+                AgentConfigurationEditor(configuration: agent, close: close) { edited in
+                    if let index = settings.customAgents.firstIndex(where: { $0.id == edited.id }) {
+                        settings.customAgents[index] = edited
+                    } else {
+                        settings.agentPriority = AgentSession.configuredAgents(settings).map(\.id) + [edited.id]
+                        settings.customAgents.append(edited)
+                    }
                 }
             }
         }
@@ -184,13 +206,13 @@ struct SettingsView: View {
     private var connectionsTab: some View {
         VStack(alignment: .leading, spacing: 26) {
             settingsGroup("Agents") {
-                ForEach(Array(settings.orderedAgents.enumerated()), id: \.element.id) { index, agent in
+                ForEach(Array(AgentSession.configuredAgents(settings).enumerated()), id: \.element.id) { index, agent in
                     agentRow(agent, index: index)
                 }
                 Button("Add ACP Agent…") {
                     editingAgent = AgentLaunchConfiguration(name: "", executable: "")
                 }
-                Text("Raio starts with the first available agent. Select a different agent from the model menu.")
+                Text("Raio starts with the first available agent. Installed agents can use their existing CLI sign-ins.")
                     .font(.caption)
                     .foregroundStyle(muted)
 
@@ -316,7 +338,7 @@ struct SettingsView: View {
             }
             Button("Set API Key…") { editingProvider = preset }
         }
-        .buttonStyle(.borderless)
+        .buttonStyle(TerminalActionStyle())
     }
 
     private func priorityControls(name: String, index: Int, count: Int, move: @escaping (Int) -> Void) -> some View {
@@ -334,10 +356,10 @@ struct SettingsView: View {
         HStack {
             Text(agent.name)
             Spacer()
-            priorityControls(name: agent.name, index: index, count: settings.orderedAgents.count) {
+            priorityControls(name: agent.name, index: index, count: AgentSession.configuredAgents(settings).count) {
                 moveAgent(from: index, to: $0)
             }
-            if agent.id != AgentLaunchConfiguration.openCodeID {
+            if settings.customAgents.contains(where: { $0.id == agent.id }) {
                 Button("Edit") { editingAgent = agent }
                 Button(role: .destructive) {
                     settings.customAgents.removeAll { $0.id == agent.id }
@@ -348,11 +370,11 @@ struct SettingsView: View {
                 .accessibilityLabel("Remove \(agent.name)")
             }
         }
-        .buttonStyle(.borderless)
+        .buttonStyle(TerminalActionStyle())
     }
 
     private func moveAgent(from index: Int, to destination: Int) {
-        var order = settings.orderedAgents.map(\.id)
+        var order = AgentSession.configuredAgents(settings).map(\.id)
         guard order.indices.contains(index), order.indices.contains(destination) else { return }
         order.swapAt(index, destination)
         settings.agentPriority = order
@@ -403,19 +425,6 @@ struct SettingsView: View {
     }
 }
 
-private struct SettingsButtonStyle: ButtonStyle {
-    @Environment(\.isEnabled) private var isEnabled
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .padding(.horizontal, 9)
-            .padding(.vertical, 6)
-            .background(.foreground.opacity(configuration.isPressed ? 0.17 : 0.07))
-            .overlay { Rectangle().strokeBorder(.foreground.opacity(0.21)) }
-            .opacity(isEnabled ? 1 : 0.5)
-    }
-}
-
 private struct SettingsToggleStyle: ToggleStyle {
     func makeBody(configuration: Configuration) -> some View {
         Button {
@@ -438,31 +447,32 @@ private struct SettingsToggleStyle: ToggleStyle {
 }
 
 private struct AgentConfigurationEditor: View {
-    @Environment(\.dismiss) private var dismiss
     @State var configuration: AgentLaunchConfiguration
     @State private var arguments = ""
+    let close: () -> Void
     let save: (AgentLaunchConfiguration) -> Void
 
     var body: some View {
-        Form {
+        VStack(alignment: .leading, spacing: 10) {
             TextField("Name", text: $configuration.name)
+                .padding(8).background(.foreground.opacity(0.08))
             TextField("Executable", text: $configuration.executable, prompt: Text("Path or executable name"))
+                .padding(8).background(.foreground.opacity(0.08))
             TextField("Arguments, one per line", text: $arguments, axis: .vertical)
                 .lineLimit(3...6)
+                .padding(8).background(.foreground.opacity(0.08))
             Text("Use a local ACP-compatible agent or adapter. Configure credentials in the agent before connecting.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
             HStack {
                 Spacer()
-                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Cancel", action: close).keyboardShortcut(.cancelAction)
                 Button("Done", action: finish)
                     .keyboardShortcut(.defaultAction)
                     .disabled(configuration.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                         || configuration.executable.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
         }
-        .padding(20)
-        .frame(width: 470)
         .onAppear { arguments = configuration.arguments.joined(separator: "\n") }
     }
 
@@ -474,6 +484,6 @@ private struct AgentConfigurationEditor: View {
               configuration.arguments.allSatisfy({ !$0.utf8.contains(0) })
         else { return }
         save(configuration)
-        dismiss()
+        close()
     }
 }

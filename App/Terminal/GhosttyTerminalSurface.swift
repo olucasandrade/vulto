@@ -21,6 +21,7 @@ final class GhosttyTerminalSurface: NSView, TerminalSurface, @MainActor NSTextIn
     private let autocomplete = TerminalAutocomplete()
     private var terminalFocused = false
     private(set) var terminalAppearance = GhosttyRuntime.shared.appearance
+    var onConfirmation: ((String, @escaping (Bool) -> Void) -> Void)?
     var onAttachSelection: ((String) -> Void)?
     var onAppearance: ((TerminalAppearance) -> Void)?
     var nextCommandContext: ((String) -> (last: CommandBlock?, inGitRepository: Bool))? {
@@ -175,16 +176,15 @@ final class GhosttyTerminalSurface: NSView, TerminalSurface, @MainActor NSTextIn
     }
 
     func requestWindowClose(confirm needsConfirmation: Bool) {
-        guard !needsConfirmation || confirm("Close the terminal and stop the running process?") else { return }
-        window?.close()
+        if !needsConfirmation { window?.close(); return }
+        requestConfirmation("Close the terminal and stop its process?") { [weak self] approved in
+            if approved { self?.window?.close() }
+        }
     }
 
-    func confirm(_ message: String) -> Bool {
-        let alert = NSAlert()
-        alert.messageText = message
-        alert.addButton(withTitle: "Allow")
-        alert.addButton(withTitle: "Cancel").keyEquivalent = "\u{1b}"
-        return alert.runModal() == .alertFirstButtonReturn
+    func requestConfirmation(_ title: String, completion: @escaping (Bool) -> Void) {
+        if let onConfirmation { onConfirmation(title, completion) }
+        else { completion(false) }
     }
 
     private func createSurface(scale: CGFloat) {
@@ -480,11 +480,7 @@ final class GhosttyTerminalSurface: NSView, TerminalSurface, @MainActor NSTextIn
     override func mouseUp(with event: NSEvent) { mouseButton(event, GHOSTTY_MOUSE_RELEASE, GHOSTTY_MOUSE_LEFT) }
     override func rightMouseDown(with event: NSEvent) {
         if let surface, !ghostty_surface_mouse_captured(surface), ghostty_surface_has_selection(surface) {
-            let menu = NSMenu()
-            let attach = NSMenuItem(title: "Attach to Agent", action: #selector(attachSelection), keyEquivalent: "")
-            attach.target = self
-            menu.addItem(attach)
-            NSMenu.popUpContextMenu(menu, with: event, for: self)
+            attachSelection()
             return
         }
         mouseButton(event, GHOSTTY_MOUSE_PRESS, GHOSTTY_MOUSE_RIGHT)
@@ -494,7 +490,7 @@ final class GhosttyTerminalSurface: NSView, TerminalSurface, @MainActor NSTextIn
         mouseButton(event, GHOSTTY_MOUSE_RELEASE, GHOSTTY_MOUSE_RIGHT)
     }
 
-    @objc private func attachSelection() {
+    private func attachSelection() {
         guard let surface else { return }
         var selection = ghostty_text_s()
         guard ghostty_surface_read_selection(surface, &selection) else { return }

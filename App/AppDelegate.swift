@@ -10,7 +10,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 guard let shortcut = RaioShortcut(event: event),
                       let session = WindowSession.forWindow(event.window ?? NSApp.keyWindow)
                 else { return false }
-                guard event.window?.sheetParent == nil else { return false }
+                guard !session.hasDialog else { return false }
                 if shortcut == .failedCommand {
                     guard session.failedCommand != nil, !session.paletteVisible,
                           session.terminal?.isAtPrompt == true, session.terminal?.isInputEmpty == true,

@@ -130,10 +130,10 @@ HTTP handles one-shot chat, contextual autocomplete, and commit drafts when an H
 
 ## Command blocks and commit drafting
 
-The zsh hook reports command start and exit status over the local prompt pipe. The terminal host reads rendered text through `ghostty_surface_read_text` and records a short, redacted output snapshot. The gutter presents the latest blocks and can copy or attach their output. Ghostty continues to render the terminal cell grid.
+The zsh hook reports command start and exit status over the local prompt pipe. The terminal host reads rendered text through `ghostty_surface_read_text` and records a short, redacted output snapshot. The failure action can attach the last failed block. Terminal selections and agent replies can also be attached from the themed dialog. Ghostty continues to render the terminal cell grid.
 
 `RedactingPrompt.make` prepares app-owned ACP text blocks and HTTP messages immediately before serialization. It replaces known Keychain and sensitive environment values. Block capture also learns literal values from explicit shell exports. The Git staged-diff query excludes dotenv and shell history files.
 
-Draft Commit Message is available from Quick Open and the block gutter. It reads the staged diff, redacts before truncating, and asks the selected model for a one-line subject. The confirmation inserts a shell-quoted command at an empty prompt in the same directory. The user runs it with Return.
+Draft Commit Message is available from Quick Open. It reads the staged diff, redacts before truncating, and asks the selected model for a one-line subject. The confirmation inserts a shell-quoted command at an empty prompt in the same directory. The user runs it with Return.
 
 OpenCode runs its own tools and model calls inside the external process. Permissions cover those actions. Raio redacts the prompts, attachments, workspace file responses, and process logs that it handles.
