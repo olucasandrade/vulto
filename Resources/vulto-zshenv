@@ -1,12 +1,12 @@
 # Ghostty sources this as the original .zshenv. Restore the real ZDOTDIR
 # before loading the user's startup so zprofile, zshrc, and zlogin are unchanged.
-'builtin' 'typeset' _vulto_fifo=${VULTO_PROMPT_FIFO-} _vulto_suggestions=${VULTO_SUGGESTION_FIFO-}
+'builtin' 'typeset' _vulto_fifo=${VULTO_PROMPT_FIFO-} _vulto_suggestions=${VULTO_SUGGESTION_FIFO-} _vulto_activity_helper=${VULTO_ACTIVITY_BOOTSTRAP-}
 if [[ ${VULTO_ZDOTDIR_WAS_SET-} == 1 ]]; then
     'builtin' 'export' ZDOTDIR="$VULTO_ORIGINAL_ZDOTDIR"
 else
     'builtin' 'unset' ZDOTDIR
 fi
-'builtin' 'unset' VULTO_PROMPT_FIFO VULTO_SUGGESTION_FIFO VULTO_ZDOTDIR_WAS_SET VULTO_ORIGINAL_ZDOTDIR
+'builtin' 'unset' VULTO_PROMPT_FIFO VULTO_SUGGESTION_FIFO VULTO_ZDOTDIR_WAS_SET VULTO_ORIGINAL_ZDOTDIR VULTO_ACTIVITY_BOOTSTRAP
 if [[ -r "${ZDOTDIR-$HOME}/.zshenv" ]]; then
     'builtin' 'source' '--' "${ZDOTDIR-$HOME}/.zshenv"
 fi
@@ -14,60 +14,206 @@ fi
 if [[ -o interactive && -p "$_vulto_fifo" ]]; then
     'builtin' 'exec' {_vulto_prompt_fd}>"$_vulto_fifo"
 
-    'builtin' 'typeset' '-gi' _vulto_command_running=0 _vulto_prompt_number=0 _vulto_widgets_installed=0
-    'builtin' 'typeset' _vulto_rendered='' _vulto_rendered_prefix='' _vulto_command_path=''
+    'builtin' 'typeset' '-gi' _vulto_command_running=0 _vulto_run=0 _vulto_prompt_number=0 _vulto_widgets_installed=0
+    'builtin' 'typeset' '-gi' _vulto_edit=0 _vulto_replacement=0
+    'builtin' 'typeset' '-gi' _vulto_held=0 _vulto_held_cursor=0 _vulto_isearch_active=0
+    'builtin' 'typeset' _vulto_held_buffer=''
+    'builtin' 'typeset' _vulto_rendered='' _vulto_rendered_prefix='' _vulto_command_path='' _vulto_input_state=''
     'builtin' 'zmodload' zsh/parameter
     if [[ -p "$_vulto_suggestions" ]]; then
         'builtin' 'zmodload' zsh/system
         'builtin' 'sysopen' -r -o cloexec -u _vulto_suggestion_fd -- "$_vulto_suggestions"
     fi
 
+    if [[ -r "$_vulto_activity_helper" ]]; then
+        'builtin' 'source' '--' "$_vulto_activity_helper"
+    fi
+
+    vulto_with_activity() {
+        (( _vulto_command_running )) && (( $# )) || return 2
+        VULTO_ACTIVITY_FIFO=$_vulto_event_path VULTO_ACTIVITY_RUN=$_vulto_run \
+            VULTO_ACTIVITY_HELPER=$_vulto_activity_helper "$@"
+    }
+    'builtin' 'typeset' _vulto_event_path=$_vulto_fifo
+
+    _vulto_completion_mode() {
+        (( ! _vulto_isearch_active )) && [[ "$KEYMAP" != (vicmd|viopp|visual|isearch|menuselect) ]]
+    }
+
     _vulto_clear_suggestion() {
-        if [[ -n "$_vulto_rendered" ]]; then
-            if [[ "$POSTDISPLAY" == "$_vulto_rendered" ]]; then POSTDISPLAY=''; fi
-            _vulto_rendered=''
-            'builtin' 'print' '-rn' '-u' "$_vulto_prompt_fd" '--' "shown:$_vulto_prompt_number"$'\t\0'
-        fi
+        'builtin' 'emulate' '-L' 'zsh'
+        if [[ -n "$_vulto_rendered" && "$POSTDISPLAY" == "$_vulto_rendered" ]]; then POSTDISPLAY=''; fi
+        _vulto_rendered=''
         region_highlight=("${(@)region_highlight:#* memo=vulto}")
     }
 
+    _vulto_render_suggestion() {
+        _vulto_rendered=$1
+        _vulto_rendered_prefix=$BUFFER
+        POSTDISPLAY=$1
+        region_highlight=("${(@)region_highlight:#* memo=vulto}")
+        region_highlight+=("${#BUFFER} $(( ${#BUFFER} + ${#_vulto_rendered} )) fg=8 memo=vulto")
+    }
+
     _vulto_receive_suggestion() {
-        'builtin' 'local' frame remainder number action prefix suffix
+        'builtin' 'emulate' '-L' 'zsh'
+        'builtin' 'local' frame number edit sequence action prefix suffix
         IFS= 'builtin' 'read' '-r' '-u' "$_vulto_suggestion_fd" frame || return
-        number=${frame%%$'\t'*}
-        remainder=${frame#*$'\t'}
-        action=${remainder%%$'\t'*}
-        remainder=${remainder#*$'\t'}
-        prefix=${remainder%%$'\t'*}
-        suffix=${remainder#*$'\t'}
-        [[ "$number" == "$_vulto_prompt_number" ]] || return
-        if [[ "$action" == replace || "$action" == insert ]]; then
-            if [[ "$BUFFER" == "$prefix" ]] &&
-               [[ "$action" == insert || ( "$CURSOR" -eq "${#BUFFER}" && "$KEYMAP" != vicmd &&
-                   "$_vulto_rendered_prefix" == "$prefix" &&
-                   "$_vulto_rendered" == "  →  $suffix" && "$POSTDISPLAY" == "$_vulto_rendered" ) ]]; then
-                _vulto_clear_suggestion
-                BUFFER=$suffix
-                CURSOR=${#BUFFER}
-                _vulto_prompt_buffer
-                'builtin' 'zle' '-R'
-            fi
+        number=${frame%%$'\t'*}; frame=${frame#*$'\t'}
+        edit=${frame%%$'\t'*}; frame=${frame#*$'\t'}
+        sequence=${frame%%$'\t'*}; frame=${frame#*$'\t'}
+        action=${frame%%$'\t'*}; frame=${frame#*$'\t'}
+        if [[ "$action" == edit-* ]]; then
+            _vulto_receive_edit "$number" "$edit" "$sequence" "$action" "$frame"
             return
         fi
-        [[ "$action" == show ]] || return
-        _vulto_clear_suggestion
-        if [[ -n "$suffix" && ( -z "$POSTDISPLAY" || -z "$prefix" ) && "$prefix" == "$BUFFER" && "$CURSOR" -eq "${#BUFFER}" && "$KEYMAP" != vicmd ]]; then
-            _vulto_rendered=$suffix
-            _vulto_rendered_prefix=$prefix
-            POSTDISPLAY=$suffix
-            region_highlight+=("${#BUFFER} $(( ${#BUFFER} + ${#suffix} )) fg=8 memo=vulto")
-            'builtin' 'print' '-rn' '-u' "$_vulto_prompt_fd" '--' "shown:$_vulto_prompt_number"$'\t'"$suffix"$'\0'
+        prefix=${frame%%$'\t'*}
+        suffix=${frame#*$'\t'}
+        [[ "$number" == "$_vulto_prompt_number" ]] || return
+        if [[ "$action" == clear ]]; then
+            _vulto_clear_suggestion
+            'builtin' 'zle' '-R'
+            return
         fi
+        _vulto_prompt_buffer
+        [[ "$edit" == "$_vulto_edit" && "$BUFFER" == "$prefix" ]] || return
+        if [[ "$action" == insert ]]; then
+            _vulto_clear_suggestion
+            BUFFER=$suffix
+        elif [[ "$CURSOR" -ne "${#BUFFER}" ]] || ! _vulto_completion_mode; then
+            return
+        elif [[ "$action" == accept || "$action" == accept-word ]]; then
+            [[ "$suffix" == "$_vulto_rendered" ]] && _vulto_owns_suggestion || return
+            if [[ "$action" == accept ]]; then _vulto_accept
+            else _vulto_accept_word; fi
+        elif [[ "$action" == show || "$action" == correction ]]; then
+            [[ -n "$suffix" && ( -z "$POSTDISPLAY" || "$POSTDISPLAY" == "$_vulto_rendered" ) ]] || return
+            _vulto_replacement=0
+            if [[ "$action" == correction ]]; then _vulto_replacement=1; fi
+            _vulto_render_suggestion "$suffix"
+            'builtin' 'print' '-rn' '-u' "$_vulto_prompt_fd" '--' "shown:$number"$'\t'"$edit"$'\t'"$sequence"$'\t'"$suffix"$'\0'
+        else
+            return
+        fi
+        CURSOR=${#BUFFER}
+        _vulto_prompt_buffer
+        'builtin' 'zle' '-R'
+    }
+
+    _vulto_editable_prompt() {
+        (( ! _vulto_isearch_active && ! ZLE_RECURSIVE && ! REGION_ACTIVE )) &&
+            [[ "$CONTEXT" == start && "$KEYMAP" == (main|emacs|viins) && "$ZLE_STATE" == *insert* ]]
+    }
+
+    _vulto_isearch_entered() {
+        # Incremental search keeps the main KEYMAP while its local keymap is active.
+        if (( ! _vulto_isearch_active )); then
+            _vulto_isearch_active=1
+            _vulto_prompt_buffer
+        fi
+    }
+
+    _vulto_isearch_exited() {
+        _vulto_isearch_active=0
+        _vulto_prompt_buffer
+    }
+
+    _vulto_argument_boundary() {
+        # Quoted and escaped spaces are part of a shell word.
+        'builtin' 'local' char quote='' operators=$'|;&<>(){}\x60' expansions=$'({\x27'
+        'builtin' 'local' -i offset escaped=0 left_space=0 right_space=0
+        for (( offset = 1; offset <= ${#BUFFER}; offset++ )); do
+            char=$BUFFER[offset]
+            if (( escaped )); then
+                escaped=0
+            elif [[ "$quote" == "'" ]]; then
+                if [[ "$char" == "'" ]]; then quote=''; fi
+            elif [[ "$char" == \\ ]]; then
+                escaped=1
+            elif [[ "$char" == '$' && offset -lt ${#BUFFER} && "$expansions" == *"$BUFFER[offset+1]"* ]]; then
+                return 1
+            elif [[ "$quote" == '"' ]]; then
+                if [[ "$char" == '"' ]]; then quote=''
+                elif [[ "$char" == $'\x60' ]]; then return 1; fi
+            elif [[ "$char" == "'" || "$char" == '"' ]]; then
+                quote=$char
+            elif [[ "$char" == [[:blank:]] ]]; then
+                if (( offset == CURSOR )); then left_space=1; fi
+                if (( offset == CURSOR + 1 )); then right_space=1; fi
+            elif [[ "$operators" == *"$char"* || "$char" == '#' || "$char" == [[:cntrl:]] ]]; then
+                return 1
+            fi
+            if (( offset == CURSOR )) && [[ -n "$quote" || "$escaped" == 1 ]]; then return 1; fi
+        done
+        [[ -z "$quote" && "$escaped" == 0 ]] || return 1
+        (( CURSOR == 0 || CURSOR == ${#BUFFER} || left_space || right_space )) || return 1
+        if (( CURSOR && ! left_space )); then payload=" $payload"; fi
+        if (( CURSOR < ${#BUFFER} && ! right_space )); then payload="$payload "; fi
+    }
+
+    _vulto_receive_edit() {
+        'builtin' 'emulate' '-L' 'zsh'
+        'builtin' 'local' number=$1 edit=$2 request=$3 action=$4 encoded=$5 payload='' markers result=invalid
+        [[ "$number" == <-> && "$edit" == <-> && ${#request} == 36 && "$request" != *[^A-F0-9-]* ]] || return
+        _vulto_prompt_buffer
+        if [[ "$number" != "$_vulto_prompt_number" || "$edit" != "$_vulto_edit" ]]; then
+            result=stale
+        elif ! _vulto_editable_prompt; then
+            result=unavailable
+        elif [[ "$action" == (edit-arguments|edit-command) ]]; then
+            markers=${encoded//\%25/}
+            if [[ -n "$encoded" && "$markers" != *%* ]]; then
+                payload=${encoded//\%25/%}
+                if [[ "$payload" == *[[:cntrl:]]* ]]; then
+                    result=invalid
+                elif [[ "$action" == edit-command ]]; then
+                    if [[ -n "$BUFFER" ]]; then result=occupied
+                    else
+                        _vulto_clear_suggestion
+                        BUFFER=$payload
+                        CURSOR=${#BUFFER}
+                        result=accepted
+                    fi
+                elif _vulto_argument_boundary; then
+                    _vulto_clear_suggestion
+                    LBUFFER+=$payload
+                    result=accepted
+                else
+                    result=boundary
+                fi
+            fi
+        elif [[ "$action" == edit-hold && -z "$encoded" ]]; then
+            if (( _vulto_held )); then result=held
+            elif [[ -z "$BUFFER" ]]; then result=empty
+            else
+                _vulto_clear_suggestion
+                _vulto_held_buffer=$BUFFER
+                _vulto_held_cursor=$CURSOR
+                _vulto_held=1
+                BUFFER=''
+                result=accepted
+            fi
+        elif [[ "$action" == edit-restore && -z "$encoded" ]]; then
+            if (( ! _vulto_held )); then result=empty
+            elif [[ -n "$BUFFER" ]]; then result=occupied
+            else
+                _vulto_clear_suggestion
+                BUFFER=$_vulto_held_buffer
+                CURSOR=$_vulto_held_cursor
+                _vulto_held_buffer=''
+                _vulto_held=0
+                result=accepted
+            fi
+        fi
+        _vulto_prompt_buffer
+        'builtin' 'print' '-rn' '-u' "$_vulto_prompt_fd" '--' "edit-reply:$request"$'\t'"$number"$'\t'"$edit"$'\t'"$result"$'\t'"$_vulto_held"$'\0'
         'builtin' 'zle' '-R'
     }
 
     _vulto_suspend_suggestions() {
         _vulto_clear_suggestion
+        _vulto_isearch_active=0
+        'builtin' 'print' '-rn' '-u' "$_vulto_prompt_fd" '--' $'input:end\0'
         # ZLE may already have dropped the watcher when an editor widget exits.
         if [[ -n ${_vulto_suggestion_fd-} ]]; then
             'builtin' 'zle' '-F' "$_vulto_suggestion_fd" 2>/dev/null || true
@@ -87,6 +233,79 @@ if [[ -o interactive && -p "$_vulto_fifo" ]]; then
         'builtin' 'print' '-rn' '-u' "$_vulto_prompt_fd" '--' $'commands:end\0'
     }
 
+    _vulto_owns_suggestion() {
+        [[ -n "$_vulto_rendered" && "$POSTDISPLAY" == "$_vulto_rendered" &&
+           "$BUFFER" == "$_vulto_rendered_prefix" && "$CURSOR" -eq "${#BUFFER}" ]] && _vulto_completion_mode
+    }
+
+    _vulto_accept() {
+        'builtin' 'emulate' '-L' 'zsh'
+        _vulto_owns_suggestion || return
+        'builtin' 'local' -i saved=${#_vulto_rendered}
+        if (( _vulto_replacement )); then
+            BUFFER=${_vulto_rendered#'  →  '}
+            saved=0
+        else
+            BUFFER+=$_vulto_rendered
+        fi
+        CURSOR=${#BUFFER}
+        _vulto_clear_suggestion
+        _vulto_report_acceptance full "$saved"
+    }
+
+    _vulto_report_acceptance() {
+        if [[ ${VULTO_AUTOCOMPLETE_TRACE-} == 1 ]]; then
+            'builtin' 'print' '-rn' '-u' "$_vulto_prompt_fd" '--' "accepted:$_vulto_edit"$'\t'"$1"$'\t'"$2"$'\0'
+        fi
+        _vulto_prompt_buffer
+    }
+
+    _vulto_accept_word() {
+        'builtin' 'emulate' '-L' 'zsh'
+        _vulto_owns_suggestion && (( ! _vulto_replacement )) || return 0
+        'builtin' 'local' line="$BUFFER$_vulto_rendered" char quote=''
+        'builtin' 'local' -i i boundary=0 in_word=0 target=0 escaped=0 edge=${#BUFFER}
+        'builtin' 'local' operators=$'|;&<>(){}`' expansion_openers=$'({\''
+        for (( i = 1; i <= ${#line}; i++ )); do
+            char=$line[i]
+            if (( escaped )); then
+                escaped=0
+            elif [[ "$quote" == "'" ]]; then
+                if [[ "$char" == "'" ]]; then quote=''; fi
+            elif [[ "$char" == \\ ]]; then
+                escaped=1
+                in_word=1
+            elif [[ "$quote" == '"' ]]; then
+                if [[ "$char" == '"' ]]; then quote=''
+                elif [[ "$char" == '`' || ( "$char" == '$' && i -lt "${#line}" && "$expansion_openers" == *"$line[i+1]"* ) ]]; then return 0
+                fi
+            elif [[ "$char" == "'" || "$char" == '"' ]]; then
+                quote=$char
+                in_word=1
+            elif [[ "$char" == [[:blank:]] ]]; then
+                if (( in_word && i > edge + 1 )); then
+                    boundary=$(( i - 1 ))
+                    break
+                fi
+                in_word=0
+            elif [[ "$operators" == *"$char"* || ( "$char" == '#' && in_word -eq 0 ) ||
+                ( "$char" == '$' && i -lt "${#line}" && "$expansion_openers" == *"$line[i+1]"* ) ]]; then
+                return 0
+            else
+                in_word=1
+            fi
+            if (( i > edge && in_word )); then target=1; fi
+        done
+        if (( ! boundary )); then
+            (( target && ! escaped )) && [[ -z "$quote" && "$in_word" == 1 ]] || return 0
+            boundary=${#line}
+        fi
+        (( boundary > edge )) || return 0
+        BUFFER=$line[1,boundary]
+        CURSOR=${#BUFFER}
+        _vulto_report_acceptance word "$(( boundary - edge ))"
+    }
+
     _vulto_install_widgets() {
         (( _vulto_widgets_installed )) && return
         # .zshrc can replace ZLE widgets after .zshenv, including Oh My Zsh's line-init widget.
@@ -94,9 +313,12 @@ if [[ -o interactive && -p "$_vulto_fifo" ]]; then
         'builtin' 'zle' '-N' '_vulto_input_start'
         'builtin' 'zle' '-N' '_vulto_receive_suggestion'
         'builtin' 'zle' '-N' '_vulto_suspend_suggestions'
+        'builtin' 'zle' '-N' vulto-accept-word _vulto_accept_word
         add-zle-hook-widget line-init _vulto_input_start
         add-zle-hook-widget line-finish _vulto_suspend_suggestions
         add-zle-hook-widget line-pre-redraw _vulto_prompt_buffer
+        add-zle-hook-widget isearch-update _vulto_isearch_entered
+        add-zle-hook-widget isearch-exit _vulto_isearch_exited
         _vulto_widgets_installed=1
     }
 
@@ -105,9 +327,10 @@ if [[ -o interactive && -p "$_vulto_fifo" ]]; then
         _vulto_install_widgets
         if (( _vulto_command_running )); then
             _vulto_command_running=0
-            'builtin' 'print' '-rn' '-u' "$_vulto_prompt_fd" '--' $'\e]133;D;'"$_vulto_exit"$'\a\0'
+            'builtin' 'print' '-rn' '-u' "$_vulto_prompt_fd" '--' $'\e]133;D;'"$_vulto_exit"$'\a'"$_vulto_run"$'\0'
         fi
         _vulto_report_commands
+        _vulto_input_state=''
         (( _vulto_prompt_number += 1 ))
         'builtin' 'print' '-rn' '-u' "$_vulto_prompt_fd" '--' $'\e]133;B\a'"$_vulto_prompt_number"$'\t'"$PWD"$'\0'
         # The private FIFO does not update Ghostty's screen. Advertise prompt
@@ -131,29 +354,48 @@ if [[ -o interactive && -p "$_vulto_fifo" ]]; then
 
     _vulto_command_start() {
         _vulto_command_running=1
+        (( _vulto_run += 1 ))
         if (( ! $+functions[_ghostty_preexec] )); then
             'builtin' 'print' '-rn' '--' $'\e]133;C\a'
         fi
-        'builtin' 'print' '-rn' '-u' "$_vulto_prompt_fd" '--' $'\e]133;C\a'"${1[1,3072]}"$'\0'
+        'builtin' 'print' '-rn' '-u' "$_vulto_prompt_fd" '--' $'\e]133;C\a'"$_vulto_run"$'\t'"${1[1,3072]}"$'\0'
     }
 
     _vulto_prompt_buffer() {
-        # An asynchronous shell suggestion can finish after ZLE has reset to an empty prompt.
-        if [[ -z "$BUFFER" && -z "$_vulto_rendered_prefix" && -n "$_vulto_rendered" && "$KEYMAP" != vicmd &&
-              "$POSTDISPLAY" != "$_vulto_rendered" ]]; then
-            POSTDISPLAY=$_vulto_rendered
-            region_highlight=("${(@)region_highlight:#* memo=vulto}")
-            region_highlight+=("0 ${#_vulto_rendered} fg=8 memo=vulto")
+        'builtin' 'emulate' '-L' 'zsh'
+        'builtin' 'local' state consumed suffix kind payload editable=0
+        if [[ -n "$_vulto_rendered" ]]; then
+            if [[ "$POSTDISPLAY" != "$_vulto_rendered" || "$CURSOR" -ne "${#BUFFER}" ]] || ! _vulto_completion_mode; then
+                _vulto_clear_suggestion
+            elif [[ "$BUFFER" != "$_vulto_rendered_prefix" ]]; then
+                if (( ! _vulto_replacement )) && [[ "$BUFFER" == "$_vulto_rendered_prefix"* &&
+                    "$_vulto_rendered_prefix$_vulto_rendered" == "$BUFFER"* && "$BUFFER" != *[[:cntrl:]]* ]]; then
+                    consumed=${BUFFER#"$_vulto_rendered_prefix"}
+                    suffix=${_vulto_rendered#"$consumed"}
+                    if [[ -n "$suffix" ]]; then _vulto_render_suggestion "$suffix"
+                    else _vulto_clear_suggestion; fi
+                else
+                    _vulto_clear_suggestion
+                fi
+            fi
         fi
-        if [[ -n "$_vulto_rendered" ]] &&
-            [[ "$BUFFER" != "$_vulto_rendered_prefix" || "$POSTDISPLAY" != "$_vulto_rendered" || "$CURSOR" -ne "${#BUFFER}" || "$KEYMAP" == vicmd ]]; then
-            _vulto_clear_suggestion
+        if _vulto_editable_prompt; then editable=1; fi
+        state="$CONTEXT:$KEYMAP:$editable:$CURSOR:$BUFFER"
+        if [[ "$state" != "$_vulto_input_state" ]]; then
+            _vulto_input_state=$state
+            (( _vulto_edit += 1 ))
         fi
-        if [[ "$KEYMAP" == vicmd || "$CURSOR" -ne "${#BUFFER}" || "${#BUFFER}" -gt 1024 ]]; then
-            'builtin' 'print' '-rn' '-u' "$_vulto_prompt_fd" '--' $'input:hidden\0'
-        else
-            'builtin' 'print' '-rn' '-u' "$_vulto_prompt_fd" '--' $'input:buffer:'"$BUFFER"$'\0'
+        kind=hidden
+        payload=''
+        if [[ "${#BUFFER}" -le 1024 ]] && _vulto_completion_mode; then
+            if [[ "$CURSOR" -ne "${#BUFFER}" ]]; then
+                if [[ -n "$POSTDISPLAY" ]]; then kind=trailing; payload=$RBUFFER; fi
+            elif [[ "$BUFFER" != *[[:cntrl:]]* ]]; then
+                kind=buffer
+                payload="$BUFFER"$'\t'"$_vulto_rendered"
+            fi
         fi
+        'builtin' 'print' '-rn' '-u' "$_vulto_prompt_fd" '--' "input:$kind:$_vulto_edit:$editable:$_vulto_held"$'\t'"$payload"$'\0'
     }
 
     'builtin' 'autoload' '-Uz' 'add-zsh-hook' 'add-zle-hook-widget'

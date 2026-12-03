@@ -7,11 +7,13 @@ public enum GhostText {
         cwd: String,
         history: [HistoryCommand],
         specs: any CompletionSpecStore,
-        now: Date = Date()
+        now: Date = Date(),
+        isValid: (String) -> Bool = { _ in true }
     ) -> String? {
         guard !prefix.trimmingCharacters(in: .whitespaces).isEmpty, isSafeLine(prefix) else { return nil }
         let candidates = history.filter {
-            $0.command.count > prefix.count && $0.command.hasPrefix(prefix) && isSafeLine($0.command)
+            $0.command.utf8.count > prefix.utf8.count && $0.command.utf8.starts(with: prefix.utf8)
+                && isSafeLine($0.command) && isValid($0.command)
         }
         if let best = HistoryRanker().rank(commands: candidates, prefix: prefix, cwd: cwd, now: now, limit: 1).first {
             return best.command
@@ -158,7 +160,7 @@ public enum GhostText {
     public static func recoveryAction(
         after block: CommandBlock, commands: Set<String>, hasNodeVersionFile: Bool, homebrewNodeDirectory: String? = nil
     ) -> String? {
-        guard let result = block.result, let status = result.exitStatus, status != 0,
+        guard let result = block.result, result.isFailure, let status = result.exitStatus,
               isSafeLine(block.command)
         else { return nil }
         let line = CommandLineTokens.scan(block.command)
@@ -225,6 +227,7 @@ public actor HistoryCompletionCache {
         let prefixes: [String: [HistoryCommand]]
         let successors: [String: [HistoryCommand]]
         let byCommand: [String: [String]]
+        let recall: [HistoryCommand]
     }
 
     private let files: [(source: HistorySource, url: URL)]
@@ -236,14 +239,22 @@ public actor HistoryCompletionCache {
 
     public func prepare() { refresh() }
 
+    public func recallSnapshot() -> [[HistoryCommand]] {
+        refresh()
+        return files.compactMap { cache[$0.url]?.recall }
+    }
+
     public func suggest(
-        prefix: String, cwd: String, specs: any CompletionSpecStore, now: Date = Date()
+        prefix: String, cwd: String, specs: any CompletionSpecStore, now: Date = Date(),
+        isValid: @Sendable (String) -> Bool = { _ in true },
+        didRefresh: (@Sendable (Duration) -> Void)? = nil
     ) -> String? {
         let key = String(prefix.prefix(2))
         guard !key.isEmpty else { return nil }
-        refresh()
+        let start = ContinuousClock.now
+        if refresh() { didRefresh?(start.duration(to: .now)) }
         let candidates = files.flatMap { cache[$0.url]?.prefixes[key] ?? [] }
-        return GhostText.suggest(prefix: prefix, cwd: cwd, history: candidates, specs: specs, now: now)
+        return GhostText.suggest(prefix: prefix, cwd: cwd, history: candidates, specs: specs, now: now, isValid: isValid)
     }
 
     public func correction(
@@ -267,24 +278,37 @@ public actor HistoryCompletionCache {
         return HistoryRanker().rank(commands: candidates, prefix: "", cwd: cwd, now: now, limit: 1).first?.command
     }
 
-    private func refresh() {
+    @discardableResult
+    private func refresh() -> Bool {
+        var changed = false
         for file in files {
+            if Task.isCancelled { break }
             let resolved = file.url.resolvingSymlinksInPath()
             let values = try? FileManager.default.attributesOfItem(atPath: resolved.path)
-            guard let size = (values?[.size] as? NSNumber)?.intValue else {
-                cache[file.url] = nil
+            guard values?[.type] as? FileAttributeType == .typeRegular,
+                  let size = (values?[.size] as? NSNumber)?.intValue else {
+                if cache.removeValue(forKey: file.url) != nil { changed = true }
                 continue
             }
             let date = values?[.modificationDate] as? Date
             let inode = (values?[.systemFileNumber] as? NSNumber)?.uint64Value
             if let old = cache[file.url], old.modification == date, old.size == size, old.inode == inode { continue }
-            let commands: [HistoryCommand] = readTail(of: resolved, size: size).map { bytes in
+            changed = true
+            let tail = readTail(of: resolved, size: size, source: file.source)
+            let commands: [HistoryCommand] = tail.map { bytes in
                 switch file.source {
                 case .zsh: return HistoryParser.parseZsh(bytes)
                 case .bash: return HistoryParser.parseBash(String(decoding: bytes, as: UTF8.self))
                 case .fish: return HistoryParser.parseFish(String(decoding: bytes, as: UTF8.self))
                 }
             } ?? []
+            let recall: [HistoryCommand] = switch file.source {
+            case .zsh: commands
+            case .bash: tail.map {
+                HistoryParser.parseBashForRecall(String(decoding: $0, as: UTF8.self), truncated: size > Self.tailLimit)
+            } ?? []
+            case .fish: tail.map { HistoryParser.parseFish(String(decoding: $0, as: UTF8.self), forRecall: true) } ?? []
+            }
             let recent = commands.suffix(40_000)
             var successors: [String: [HistoryCommand]] = [:]
             for (previous, next) in zip(recent, recent.dropFirst()) where previous.command != next.command && GhostText.isSafeLine(next.command) {
@@ -304,20 +328,30 @@ public actor HistoryCompletionCache {
                 }
             }
             cache[file.url] = Entry(
-                modification: date, size: size, inode: inode, prefixes: prefixes, successors: successors, byCommand: byCommand
+                modification: date, size: size, inode: inode, prefixes: prefixes, successors: successors, byCommand: byCommand,
+                recall: Array(recall.lazy.filter { GhostText.isSafeLine($0.command) }.suffix(2_000))
             )
         }
+        return changed
     }
 
-    private func readTail(of url: URL, size: Int) -> Data? {
-        let limit = 4 * 1024 * 1024
+    private static let tailLimit = 4 * 1024 * 1024
+
+    private func readTail(of url: URL, size: Int, source: HistorySource) -> Data? {
+        let limit = Self.tailLimit
         guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
         defer { try? handle.close() }
         do {
             if size > limit { try handle.seek(toOffset: UInt64(size - limit)) }
             var data = try handle.read(upToCount: limit) ?? Data()
-            if size > limit, let newline = data.firstIndex(of: 10) {
-                data.removeSubrange(data.startIndex...newline)
+            if size > limit {
+                // The first physical line may belong to a record that began before the tail.
+                repeat {
+                    guard let newline = data.firstIndex(of: 10) else { return nil }
+                    let continued = source != .fish && data[..<newline].last == 92
+                    data.removeSubrange(data.startIndex...newline)
+                    if !continued { break }
+                } while !data.isEmpty
             }
             return data
         } catch {

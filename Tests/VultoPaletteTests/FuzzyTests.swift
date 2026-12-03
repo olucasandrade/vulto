@@ -2,6 +2,35 @@ import XCTest
 @testable import VultoPalette
 
 final class FuzzyTests: XCTestCase {
+    func testHistoryRanksAndGroupsByTheBestOccurrence() {
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
+        let entries: [PaletteHistory.Entry] = [
+            .init(command: "auth", cwd: nil, worktree: nil, timestamp: nil, exitStatus: nil),
+            .init(command: "auth login", cwd: "/other", worktree: "/other", timestamp: now, exitStatus: 0),
+            .init(command: "auth login", cwd: "/repo/app", worktree: "/repo", timestamp: now.addingTimeInterval(-1), exitStatus: 3),
+            .init(command: "git auth", cwd: "/repo/lib", worktree: "/repo", timestamp: now, exitStatus: 0),
+            .init(command: "cat authors", cwd: nil, worktree: nil, timestamp: nil, exitStatus: nil, fileOrder: -2),
+            .init(command: "cat authorz", cwd: nil, worktree: nil, timestamp: nil, exitStatus: nil, fileOrder: -1),
+            .init(command: "ls", cwd: "/repo/app", worktree: "/repo", timestamp: now, exitStatus: 0),
+        ]
+        let matches = PaletteHistory.search(entries, query: "AUTH", cwd: "/repo/app", worktree: "/repo")
+        XCTAssertEqual(matches.map(\.command), ["auth", "auth login", "git auth", "cat authorz", "cat authors"])
+        XCTAssertEqual(matches[1].cwd, "/repo/app")
+        XCTAssertEqual(matches[1].exitStatus, 3)
+        XCTAssertEqual(PaletteHistory.search(entries, query: "", cwd: "/repo/app", worktree: "/repo").prefix(3).map(\.command),
+                       ["ls", "auth login", "git auth"])
+    }
+
+    func testHistoryCapsAfterGrouping() {
+        let entries = (0..<150).flatMap { number in
+            Array(repeating: PaletteHistory.Entry(command: "cmd \(number)", cwd: nil, worktree: nil,
+                                                 timestamp: nil, exitStatus: nil), count: 3)
+        }
+        let results = PaletteHistory.search(entries, query: "cmd", cwd: "/", worktree: nil)
+        XCTAssertEqual(results.count, 100)
+        XCTAssertEqual(Set(results.map(\.command)).count, 100)
+    }
+
     func testEmptyQueryMatches() {
         let match = FuzzyMatcher.score(query: "", candidate: "src/App.swift")
         XCTAssertEqual(match?.score, 0)

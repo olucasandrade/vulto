@@ -44,6 +44,7 @@ final class AgentSession {
     private(set) var turns: [Turn] = []
     private(set) var permissions: [ACPPermissionRequest] = []
     private(set) var activeTurn: UUID?
+    private(set) var yoloEnabled = false
     private(set) var stopping = false
     private(set) var selectedModelID: String?
     private(set) var changingModel = false
@@ -61,6 +62,9 @@ final class AgentSession {
     private(set) var directory: String?
     var selectedModel: ModelDescriptor? { selectedModelID.flatMap(registry.model(id:)) }
     var isHTTP: Bool { selectedModel?.backend == .http }
+    var canUseYOLO: Bool {
+        connection == .ready && !isHTTP && connectedAgent?.id != "claude-print"
+    }
     var maySend: Bool {
         guard activeTurn == nil, !changingModel else { return false }
         if isHTTP { return !missingKey }
@@ -119,25 +123,6 @@ final class AgentSession {
     private static let home = FileManager.default.homeDirectoryForCurrentUser
     private static let settingsURL = VultoPaths.settingsFile(home: home)
     static let preferences = FileModelPreferenceStore(url: VultoPaths.modelPreferencesFile(home: home))
-    static let usage = ModelUsageStore(
-        url: VultoPaths.applicationSupport(home: home).appendingPathComponent("model-usage.json")
-    )
-
-    static var usageEnabled: Bool { SettingsStore.load(from: settingsURL).modelUsageEnabled }
-
-    static func recordUsage(_ model: ModelDescriptor, agentName: String? = nil, tokens: ModelTokenUsage? = nil) {
-        guard usageEnabled else { return }
-        let redactor = OneShotCompletion.redactor(secrets: KeychainSecretStore())
-        let provider = agentName ?? model.presetID.flatMap(HTTPPresets.named)?.displayName
-            ?? (model.presetID == "custom" ? "Custom" : nil)
-        let name = provider.map { "\($0) · \(model.displayName)" } ?? model.displayName
-        let id = model.backend != .http ? "agent/\(model.agentID ?? "unknown")/\(model.wireModelID)" : model.id
-        do {
-            try usage.record(id: redactor.redact(id), name: redactor.redact(name), tokens: tokens)
-        } catch {
-            VultoLog.error("Could not record model usage", category: "agent")
-        }
-    }
 
     private let secrets = KeychainSecretStore()
 
@@ -149,6 +134,7 @@ final class AgentSession {
         selectedModel.flatMap(oneShot.preset(for:))
     }
 
+    @ObservationIgnored var activityPane: UUID?
     @ObservationIgnored private var generation = UUID()
     @ObservationIgnored private var bootstrap: Task<Void, Never>?
     @ObservationIgnored private var httpTurn: Task<Void, Never>?
@@ -156,11 +142,26 @@ final class AgentSession {
     @ObservationIgnored private var stopTimeout: Task<Void, Never>?
     @ObservationIgnored private var transport: ProcessTransport?
     @ObservationIgnored private var client: (any LocalAgentClient)?
-    @ObservationIgnored private var sessionID: String?
+    private(set) var sessionID: String?
+    private(set) var lastConversationActivity: Date?
+    private var resumeRequest: ConversationRequest?
     @ObservationIgnored private var draftReply: (id: UUID, continuation: CheckedContinuation<String, any Error>)?
     @ObservationIgnored private var replyBuffer = ""
     @ObservationIgnored private var thoughtsBuffer = ""
+    @ObservationIgnored private var streamUpdate: Task<Void, Never>?
+    @ObservationIgnored private var chatTurn = false
     @ObservationIgnored private var redactor = SecretRedactor()
+
+    struct ConversationRequest: Codable, Hashable {
+        let agentID: String
+        let sessionID: String
+        let cwd: String
+        var resultID: String { "\(agentID.count):\(agentID)\(sessionID)" }
+    }
+
+    func prepareConversation(_ request: ConversationRequest?) {
+        resumeRequest = request
+    }
 
     func connect(cwd: String, agentID: String? = nil, modelID: String? = nil) {
         guard connection == .idle else { return }
@@ -182,6 +183,10 @@ final class AgentSession {
     }
 
     func connectToTerminal(cwd: String) {
+        if let resumeRequest {
+            connect(cwd: resumeRequest.cwd, agentID: resumeRequest.agentID)
+            return
+        }
         guard activeTurn == nil, directory != cwd else { return }
         if connection != .idle {
             releaseProcess()
@@ -191,13 +196,16 @@ final class AgentSession {
     }
 
     func restart(cwd: String) {
-        let id = connectedAgent?.id
+        let request = resumeRequest
+        let id = request?.agentID ?? connectedAgent?.id
         disconnect()
-        connect(cwd: cwd, agentID: id)
+        resumeRequest = request
+        connect(cwd: request?.cwd ?? cwd, agentID: id)
     }
 
     func selectAgent(_ id: String, cwd: String) {
         guard activeTurn == nil, !changingModel, connectedAgent?.id != id || isHTTP else { return }
+        leaveResumedConversation()
         releaseProcess()
         connection = .idle
         connect(cwd: cwd, agentID: id)
@@ -217,8 +225,18 @@ final class AgentSession {
         }
     }
 
+    private func leaveResumedConversation() {
+        guard resumeRequest != nil else { return }
+        resumeRequest = nil
+        turns = []
+        lastConversationActivity = nil
+        attachments = []
+    }
+
     func disconnect() {
+        leaveResumedConversation()
         releaseProcess()
+        lastConversationActivity = nil
         turns = []
         selectedModelID = nil
         connection = .idle
@@ -253,8 +271,11 @@ final class AgentSession {
             VultoLog.debug("Prepared model prompt with [REDACTED] replacements", category: "agent")
         }
         activeTurn = id
+        chatTurn = terminalContext != nil
+        if let activityID { ActivityIndicatorController.shared.apply(.start(activityID)) }
         replyBuffer = ""
         thoughtsBuffer = ""
+        lastConversationActivity = Date()
         turns.append(Turn(id: id, prompt: display ?? prompt, attachmentCount: attachmentCount))
         if let model = selectedModel, model.backend == .http {
             let instructions = terminalContext == nil ? [] : [
@@ -264,16 +285,15 @@ final class AgentSession {
             return id
         }
         guard let client, let sessionID else {
-            finishTurn("The agent is unavailable.")
+            finishTurn("The agent is unavailable.", outcome: .failure(exitStatus: nil))
             return nil
         }
-        if let model = selectedModel { Self.recordUsage(model, agentName: agentName) }
         let localPrompt = terminalContext == nil ? prompt : RedactingPrompt.terminalChatInstructions + "\n\nUser request:\n" + prompt
         Task { [weak self] in
             do {
                 _ = try await client.prompt(sessionID: sessionID, text: localPrompt, attachments: outgoingContext, turnID: id)
             } catch {
-                guard let self, generation == token else { return }
+                guard let self, generation == token, activeTurn == id else { return }
                 fail(error)
             }
         }
@@ -340,11 +360,16 @@ final class AgentSession {
         if let httpTurn {
             httpTurn.cancel()
             self.httpTurn = nil
-            finishTurn("Stopped")
+            finishTurn("Stopped", outcome: .interrupted)
             return
         }
         guard let client, let sessionID else { return }
         stopping = true
+        if let activityID {
+            for request in permissions {
+                ActivityIndicatorController.shared.apply(.resolve(activityID, token: activityToken(request.id)))
+            }
+        }
         permissions = []
         let token = generation
         Task { [weak self] in
@@ -364,6 +389,7 @@ final class AgentSession {
 
     func suggestCommand(prefix: String, cwd: String, capture: CommandBlockCapture) async -> String? {
         let settings = SettingsStore.load(from: Self.settingsURL)
+        guard settings.autocompleteEnabled, settings.aiAutocompleteEnabled, !Task.isCancelled else { return nil }
         let custom = settings.customHTTPBaseURL.map(OneShotCompletion.customPreset(baseURL:))
         let redactor = capture.includingShellSecrets(
             OneShotCompletion.redactor(secrets: secrets, customAccount: custom?.keychainAccount)
@@ -419,31 +445,32 @@ final class AgentSession {
             let result = await keylessNextCommand(messages: messages, context: context, executable: settings.openCodeExecutable)
             return Self.sanitizedSuggestion(result, prefix: prefix, commit: localCommit, redactor: redactor)
         }
+        let span = AutocompleteTrace.modelSpan
+        let httpStart = ContinuousClock.now
+        span?.event("http-start")
+        defer { span?.event("http-finished", duration: httpStart.duration(to: .now)) }
         let provider = HTTPProvider(preset: preset, secrets: secrets)
         let request = ChatCompletionBody(
             model: model.wireModelID,
             messages: messages,
             stream: true, temperature: 0
         )
-        let trackUsage = Self.usageEnabled
         let suggestion = await withTaskGroup(of: String?.self) { group in
             group.addTask {
                 var text = ""
-                var usage: ModelTokenUsage?
                 do {
                     for try await event in provider.complete(body: request, redactor: redactor) {
                         switch event {
-                        case .delta(let delta): text.append(delta)
-                        case .usage(let tokens): usage = tokens
+                        case .delta(let delta):
+                            if text.isEmpty, !delta.isEmpty { span?.event("http-first-delta", duration: httpStart.duration(to: .now)) }
+                            text.append(delta)
                         default: break
                         }
                         if text.count > 256 { break }
                     }
                 } catch {
-                    if trackUsage { await Self.recordUsage(model, tokens: usage) }
                     return nil
                 }
-                if trackUsage { await Self.recordUsage(model, tokens: usage) }
                 return text.count <= 256 ? text.trimmingCharacters(in: .newlines) : nil
             }
             group.addTask {
@@ -502,6 +529,7 @@ final class AgentSession {
     func selectModel(_ model: ModelDescriptor, cwd: String? = nil) {
         guard activeTurn == nil, !changingModel else { return }
         if let id = model.agentID, id != connectedAgent?.id, let cwd {
+            leaveResumedConversation()
             releaseProcess()
             connection = .idle
             connect(cwd: cwd, agentID: id, modelID: model.id)
@@ -594,16 +622,16 @@ final class AgentSession {
             guard let self else { return }
             do {
                 try await service.complete(model: model, messages: messages) { delta in
-                    guard generation == token, activeTurn == turn, let index = turns.indices.last else { return }
+                    guard generation == token, activeTurn == turn else { return }
                     replyBuffer.append(delta)
-                    turns[index].reply = redactor.redact(replyBuffer)
+                    scheduleStreamUpdate()
                 }
                 guard generation == token, activeTurn == turn else { return }
-                finishTurn(nil)
+                finishTurn(nil, outcome: .success)
             } catch {
                 guard generation == token, activeTurn == turn else { return }
                 if case HTTPProviderError.missingKey = error { missingKey = true }
-                finishTurn(redactor.redact(error.localizedDescription))
+                finishTurn(redactor.redact(error.localizedDescription), outcome: .failure(exitStatus: nil))
             }
             httpTurn = nil
         }
@@ -612,6 +640,14 @@ final class AgentSession {
     func approve(_ request: ACPPermissionRequest) {
         guard let option = Self.approvalOption(for: request) else { return }
         respond(to: request, with: option.optionID)
+    }
+
+    func toggleYOLO() {
+        guard canUseYOLO else { return }
+        yoloEnabled.toggle()
+        if yoloEnabled, chatTurn {
+            for request in permissions { approve(request) }
+        }
     }
 
     func permissionTitle(_ request: ACPPermissionRequest) -> String {
@@ -652,76 +688,22 @@ final class AgentSession {
         }
         guard generation == token, !Task.isCancelled else { return }
         connectedAgent = nil
-        connection = .failed(failures.isEmpty ? "Choose an agent in Settings." : failures.joined(separator: "\n"))
+        connection = .failed(failures.isEmpty
+            ? (resumeRequest == nil ? "Choose an agent in Settings." : "The agent for this conversation is unavailable.")
+            : failures.joined(separator: "\n"))
     }
 
     private func startAgent(
         _ candidate: AgentLaunchConfiguration, cwd: String, settings: VultoSettings, generation token: UUID,
         inventoryOnly: Bool = false
     ) async throws {
-        let home = Self.home
-        let inherited = ProcessInfo.processInfo.environment
-        var environment = inherited.filter { name, _ in
-            ["HOME", "USER", "LOGNAME", "PATH", "TMPDIR", "LANG", "LC_ALL", "SHELL"].contains(name)
-        }
-        let path = Self.agentSearchPath
-        environment["PATH"] = path
-        environment["HOME"] = home.path
-        let fileExists: (String) -> Bool = { FileManager.default.isExecutableFile(atPath: $0) }
-        let openCode = candidate.id == AgentLaunchConfiguration.openCodeID
-        let executable: String
-        let arguments: [String]
         let redactor = promptRedactor()
         self.redactor = redactor
-
-        if openCode {
-            let support = VultoPaths.applicationSupport(home: home)
-            let config = support.appendingPathComponent("opencode-config", isDirectory: true)
-            try FileManager.default.createDirectory(at: config, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-            environment["XDG_CONFIG_HOME"] = config.path
-            if let dataHome = inherited["XDG_DATA_HOME"], dataHome.hasPrefix("/") {
-                environment["XDG_DATA_HOME"] = dataHome
-            }
-            environment["OPENCODE_DISABLE_PROJECT_CONFIG"] = "true"
-            environment["OPENCODE_PURE"] = "true"
-            // Desktop and CLI releases can use incompatible session schemas.
-            environment["OPENCODE_DB"] = ":memory:"
-            let permissions = #"{"*":"ask","bash":"ask","edit":"ask","read":{"*":"ask","*.env":"deny","*.env.*":"deny","*.zsh_history":"deny","*.bash_history":"deny","*fish_history":"deny"}}"#
-            environment["OPENCODE_PERMISSION"] = permissions
-            environment["OPENCODE_CONFIG_CONTENT"] = #"{"permission":\#(permissions)}"#
-            if let configured = settings.openCodeExecutable, !configured.isEmpty {
-                executable = try Self.resolveExecutable(configured, path: path, absoluteOnly: true)
-            } else {
-                let pathHit = try? Self.resolveExecutable("opencode", path: path)
-                if let available = OpenCodeLocator.locate(pathHit: pathHit, home: home, fileExists: fileExists) {
-                    executable = available.path
-                } else if inventoryOnly {
-                    throw ProcessTransportError.executableMissing("opencode")
-                } else {
-                    executable = try await OpenCodeInstaller.shared.install(home: home)
-                }
-            }
-            arguments = ["acp"]
-        } else {
-            executable = try Self.resolveExecutable(candidate.executable, path: path)
-            arguments = candidate.arguments
-            for key in ["CODEX_HOME", "CLAUDE_CONFIG_DIR", "GEMINI_CLI_HOME"] {
-                if let value = inherited[key], value.hasPrefix("/") { environment[key] = value }
-            }
-        }
-        guard generation == token, !Task.isCancelled else { throw CancellationError() }
-        let process = ProcessTransport(
-            executable: executable, arguments: arguments, environment: environment,
-            workingDirectory: URL(fileURLWithPath: cwd, isDirectory: true),
-            inheritEnvironment: false, redactor: redactor,
-            wireFormat: candidate.id == "claude-print" ? .claudeEvents : .jsonRPC
+        let (process, client) = try await Self.makeAgent(
+            candidate, cwd: cwd, settings: settings, redactor: redactor,
+            allowInstall: !inventoryOnly && resumeRequest == nil, persistOpenCode: !inventoryOnly
         )
-        let client: any LocalAgentClient
-        switch candidate.id {
-        case "codex": client = CodexAppServerClient(transport: process, redactor: redactor)
-        case "claude-print": client = ClaudePrintClient(transport: process, redactor: redactor)
-        default: client = ACPClient(transport: process, redactor: redactor)
-        }
+        guard generation == token, !Task.isCancelled else { throw CancellationError() }
         transport = process
         self.client = client
         try await process.start()
@@ -736,15 +718,21 @@ final class AgentSession {
         }
         defer { timeout.cancel() }
         guard generation == token, !Task.isCancelled else { throw CancellationError() }
+        let request = resumeRequest
         let session: ACPNewSessionResult
+        var history: [AgentConversationMessage] = []
         do {
-            let initialized = try await client.initialize(clientName: Vulto.displayName, clientVersion: Vulto.version)
-            guard initialized.protocolVersion == 1 else { throw SessionError.version(initialized.protocolVersion) }
-            session = try await client.newSession(cwd: cwd)
+            try await Self.initialize(client)
+            if let request {
+                (session, history) = try await client.loadConversation(id: request.sessionID, cwd: cwd)
+            } else {
+                session = try await client.newSession(cwd: cwd)
+            }
         } catch {
             if timedOut { throw SessionError.startTimeout }
             throw error
         }
+        let openCode = candidate.id == AgentLaunchConfiguration.openCodeID
         let remembered = requestedModelID ?? (inventoryOnly ? nil : Self.preferences.lastModelID(projectDirectory: cwd))
         let preferred = session.modelIDs.first { pickerID(for: $0, agentID: candidate.id) == remembered }
             ?? (openCode ? "opencode/big-pickle" : nil)
@@ -752,7 +740,7 @@ final class AgentSession {
         var availableModels = session.modelIDs
         var names = session.modelNames
         var configID = session.modelConfigID
-        if !inventoryOnly, let preferred, let id = configID, availableModels.contains(preferred), selected != preferred {
+        if !inventoryOnly, request == nil, let preferred, let id = configID, availableModels.contains(preferred), selected != preferred {
             do {
                 let result = try await client.setModel(sessionID: session.sessionID, model: preferred, configID: id)
                 selected = result.currentModelID ?? preferred
@@ -766,6 +754,7 @@ final class AgentSession {
         if timedOut { throw SessionError.startTimeout }
         guard generation == token, !Task.isCancelled else { throw CancellationError() }
         sessionID = session.sessionID
+        if request != nil { restoreTranscript(history) }
         modelIDs = availableModels
         modelNames = names
         modelConfigID = configID
@@ -789,6 +778,208 @@ final class AgentSession {
                 guard let self, generation == token else { break }
                 handle(event)
             }
+        }
+    }
+
+    private func restoreTranscript(_ history: [AgentConversationMessage]) {
+        let prefix = RedactingPrompt.terminalChatInstructions + "\n\nUser request:\n"
+        var restored: [Turn] = []
+        for message in history {
+            switch message.role {
+            case .user:
+                let prompt = message.text.hasPrefix(prefix) ? String(message.text.dropFirst(prefix.count)) : message.text
+                restored.append(Turn(id: UUID(), prompt: prompt))
+            case .assistant:
+                if restored.isEmpty { restored.append(Turn(id: UUID(), prompt: "")) }
+                if let index = restored.indices.last {
+                    if !restored[index].reply.isEmpty { restored[index].reply += "\n\n" }
+                    restored[index].reply += message.text
+                }
+            }
+        }
+        turns = restored
+    }
+
+    private static func initialize(_ client: any LocalAgentClient) async throws {
+        let initialized = try await client.initialize(clientName: Vulto.displayName, clientVersion: Vulto.version)
+        guard initialized.protocolVersion == 1 else { throw SessionError.version(initialized.protocolVersion) }
+    }
+
+    private static func makeAgent(
+        _ candidate: AgentLaunchConfiguration, cwd: String, settings: VultoSettings, redactor: SecretRedactor,
+        allowInstall: Bool, persistOpenCode: Bool
+    ) async throws -> (ProcessTransport, any LocalAgentClient) {
+        let inherited = ProcessInfo.processInfo.environment
+        var environment = inherited.filter { name, _ in
+            ["HOME", "USER", "LOGNAME", "PATH", "TMPDIR", "LANG", "LC_ALL", "SHELL"].contains(name)
+        }
+        let path = Self.agentSearchPath
+        environment["PATH"] = path
+        environment["HOME"] = home.path
+        let openCode = candidate.id == AgentLaunchConfiguration.openCodeID
+        let executable: String
+        let arguments: [String]
+
+        if openCode {
+            environment.merge(try openCodeEnvironment(persistent: persistOpenCode)) { _, value in value }
+            if let installed = try openCodeExecutable(settings) {
+                executable = installed
+            } else if allowInstall {
+                executable = try await OpenCodeInstaller.shared.install(home: home)
+            } else {
+                throw ProcessTransportError.executableMissing("opencode")
+            }
+            arguments = ["acp"]
+        } else {
+            executable = try Self.resolveExecutable(candidate.executable, path: path)
+            arguments = candidate.arguments
+            for key in ["CODEX_HOME", "CLAUDE_CONFIG_DIR", "GEMINI_CLI_HOME"] {
+                if let value = inherited[key], value.hasPrefix("/") { environment[key] = value }
+            }
+        }
+        try Task.checkCancellation()
+        let process = ProcessTransport(
+            executable: executable, arguments: arguments, environment: environment,
+            workingDirectory: URL(fileURLWithPath: cwd, isDirectory: true),
+            inheritEnvironment: false, redactor: redactor,
+            wireFormat: candidate.id == "claude-print" ? .claudeEvents : .jsonRPC
+        )
+        let client: any LocalAgentClient
+        switch candidate.id {
+        case "codex": client = CodexAppServerClient(transport: process, redactor: redactor)
+        case "claude-print": client = ClaudePrintClient(transport: process, redactor: redactor)
+        default: client = ACPClient(transport: process, redactor: redactor)
+        }
+        return (process, client)
+    }
+
+    static func nativeResumeCommand(for request: ConversationRequest) -> String? {
+        let id = request.sessionID
+        guard !id.isEmpty, !id.utf8.contains(0) else { return nil }
+        let arguments: [String]
+        switch request.agentID {
+        case "codex": arguments = ["resume", "--sandbox", "read-only", "--ask-for-approval", "on-request", "--", id]
+        case AgentLaunchConfiguration.openCodeID: arguments = ["--session=\(id)"]
+        case "antigravity": arguments = ["--sandbox", "--conversation=\(id)"]
+        case "kimi": arguments = ["--session=\(id)"]
+        case "cursor", "qwen": arguments = ["--resume=\(id)"]
+        default: return nil
+        }
+
+        let settings = SettingsStore.load(from: settingsURL)
+        var environment = ["PATH": agentSearchPath]
+        let executable: String
+        do {
+            if request.agentID == AgentLaunchConfiguration.openCodeID {
+                guard let installed = try openCodeExecutable(settings) else { return nil }
+                executable = installed
+                environment.merge(try openCodeEnvironment(persistent: true)) { _, value in value }
+            } else {
+                guard let agent = configuredAgents(settings).first(where: { $0.id == request.agentID }) else { return nil }
+                executable = try resolveExecutable(agent.executable, path: agentSearchPath)
+                let inherited = ProcessInfo.processInfo.environment
+                if let codexHome = inherited["CODEX_HOME"], codexHome.hasPrefix("/"), request.agentID == "codex" {
+                    environment["CODEX_HOME"] = codexHome
+                }
+            }
+        } catch { return nil }
+
+        let assignments = environment.keys.sorted().compactMap { key in environment[key].map { "\(key)=\($0)" } }
+        // The embedded Ghostty surface runs its configured command through a shell.
+        return (["/usr/bin/env"] + assignments + [executable] + arguments).map(PaletteIndex.quote).joined(separator: " ")
+    }
+
+    private static func openCodeExecutable(_ settings: VultoSettings) throws -> String? {
+        if let configured = settings.openCodeExecutable, !configured.isEmpty {
+            return try resolveExecutable(configured, path: agentSearchPath, absoluteOnly: true)
+        }
+        return OpenCodeLocator.locate(
+            pathHit: try? resolveExecutable("opencode", path: agentSearchPath), home: home,
+            fileExists: { FileManager.default.isExecutableFile(atPath: $0) }
+        )?.path
+    }
+
+    private static func openCodeEnvironment(persistent: Bool) throws -> [String: String] {
+        let support = VultoPaths.applicationSupport(home: home)
+        let config = support.appendingPathComponent("opencode-config", isDirectory: true)
+        try FileManager.default.createDirectory(at: config, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        // Keep Vulto's ACP store separate from Desktop and CLI schemas.
+        let database = support.appendingPathComponent("opencode-sessions", isDirectory: true)
+        if persistent {
+            try FileManager.default.createDirectory(at: database, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        }
+        let permissions = #"{"*":"ask","bash":"ask","edit":"ask","read":{"*":"ask","*.env":"deny","*.env.*":"deny","*.zsh_history":"deny","*.bash_history":"deny","*fish_history":"deny"}}"#
+        var environment = [
+            "XDG_CONFIG_HOME": config.path,
+            "OPENCODE_DISABLE_PROJECT_CONFIG": "true",
+            "OPENCODE_PURE": "true",
+            "OPENCODE_DB": persistent ? database.appendingPathComponent("opencode.db").path : ":memory:",
+            "OPENCODE_PERMISSION": permissions,
+            "OPENCODE_CONFIG_CONTENT": #"{"permission":\#(permissions)}"#,
+        ]
+        if let dataHome = ProcessInfo.processInfo.environment["XDG_DATA_HOME"], dataHome.hasPrefix("/") {
+            environment["XDG_DATA_HOME"] = dataHome
+        }
+        return environment
+    }
+
+    static func searchSavedConversations(
+        redactor: SecretRedactor, receive: @MainActor (AgentLaunchConfiguration, [AgentConversation]) -> Void
+    ) async -> Bool {
+        let settings = SettingsStore.load(from: settingsURL)
+        let candidates = configuredAgents(settings).filter { $0.id != "claude-print" }
+        var incomplete = false
+        await withTaskGroup(of: (AgentLaunchConfiguration, [AgentConversation]?).self) { group in
+            for candidate in candidates {
+                group.addTask {
+                    let results = await savedConversations(for: candidate, settings: settings, redactor: redactor)
+                    return (candidate, results)
+                }
+            }
+            for await (agent, results) in group {
+                guard !Task.isCancelled else { break }
+                if let results { receive(agent, results) }
+                else { incomplete = true }
+            }
+        }
+        return incomplete
+    }
+
+    private static func savedConversations(
+        for candidate: AgentLaunchConfiguration, settings: VultoSettings, redactor: SecretRedactor
+    ) async -> [AgentConversation]? {
+        do {
+            let (process, client) = try await makeAgent(
+                candidate, cwd: home.path, settings: settings, redactor: redactor,
+                allowInstall: false, persistOpenCode: true
+            )
+            let timeout = Task {
+                do { try await Task.sleep(for: .seconds(12)) }
+                catch { return }
+                await client.stop()
+                await process.stop()
+            }
+            let results: [AgentConversation]? = await withTaskCancellationHandler {
+                do {
+                    try Task.checkCancellation()
+                    try await process.start()
+                    try await initialize(client)
+                    return try await client.listConversations()
+                } catch { return nil }
+            } onCancel: {
+                Task {
+                    await client.stop()
+                    await process.stop()
+                }
+            }
+            timeout.cancel()
+            await client.stop()
+            await process.stop()
+            return results
+        } catch ProcessTransportError.executableMissing {
+            return []
+        } catch {
+            return nil
         }
     }
 
@@ -886,10 +1077,10 @@ final class AgentSession {
             switch notification.update {
             case .agentMessageChunk(_, let text):
                 replyBuffer.append(text)
-                turns[index].reply = redactor.redact(replyBuffer)
+                scheduleStreamUpdate()
             case .agentThoughtChunk(_, let text):
                 thoughtsBuffer.append(text)
-                turns[index].thoughts = redactor.redact(thoughtsBuffer)
+                scheduleStreamUpdate()
             case .toolCall(let id, let title, let status):
                 if let tool = turns[index].tools.firstIndex(where: { $0.id == id }) {
                     turns[index].tools[tool].title = redactor.redact(title)
@@ -908,8 +1099,13 @@ final class AgentSession {
             case .userMessageChunk, .other:
                 break
             }
-        case .permission(let request):
-            if !stopping, activeTurn != nil { permissions.append(request) }
+        case .permission(let id, let request):
+            guard !stopping, id == activeTurn, !permissions.contains(where: { $0.id == request.id }) else { return }
+            permissions.append(request)
+            if yoloEnabled, chatTurn { approve(request) }
+            if let activityID, permissions.contains(request) {
+                ActivityIndicatorController.shared.apply(.request(activityID, token: activityToken(request.id), .approval))
+            }
         case .turnEnded(let id, let result):
             guard id == activeTurn else { return }
             let status: String? = switch result.stopReason {
@@ -918,9 +1114,15 @@ final class AgentSession {
             case "max_tokens": "Reply limit reached. Send a follow-up to continue."
             case "max_turn_requests": "The agent reached its tool limit."
             case "refusal": "The agent declined this request."
+            case "failed": "The agent couldn’t finish this response."
             default: nil
             }
-            finishTurn(status)
+            let outcome: ActivityState.Outcome = switch result.stopReason {
+            case "cancelled": .interrupted
+            case "end_turn", "max_tokens", "max_turn_requests", "refusal": .success
+            default: .failure(exitStatus: nil)
+            }
+            finishTurn(status, outcome: outcome)
         case .disconnected(let message):
             fail(SessionError.disconnected(message))
         }
@@ -929,19 +1131,61 @@ final class AgentSession {
     private func respond(to request: ACPPermissionRequest, with option: String?) {
         guard permissions.contains(request), !stopping, let client else { return }
         permissions.removeAll { $0.id == request.id }
+        if let activityID { ActivityIndicatorController.shared.apply(.resolve(activityID, token: activityToken(request.id))) }
+        let turn = activeTurn
         let token = generation
         Task { [weak self] in
             do {
                 if let option { try await client.respond(to: request, optionID: option) }
                 else { try await client.deny(request) }
             } catch {
-                guard let self, generation == token else { return }
+                guard let self, generation == token, activeTurn == turn else { return }
                 fail(error)
             }
         }
     }
 
-    private func finishTurn(_ status: String?) {
+    private func scheduleStreamUpdate() {
+        guard streamUpdate == nil else { return }
+        streamUpdate = Task { [weak self] in
+            do { try await Task.sleep(for: .milliseconds(48)) }
+            catch { return }
+            guard let self else { return }
+            streamUpdate = nil
+            publishStream()
+        }
+    }
+
+    private func publishStream() {
+        guard activeTurn != nil, let index = turns.indices.last else { return }
+        var turn = turns[index]
+        let reply = redactor.redact(replyBuffer)
+        let thoughts = redactor.redact(thoughtsBuffer)
+        guard turn.reply != reply || turn.thoughts != thoughts else { return }
+        turn.reply = reply
+        turn.thoughts = thoughts
+        turns[index] = turn
+    }
+
+    private var activityID: ActivityState.ID? {
+        guard chatTurn, let activityPane, let activeTurn else { return nil }
+        return ActivityState.ID(pane: activityPane, source: .chat, run: activeTurn)
+    }
+
+    private func activityToken(_ id: JSONRPCID) -> String {
+        switch id {
+        case .number(let value): "number:\(value)"
+        case .string(let value): "string:\(value)"
+        }
+    }
+
+    private func finishTurn(_ status: String?, outcome: ActivityState.Outcome) {
+        if let activityID {
+            ActivityIndicatorController.shared.finishChat(activityID, outcome: stopping ? .interrupted : outcome)
+        }
+        streamUpdate?.cancel()
+        streamUpdate = nil
+        publishStream()
         if activeTurn != nil, let index = turns.indices.last { turns[index].status = status }
         if let pending = draftReply, pending.id == activeTurn {
             draftReply = nil
@@ -949,6 +1193,7 @@ final class AgentSession {
             else { pending.continuation.resume(returning: turns.last?.reply ?? "") }
         }
         activeTurn = nil
+        chatTurn = false
         replyBuffer = ""
         thoughtsBuffer = ""
         stopping = false
@@ -962,7 +1207,7 @@ final class AgentSession {
         if isHTTP {
             releaseACP()
         } else {
-            finishTurn("Interrupted")
+            finishTurn("Interrupted", outcome: .failure(exitStatus: nil))
             releaseProcess()
         }
         connection = .failed(message)
@@ -973,7 +1218,7 @@ final class AgentSession {
         httpTurn?.cancel()
         httpTurn = nil
         releaseACP()
-        finishTurn("Interrupted")
+        finishTurn("Interrupted", outcome: .interrupted)
     }
 
     private func releaseACP() {
@@ -991,6 +1236,7 @@ final class AgentSession {
         modelNames = [:]
         modelConfigID = nil
         connectedAgent = nil
+        yoloEnabled = false
         changingModel = false
         Task {
             await previousClient?.stop()

@@ -58,10 +58,8 @@ public final class PaletteIndex: @unchecked Sendable {
         let files = names.prefix(Self.fileLimit).map { path in
             PaletteItem(id: "file:" + path, title: path, subtitle: "File", kind: .file, payload: path)
         }
-        let branches = root.flatMap {
-            try? run(["branch", "--format=%(refname:short)"], cwd: $0)
-        }?.split(separator: "\n").map { name in
-            PaletteItem(id: "branch:" + name, title: String(name), subtitle: "Branch", kind: .branch, payload: String(name))
+        let branches = root.flatMap { try? localBranches(cwd: $0) }?.map { name in
+            PaletteItem(id: "branch:" + name, title: name, subtitle: "Branch", kind: .branch, payload: name)
         } ?? []
         let recent = recentDirectories().map { directory in
             PaletteItem(id: "directory:" + directory, title: directory, subtitle: "Recent directory", kind: .directory, payload: directory)
@@ -82,6 +80,64 @@ public final class PaletteIndex: @unchecked Sendable {
             items: items,
             filesWereCapped: names.count > Self.fileLimit
         )
+    }
+
+    public func localBranches(cwd: String, bounded: Bool = false) throws -> [String] {
+        guard let git else { throw POSIXError(.ENOENT) }
+        let result = try GitProcess.run(
+            git, cwd: cwd, arguments: ["for-each-ref", "--format=%(refname:lstrip=2)", "refs/heads/"],
+            limits: bounded ? .init() : nil
+        )
+        guard result.succeeded else { throw POSIXError(.EIO) }
+        return result.output.split(separator: "\n").map(String.init)
+    }
+
+    public enum CurrentBranch: Equatable, Sendable {
+        case named(String), detached, notRepository, unavailable
+    }
+
+    public func currentBranch(cwd: String) -> CurrentBranch {
+        guard let git, let result = try? GitProcess.run(
+            git, cwd: cwd, arguments: ["symbolic-ref", "--quiet", "--short", "HEAD"], limits: .init(), ignoreRepositoryEnvironment: true
+        ) else { return .unavailable }
+        if result.exitCode == 1 && result.errors.isEmpty { return .detached }
+        if result.errors.hasPrefix("fatal: not a git repository") { return .notRepository }
+        guard result.succeeded, result.outputIsUTF8, result.output.hasSuffix("\n") else { return .unavailable }
+        let branch = String(result.output.dropLast())
+        guard !branch.isEmpty, !branch.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains)
+        else { return .unavailable }
+        return .named(branch)
+    }
+
+    /// Creates a sibling checkout at HEAD without changing the originating shell or index.
+    public func createWorktree(cwd: String, branch: String) throws -> String {
+        guard let git else { throw WorkspaceError("Git is unavailable.") }
+        func command(_ args: [String]) throws -> String {
+            let result = try GitProcess.run(git, cwd: cwd, arguments: args, ignoreRepositoryEnvironment: true)
+            guard result.succeeded else { throw WorkspaceError(result.errors.trimmingCharacters(in: .whitespacesAndNewlines)) }
+            return result.output
+        }
+        // check-ref-format --branch also accepts checkout shorthand such as @{-1}.
+        guard !branch.isEmpty, !branch.hasPrefix("-"), branch != "HEAD",
+              !branch.contains("@{") else { throw WorkspaceError("Enter a new Git branch name.") }
+        _ = try command(["check-ref-format", "refs/heads/" + branch])
+        let root = try command(["rev-parse", "--show-toplevel"])
+        let checkout = URL(fileURLWithPath: String(root.dropLast()))
+        let suffix = branch.replacingOccurrences(of: "/", with: "-")
+        let destination = checkout.deletingLastPathComponent()
+            .appendingPathComponent(checkout.lastPathComponent + "-" + suffix)
+        guard !FileManager.default.fileExists(atPath: destination.path) else {
+            throw WorkspaceError("A directory already exists at " + destination.path)
+        }
+        _ = try command(["worktree", "add", "-b", branch, "--", destination.path, "HEAD"])
+        return destination.path
+    }
+
+    private struct WorkspaceError: LocalizedError {
+        let errorDescription: String?
+        init(_ message: String) {
+            errorDescription = message.isEmpty ? "Git rejected this worktree or branch name." : message
+        }
     }
 
     public func recordDirectory(_ directory: String) {
@@ -150,7 +206,7 @@ public final class PaletteIndex: @unchecked Sendable {
         return try? JSONDecoder().decode(Value.self, from: data)
     }
 
-    private func repositoryRoot(cwd: String) -> String? {
+    public func repositoryRoot(cwd: String, bounded: Bool = false) -> String? {
         if git == nil {
             var candidate = URL(fileURLWithPath: cwd, isDirectory: true).standardizedFileURL
             while true {
@@ -162,7 +218,11 @@ public final class PaletteIndex: @unchecked Sendable {
                 candidate = parent
             }
         }
-        guard let value = try? run(["rev-parse", "--show-toplevel"], cwd: cwd) else { return nil }
+        guard let git, let result = try? GitProcess.run(
+            git, cwd: cwd, arguments: ["rev-parse", "--show-toplevel"], limits: bounded ? .init() : nil,
+            ignoreRepositoryEnvironment: bounded
+        ), result.succeeded else { return nil }
+        let value = result.output
         return value.hasSuffix("\n") ? String(value.dropLast()) : value
     }
 

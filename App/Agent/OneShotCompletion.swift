@@ -39,16 +39,10 @@ struct OneShotCompletion {
         guard let preset = preset(for: model) else { throw HTTPProviderError.invalidEndpoint }
         let provider = HTTPProvider(preset: preset, secrets: secrets)
         let body = ChatCompletionBody(model: model.wireModelID, messages: messages, stream: true)
-        let trackUsage = AgentSession.usageEnabled
-        var usage: ModelTokenUsage?
-        defer {
-            if trackUsage { AgentSession.recordUsage(model, tokens: usage) }
-        }
         for try await event in provider.complete(body: body, redactor: redactor) {
             try Task.checkCancellation()
             switch event {
             case .delta(let text): onDelta(text)
-            case .usage(let tokens): usage = tokens
             default: break
             }
         }
@@ -81,14 +75,22 @@ struct OneShotCompletion {
         )
         let client = ACPClient(transport: transport, redactor: redactor)
         let prompt = messages.map(\.content).joined(separator: "\n\n")
-        let trackUsage = AgentSession.usageEnabled
+        let span = AutocompleteTrace.modelSpan
+        let freeStart = ContinuousClock.now
+        span?.event("free-start")
+        defer { span?.event("free-finished", duration: freeStart.duration(to: .now)) }
         let result = await withTaskCancellationHandler {
             await withTaskGroup(of: String?.self) { group in
                 group.addTask {
                     do {
                         try Task.checkCancellation()
+                        var phaseStart = ContinuousClock.now
                         try await transport.start()
+                        span?.event("free-process-started", duration: phaseStart.duration(to: .now))
+                        phaseStart = .now
                         _ = try await client.initialize(clientName: Vulto.displayName, clientVersion: Vulto.version)
+                        span?.event("free-initialized", duration: phaseStart.duration(to: .now))
+                        phaseStart = .now
                         let session = try await client.newSession(cwd: directory.path)
                         let freeModels = session.modelIDs.filter {
                             $0.hasPrefix("opencode/") && HTTPProvider.isFreeOpenCodeModel($0)
@@ -98,12 +100,13 @@ struct OneShotCompletion {
                         if session.currentModelID != model {
                             _ = try await client.setModel(sessionID: session.sessionID, model: model, configID: session.modelConfigID ?? "model")
                         }
-                        if trackUsage {
-                            await AgentSession.recordUsage(.init(id: model, displayName: model, backend: .acp, agentID: "opencode", badge: .free), agentName: "OpenCode")
-                        }
+                        span?.event("free-session-model-selected", duration: phaseStart.duration(to: .now))
+                        phaseStart = .now
                         async let reply = collectPrediction(client)
                         _ = try await client.prompt(sessionID: session.sessionID, text: prompt)
-                        return await reply
+                        let prediction = await reply
+                        span?.event("free-generated", duration: phaseStart.duration(to: .now))
+                        return prediction
                     } catch { return nil }
                 }
                 group.addTask {
@@ -134,7 +137,7 @@ struct OneShotCompletion {
                     reply += delta
                     if reply.count > 256 { return nil }
                 }
-            case .permission(let request):
+            case .permission(_, let request):
                 try? await client.deny(request)
             case .turnEnded(_, let result):
                 return result.stopReason == "end_turn" ? reply.trimmingCharacters(in: .newlines) : nil

@@ -26,6 +26,13 @@ targets:
         buildPhase: resources
       - path: Resources/vulto-zshenv
         buildPhase: resources
+      - path: Resources/vulto-activity.zsh
+        buildPhase: resources
+      - path: docs/assets/icon-animations/vulto-wink.gif
+        buildPhase: resources
+      - path: Resources/Fonts
+        type: folder
+        buildPhase: resources
       - path: Resources/completion-specs
         type: folder
         buildPhase: resources
@@ -45,9 +52,11 @@ targets:
         ARCHS: arm64
         VULTO_SKIP_GHOSTTY: "0"
         GHOSTTY_SLICE: $(SRCROOT)/Vendor/GhosttyKit.xcframework/macos-arm64
+        GHOSTTY_LIBRARY: $(GHOSTTY_SLICE)/libghostty-internal.a
+        GHOSTTY_SHARE: $(SRCROOT)/Vendor/ghostty-share
         VULTO_SWIFT_FLAGS_0: '-I "$(GHOSTTY_SLICE)/Headers"'
         VULTO_SWIFT_FLAGS_1: -D VULTO_SKIP_GHOSTTY
-        VULTO_LINK_FLAGS_0: '"$(GHOSTTY_SLICE)/libghostty-internal.a" -lc++ -framework Carbon -framework Metal -framework CoreText -framework CoreGraphics -framework QuartzCore -framework IOSurface -framework IOKit'
+        VULTO_LINK_FLAGS_0: '"$(GHOSTTY_LIBRARY)" -lc++ -framework Carbon -framework Metal -framework CoreText -framework CoreGraphics -framework QuartzCore -framework IOSurface -framework IOKit'
         OTHER_SWIFT_FLAGS: $(inherited) $(VULTO_SWIFT_FLAGS_$(VULTO_SKIP_GHOSTTY))
         OTHER_LDFLAGS: $(inherited) $(VULTO_LINK_FLAGS_$(VULTO_SKIP_GHOSTTY))
         PRODUCT_BUNDLE_IDENTIFIER: sh.vulto.app
@@ -57,9 +66,11 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: Vulto
+        INFOPLIST_KEY_NSAppleEventsUsageDescription: "Vulto reads selected Finder items to insert their paths into your terminal command."
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.developer-tools
         INFOPLIST_KEY_NSHumanReadableCopyright: "Copyright © 2026 Lucas Andrade. MIT License."
         CODE_SIGN_STYLE: Automatic
+        CODE_SIGN_ENTITLEMENTS: Resources/Vulto.entitlements
         CODE_SIGN_IDENTITY: "-"
         ENABLE_HARDENED_RUNTIME: YES
         ENABLE_USER_SCRIPT_SANDBOXING: NO
@@ -69,7 +80,7 @@ targets:
         script: |
           set -eu
           if [ "$VULTO_SKIP_GHOSTTY" = 1 ]; then exit 0; fi
-          source="$SRCROOT/Vendor/ghostty-share"
+          source="$GHOSTTY_SHARE"
           destination="$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH"
           if [ ! -f "$source/terminfo/78/xterm-ghostty" ] || [ ! -d "$source/ghostty/shell-integration" ]; then
             echo "error: Run scripts/build-ghosttykit.sh to generate Ghostty resources."

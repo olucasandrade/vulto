@@ -35,7 +35,11 @@ SOFTWARE.
 
 Ghostty's `include/ghostty.h` says the C API is an internal embedder API aimed at Ghostty's own macOS app, not a stable public SDK. Vulto vendors a pinned commit anyway, and re-reads the header at that commit before calling a symbol. Mitchell Hashimoto has said GhosttyKit is not a supported package for third parties. Using it is a deliberate choice, with the pin as the compatibility boundary.
 
-`libghostty-vt` (https://lib.ghostty.org/vt/) is a separate, documented library. Vulto does not link it for the window. See [docs/GHOSTTY_EMBEDDING.md](docs/GHOSTTY_EMBEDDING.md).
+`libghostty-vt` (https://lib.ghostty.org/vt/) is a separate, documented library. Vulto does not link it for the window.
+
+## JetBrains Mono
+
+Vulto bundles the regular, semibold, and bold faces from JetBrains Mono 2.304, the version pinned by Ghostty. Copyright 2020 The JetBrains Mono Project Authors. The SIL Open Font License 1.1 is included as `Fonts/OFL.txt` in the app resources. [JetBrains Mono release](https://github.com/JetBrains/JetBrainsMono/releases/tag/v2.304)
 
 ## Fig completion specs
 
@@ -68,5 +72,5 @@ SOFTWARE.
 ## Not included
 
 - https://github.com/manaflow-ai/cmux is GPL-3.0. It is a reference for "a macOS app can host libghostty and read the Ghostty config." None of its source is in this repository. Do not copy it.
-- https://github.com/nightly-labs/OpenBot is noncommercial. [docs/PROVIDERS.md](docs/PROVIDERS.md) describes the same ideas in Vulto's words. None of its source is in this repository. Do not copy it.
+- https://github.com/nightly-labs/OpenBot is noncommercial. None of its source is in this repository. Do not copy it.
 - OpenCode, Gemini CLI, Goose, Qwen Code, Cline, and Codex are external programs Vulto may spawn. Their licenses stay with those programs. Vulto does not vendor them.

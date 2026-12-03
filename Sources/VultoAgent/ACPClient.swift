@@ -3,7 +3,7 @@ import VultoSecrets
 
 public enum ACPEvent: Sendable {
     case update(turnID: UUID, ACPSessionNotification)
-    case permission(ACPPermissionRequest)
+    case permission(turnID: UUID, ACPPermissionRequest)
     case turnEnded(turnID: UUID, result: ACPPromptResult)
     case disconnected(message: String)
 }
@@ -32,6 +32,10 @@ public actor ACPClient {
     private var permissions: [JSONRPCID: ACPPermissionRequest] = [:]
     private var writes: [JSONRPCID: FileWrite] = [:]
     private var workspaces: [String: ACPWorkspace] = [:]
+    private var capabilities: JSONValue?
+    private var loadingSessionID: String?
+    private var replay: [AgentConversationMessage] = []
+    private var replayMessageID: String?
     private var activeTurn: Turn?
     private var cancelling = false
     private var readTask: Task<Void, Never>?
@@ -58,7 +62,9 @@ public actor ACPClient {
             clientInfo: ACPImplementation(name: clientName, version: clientVersion)
         )
         let result = try await request(method: "initialize", params: params.jsonValue())
-        return try result.decode(ACPInitializeResult.self)
+        let initialized = try result.decode(ACPInitializeResult.self)
+        capabilities = initialized.agentCapabilities
+        return initialized
     }
 
     public func newSession(cwd: String) async throws -> ACPNewSessionResult {
@@ -70,6 +76,56 @@ public actor ACPClient {
         let session = try ACPMessages.newSessionResult(from: result)
         workspaces[session.sessionID] = ACPWorkspace(cwd: cwd)
         return session
+    }
+
+    public func listConversations() async throws -> [AgentConversation] {
+        guard capabilities?["loadSession"]?.bool == true,
+              capabilities?["sessionCapabilities"]?["list"]?.object != nil else { return [] }
+        var params: [String: JSONValue] = [:]
+        var seen: Set<String> = []
+        var conversations: [AgentConversation] = []
+        let timestamp = ISO8601DateFormatter()
+        let fractionalTimestamp = ISO8601DateFormatter()
+        fractionalTimestamp.formatOptions.insert(.withFractionalSeconds)
+        repeat {
+            try Task.checkCancellation()
+            let result = try await request(method: "session/list", params: .object(params))
+            for item in result["sessions"]?.array ?? [] {
+                guard let id = item["sessionId"]?.string, !id.isEmpty,
+                      let cwd = item["cwd"]?.string, cwd.hasPrefix("/") else { continue }
+                let updatedAt = item["updatedAt"]?.string.flatMap { fractionalTimestamp.date(from: $0) ?? timestamp.date(from: $0) }
+                conversations.append(AgentConversation(id: id, cwd: cwd, title: item["title"]?.string ?? "", updatedAt: updatedAt))
+            }
+            guard let cursor = result["nextCursor"]?.string, seen.insert(cursor).inserted else { break }
+            params["cursor"] = .string(cursor)
+        } while true
+        return conversations
+    }
+
+    public func loadConversation(id: String, cwd: String) async throws -> (ACPNewSessionResult, [AgentConversationMessage]) {
+        guard capabilities?["loadSession"]?.bool == true else {
+            throw ACPDecodeError.malformed("This agent does not support loading saved conversations.")
+        }
+        guard cwd.hasPrefix("/"), activeTurn == nil, loadingSessionID == nil else {
+            throw ACPDecodeError.malformed("The conversation cannot be loaded in this session.")
+        }
+        loadingSessionID = id
+        defer {
+            loadingSessionID = nil
+            replay = []
+            replayMessageID = nil
+        }
+        let result = try await request(method: "session/load", params: .object([
+            "sessionId": .string(id), "cwd": .string(cwd), "mcpServers": .array([]),
+        ]))
+        workspaces[id] = ACPWorkspace(cwd: cwd)
+        let models = ACPMessages.configOptionResult(from: result)
+        let session = ACPNewSessionResult(
+            sessionID: id, currentModelID: models.currentModelID, modelIDs: models.modelIDs,
+            modelConfigID: models.modelConfigID, modelNames: models.modelNames
+        )
+        let history = replay.map { AgentConversationMessage(role: $0.role, text: redactor.redact($0.text)) }
+        return (session, history)
     }
 
     public func setModel(sessionID: String, model: String, configID: String = "model") async throws -> ACPConfigOptionResult {
@@ -202,9 +258,18 @@ public actor ACPClient {
         }
 
         let params = message.params ?? .null
-        if message.method == "session/update", let turn = activeTurn, !cancelling,
-           let update = ACPMessages.sessionUpdate(from: params), update.sessionID == turn.sessionID {
-            eventsContinuation.yield(.update(turnID: turn.id, update))
+        if message.method == "session/update", let update = ACPMessages.sessionUpdate(from: params) {
+            if let turn = activeTurn, !cancelling, update.sessionID == turn.sessionID {
+                eventsContinuation.yield(.update(turnID: turn.id, update))
+            } else if update.sessionID == loadingSessionID {
+                switch update.update {
+                case .userMessageChunk(let text):
+                    appendReplay(text, role: .user, messageID: params["update"]?["messageId"]?.string)
+                case .agentMessageChunk(let id, let text):
+                    appendReplay(text, role: .assistant, messageID: id)
+                default: break
+                }
+            }
         }
         guard let id = message.id, let method = message.method else { return }
         switch method {
@@ -220,6 +285,17 @@ public actor ACPClient {
             try await handleFileRequest(id: id, method: method, params: params)
         default:
             try await transport.send(errorResponse(id, code: JSONRPCStandardError.methodNotFound, "Vulto does not support this method."))
+        }
+    }
+
+    private func appendReplay(_ text: String, role: AgentConversationMessage.Role, messageID: String?) {
+        guard !text.isEmpty else { return }
+        if let index = replay.indices.last, replay[index].role == role,
+           messageID == nil || replayMessageID == messageID {
+            replay[index].text.append(text)
+        } else {
+            replay.append(AgentConversationMessage(role: role, text: text))
+            replayMessageID = messageID
         }
     }
 
@@ -258,8 +334,9 @@ public actor ACPClient {
     }
 
     private func enqueuePermission(_ request: ACPPermissionRequest) {
+        guard let activeTurn else { return }
         permissions[request.id] = request
-        eventsContinuation.yield(.permission(request))
+        eventsContinuation.yield(.permission(turnID: activeTurn.id, request))
     }
 
     private func cancelPermissions(sessionID: String) async throws {

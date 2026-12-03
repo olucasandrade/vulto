@@ -1,90 +1,113 @@
-# Vulto
+<p align="center">
+  <img src="website/public/vulto-icon.png" width="112" height="112" alt="Vulto app icon">
+</p>
 
-A personal, non-commercial macOS terminal. Ghostty's look and rendering, plus the few Warp-style pieces Ghostty does not have: a built-in agent composer, prompt autocomplete, and a ⌘P quick-open palette.
+<h1 align="center">Vulto</h1>
 
-Vulto renders its terminal with Ghostty and loads your Ghostty configuration. The remaining features are tracked in the [milestone prompts](docs/milestones/).
+<p align="center">A macOS terminal built on Ghostty, with AI chat, shell autocomplete, and project search in the terminal window.</p>
 
-The app uses the Sly icon. The [icon exports](Resources/VultoIcons/) include all five Vulto designs as individual 1024 × 1024 PNGs.
+<p align="center">
+  <img src="https://img.shields.io/badge/macOS-14%2B-242424" alt="Requires macOS 14 or later">
+  <img src="https://img.shields.io/badge/Mac-Apple%20silicon%20%7C%20Intel-444444" alt="Apple silicon and Intel">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-39734d" alt="MIT license"></a>
+</p>
 
-## Status
+Vulto is an independent, non-commercial project. It reads your Ghostty configuration for fonts, colors, cursor, and keybindings. You can use the terminal without an account, zero lock-in. AI Chat connects to the agent or model provider you choose, and you can use it freely with OpenCode free models.
 
-| Piece | State |
+![Vulto running a shell on macOS](website/public/screenshots/terminal.webp)
+
+[Read the user guide on the Vulto website](https://olucasandrade.github.io/vulto/docs.html) for installation, workflows, and keyboard shortcuts.
+
+## In the terminal
+
+- **AI Chat** opens beside your shell with ⌘A. Use an installed agent, access free models through OpenCode, or bring a provider key stored in the macOS Keychain. **Open in a New Window** (⌥⌘N) moves the current chat into a dedicated window tied to its original terminal pane. Press Esc or use the chat’s minimize button to hide it. **Ask AI** brings it back.
+- **Autocomplete** suggests commands as you type. Press Tab or → to accept a suggestion and edit it before running it.
+- **Command activity** shows any foreground shell command that runs for at least two seconds. Press ⌥⌘J to open the activity view.
+- **Terminal editing** uses ⌘C to copy selected text and ⌘V to paste. Paste skips confirmation by default. Set `clipboard-paste-protection = true` in your Ghostty configuration to restore it. ⌘-click on an HTTP or HTTPS link to open it in your default browser.
+- **Quick Open** (⌘P) finds project files and folders, searches command history, runs package scripts, and opens local server links. It closes with its terminal pane or when Quick Terminal hides. Send a failed command to AI Chat with ⇧⌘A.
+- **Quick Terminal** drops down over your current app. Click outside it, press Control + backtick again, or click the minus button to hide it and keep its shells running. Focus changes and clicks on macOS popups leave it open. Use ⌘T to add a tab, ⇧⌘[ and ⇧⌘] to switch tabs, and ⌥⌘− and ⌥⌘= to resize the panel.
+
+### Search agent conversations
+
+Press **⇧⌘F** or choose **Search Agent Conversations** in Quick Open. Search by title, agent, or folder. Click a result or use the arrow keys and Return. Vulto opens supported saved conversations in the agent’s terminal interface in the original directory. If that conversation is already running in a Vulto terminal, Vulto focuses it.
+
+| Agent | Saved conversation support |
 | --- | --- |
-| `VultoCore`, `VultoAgent`, `VultoComplete`, `VultoPalette`, `VultoSecrets` | Compile. `swift test` covers JSON-RPC framing, ACP message shapes, history ranking, fuzzy match, redaction, and the HTTP request builder. |
-| `Vulto.app` | arm64 macOS app with a Ghostty terminal. ⌘A opens the agent composer from the terminal. ⇧⌘A drafts a question about the latest failed command. Right-click for tabs, windows, and splits. Drag split dividers or the upper edge of AI Chat to resize. |
-| GhosttyKit | `scripts/build-ghosttykit.sh` builds the static library and resources on arm64 from the pinned submodule. |
-| Agent | Streams OpenCode, detected Codex and Claude Code CLIs, and installed ACP agents. Local agents use their existing CLI sign-in. Free OpenCode models need no API key. AI Chat uses a tinted terminal surface with labeled prompts, selectable Markdown replies, and active work. Chat includes recent redacted terminal context, suggests commands with an insert button, and supports approved tool actions through local agents. |
-| Model picker | Searchable Ghostty-themed dropdown for models advertised by local agents and HTTP presets with a saved key. Vulto remembers the selection per directory. |
-| Quick Open | ⌘P searches actions and folders. ⌘O lists folders in the current directory and searches nested folders as you type. Browse with Right and Left, and press Return to open the selection in the active terminal. |
-| Autocomplete | One inline suggestion can appear at an empty prompt. Typed history takes priority. Close typos can be corrected directly in the prompt using commands known to zsh, bundled command syntax, and local history. Recognized failures can suggest a recovery step using the captured error locally. At an empty prompt, a contextual next action can take priority over a historical follow-up. Shell history and bundled specs complete typed commands. AI suggestions default on and can refine the first prompt using a configured HTTP model or an advertised free OpenCode model. Staged path names can inform a commit suggestion. |
-| Quick Terminal | Control + backtick slides a borderless terminal in or out at a configurable screen edge. |
-| Settings | ⌘S opens Ghostty-themed Settings for general preferences, appearance, and AI connections. Escape closes the window. |
-| Model usage | Local tracking defaults to on and can be disabled in Settings → General. |
-| Homebrew | The cask is defined. It needs the first published arm64 archive and checksum. |
-| Command blocks and AI commit drafts | Select terminal text or an agent reply and choose Attach to Agent. Failed-command prompts can attach captured output. Draft a subject from staged changes and confirm before inserting the commit command. |
+| Codex | Verified native resume from search. |
+| OpenCode | Verified native launch from search using Vulto’s local OpenCode database. |
+| Antigravity | Verified native launch from search with the saved conversation ID. |
+| Kimi Code | Verified native launch from search with the saved conversation ID. Use a version that supports `kimi acp`. |
+| Cursor Agent | Native resume is available for sessions the agent exposes through ACP. A fresh discovery process did not return the test conversation. |
+| Qwen Code | Native resume is available for sessions the agent exposes through ACP. Saved resume still needs verification with a signed-in account and a saved chat. |
+| Gemini CLI | Open Vulto chats are searchable. Gemini CLI 0.71.1 did not expose saved conversation listing through ACP. |
+| Claude Code | Open Vulto chats are searchable with the built-in chat connection. Saved history requires an ACP adapter that can list and load sessions. |
 
-## Mac quickstart
+Other ACP agents can open saved conversations in AI Chat when they support both listing and loading sessions. Chats without saved history, including direct HTTP model chats, are searchable while they’re open. An agent may ask you to sign in or trust the workspace in its own interface. The native launch checks used Codex 0.172.0, OpenCode 2.4.2, Antigravity 1.5.21, and Kimi Code 2.8.1 on macOS.
 
-Lucas's machine: M2 MacBook Air, 16 GB, macOS arm64. The app targets macOS 14 or newer, arm64 first.
+## Work on parallel tasks
+
+Turn on **Vulto → Session Sidebar** to replace the horizontal tab strip with a list of this window’s sessions and split panes. Each row shows the session name, its Git branch or directory, and whether a command or agent is running or needs approval. Click a row to return to its live shell or chat. Right-click a row and choose **New Session** to open another shell in that directory, or **Rename Session** to change its label. With the sidebar hidden, press **⌘P → Switch Session** and search by name.
+
+- **Create a worktree.** In a regular terminal window, open **⌘P → New Worktree** from a Git checkout and enter a new branch name. Vulto creates a sibling directory at the current commit and opens it in a tab. For example, branch `fix/parser` in `editor` opens in `editor-fix-parser`. Uncommitted edits stay in the original checkout. Closing the tab leaves the branch and worktree on disk.
+- **Save a layout.** Arrange your sessions and split panes, then choose **⌘P → Save Layout** and give it a name. **Open Layout** opens a separate window with those directories, pane names, split sizes, and open chat panels. Restored panes start fresh shells. Running processes, command lines, and chat transcripts belong to the original sessions.
+
+### Workspace shortcuts
+
+| Action | Default |
+| --- | --- |
+| New session | ⌘T |
+| Switch session | ⌃⌘J |
+| Previous / next session | ⇧⌘[ / ⇧⌘] |
+| Rename session | ⌃⌘R |
+| Toggle session sidebar | ⌃⌘B |
+| New worktree | ⌃⌘W |
+| Save / open layout | ⌃⌘S / ⌃⌘O |
+
+Change these bindings in **Settings → Shortcuts**. Quick Open shows your current bindings beside each action.
+
+## Install
+
+Vulto runs on **macOS 14 (Sonoma) or later**.
+
+### Download for Mac
+
+Download the DMG for your Mac from the [latest GitHub release](https://github.com/olucasandrade/vulto/releases/latest).
+
+| In Apple menu → About This Mac | Choose the DMG ending in |
+| --- | --- |
+| **Chip** shows an Apple M-series chip | `-arm64.dmg` |
+| **Processor** shows Intel | `-x86_64.dmg` |
+
+Open the DMG, drag **Vulto.app** onto **Applications**, and eject the disk image. Launch Vulto from Applications. Vulto uses ad-hoc signing, so macOS may ask you to allow the first launch in **System Settings → Privacy & Security**. Each release includes SHA-256 checksums for both downloads.
+
+### Install with Homebrew
+
+Homebrew selects the build for your Mac automatically.
+
+```sh
+brew tap olucasandrade/vulto https://github.com/olucasandrade/vulto.git
+brew install --cask olucasandrade/vulto/vulto
+```
+
+## Build from source
+
+Use an Apple silicon Mac with Xcode, XcodeGen, and Zig **0.17.0**. The bootstrap script checks the toolchain and prints setup instructions for missing tools.
 
 ```sh
 git clone --recurse-submodules https://github.com/olucasandrade/vulto.git
 cd vulto
-# If the submodule directory is empty:
-git submodule update --init --depth 1 third_party/ghostty
-
 bash scripts/bootstrap.sh
 bash scripts/build-ghosttykit.sh
 bash scripts/dev.sh
 open Vulto.xcodeproj
 ```
 
-`bootstrap.sh` prints the exact install command for anything missing (Xcode, Zig **0.17.0**, XcodeGen, optional SwiftFormat / SwiftLint / OpenCode). Ghostty v1.4.0 does not build with Zig 0.15.2. The table on https://ghostty.org/docs/install/build still says tip wants 0.15.2; `third_party/ghostty/build.zig.zon` at the pin says `minimum_zig_version = "0.17.0"`. Trust the pin.
+Choose the **Vulto** scheme and press **⌘R** to launch. To test the Swift packages on macOS or Linux, run `swift test`.
 
-Zig 0.17.0 for Apple silicon:
+## Contributing
 
-```sh
-curl -fL -o /tmp/zig.tar.xz https://ziglang.org/download/0.17.0/zig-aarch64-macos-0.17.0.tar.xz
-mkdir -p "$HOME/Developer/zig-0.17.0"
-tar -xJf /tmp/zig.tar.xz -C "$HOME/Developer/zig-0.17.0" --strip-components=1
-export PATH="$HOME/Developer/zig-0.17.0:$PATH"
-zig version   # 0.17.0
-```
+For a bug report, include your macOS version, chip, and the steps that reproduce the problem. For a feature request, describe what you were trying to do in the terminal. [Open an issue](https://github.com/olucasandrade/vulto/issues)
 
-XcodeGen: `brew install xcodegen`. There is no committed `.xcodeproj`. `scripts/dev.sh` runs `xcodegen generate` and then `xcodebuild`.
+## License and credits
 
-Packages only, from Linux or from a Mac, without the app:
-
-```sh
-swift test
-```
-
-Run `VULTO_SKIP_GHOSTTY=1 bash scripts/dev.sh` to build the placeholder window without GhosttyKit on a Mac.
-
-## Docs
-
-| Doc | What it decides |
-| --- | --- |
-| [AGENTS.md](AGENTS.md) | Rules for the next coding agent. Read this first. |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Modules, types, and the four data flows. |
-| [docs/GHOSTTY_EMBEDDING.md](docs/GHOSTTY_EMBEDDING.md) | How to build and host libghostty. |
-| [docs/ACP.md](docs/ACP.md) | Agent Client Protocol messages and `opencode acp`. |
-| [docs/PROVIDERS.md](docs/PROVIDERS.md) | Key-based HTTP presets and the model registry. |
-| [docs/AUTOCOMPLETE.md](docs/AUTOCOMPLETE.md) | History, Fig specs, ghost text. |
-| [docs/PALETTE.md](docs/PALETTE.md) | ⌘P. |
-| [docs/LANDING_PAGE.md](docs/LANDING_PAGE.md) | Release landing-page handoff. |
-| [docs/ROADMAP.md](docs/ROADMAP.md) | M0–M6. |
-| [docs/milestones/](docs/milestones/) | One paste-ready prompt per milestone. |
-
-## What Vulto is not
-
-No accounts, no cloud sync, no Warp Drive, no teams, no telemetry. No Windows or Linux build of the app. It should start fast and stay a thin window around Ghostty's renderer.
-
-## Credits
-
-- [Ghostty](https://ghostty.org) by Mitchell Hashimoto and contributors, MIT. The renderer and the config format.
-- Warp, for the product ideas Vulto is borrowing: an agent beside the terminal, completions at the prompt, a quick-open palette. Warp's code is not in this repo.
-- [OpenBot](https://openbot.run) for the shape of a local agent with free models and bring-your-own-key providers. Its source is not in this repo. See [docs/PROVIDERS.md](docs/PROVIDERS.md).
-- [Agent Client Protocol](https://agentclientprotocol.com).
-- [OpenCode](https://opencode.ai), the first agent, spawned as `opencode acp`.
-- [Fig completion specs](https://github.com/withfig/autocomplete), MIT, consumed later as data.
+Vulto is distributed under the [MIT License](LICENSE). [Ghostty](https://github.com/ghostty-org/ghostty) renders the terminal. Vulto also includes JetBrains Mono and completion data derived from Fig. Attribution and license details are in the [third-party notices](THIRD_PARTY_NOTICES.md).

@@ -3,6 +3,65 @@ import XCTest
 @testable import VultoPalette
 
 final class IndexTests: XCTestCase {
+    func testVisibleLocalServerLinksKeepScreenOrderAndEndpointDetails() {
+        let screen = """
+        Server at (http://127.0.0.1:5173/a(b)), or <https://[::1]:8443/docs?q=a%20b#start>.
+        http://LOCALHOST:80/ http://localhost
+        http://127.0.0.1:5173/other;path
+        http://127.0.0.1:5173/other;path
+        """
+        XCTAssertEqual(LocalServerLinks.extract(from: screen).map(\.absoluteString), [
+            "http://127.0.0.1:5173/a(b)", "https://[::1]:8443/docs?q=a%20b#start",
+            "http://LOCALHOST:80/", "http://127.0.0.1:5173/other;path",
+        ])
+        XCTAssertEqual(LocalServerLinks.extract(from: #"Open "http://localhost/O'Neil;""#).first?.path, "/O'Neil;")
+    }
+
+    func testRejectsMalformedAndNonLoopbackLinks() {
+        let screen = """
+        http://localhost.example.org/ http://localhost@remote.example/ http://localhoſt/
+        https://user:pass@localhost/ ftp://127.0.0.1:5000/
+        http://0.0.0.0:8080/ http://[::]:8080/ http://127.0.0.2
+        http://localhost:0/ http://localhost:65536/ http://localhost:999999999999999999999/
+        http://localhost:/ http://localhost:/path http://localhost:%3830/ http://localhost/%gg
+        http://localhost\u{0001}evil/path http://localhost\\evil.example http://
+        localhost:3000 https://example.com/http://localhost:3000
+        """
+        XCTAssertTrue(LocalServerLinks.extract(from: screen).isEmpty)
+        XCTAssertEqual(LocalServerLinks.extract(from: "http://\nlocalhost:8080").count, 0)
+    }
+
+    func testCurrentBranchFollowsTheWorkingCheckout() throws {
+        guard let git = PaletteIndex.findGit() else { throw XCTSkip("Git is required for this fixture.") }
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let root = directory.appendingPathComponent("repo")
+        let nested = root.appendingPathComponent("nested")
+        let linked = directory.appendingPathComponent("linked")
+        try FileManager.default.createDirectory(at: nested, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let index = PaletteIndex(support: directory, git: git)
+        try runGit(git, cwd: root, arguments: ["init", "-q", "-b", "feature/start"])
+        XCTAssertEqual(index.currentBranch(cwd: nested.path), .named("feature/start"))
+        try runGit(git, cwd: root, arguments: [
+            "-c", "user.name=Vulto", "-c", "user.email=qa@example.com", "-c", "commit.gpgsign=false",
+            "commit", "--allow-empty", "-qm", "fixture",
+        ])
+        XCTAssertEqual(index.currentBranch(cwd: nested.path), .named("feature/start"))
+        let created = try index.createWorktree(cwd: nested.path, branch: "qa/parallel")
+        XCTAssertEqual(index.currentBranch(cwd: created), .named("qa/parallel"))
+        XCTAssertEqual(index.currentBranch(cwd: root.path), .named("feature/start"))
+        XCTAssertThrowsError(try index.createWorktree(cwd: root.path, branch: "qa/parallel"))
+        XCTAssertThrowsError(try index.createWorktree(cwd: root.path, branch: "../outside"))
+        XCTAssertThrowsError(try index.createWorktree(cwd: directory.path, branch: "outside"))
+        try runGit(git, cwd: root, arguments: ["worktree", "add", "-qb", "linked-branch", linked.path])
+        XCTAssertEqual(index.currentBranch(cwd: linked.path), .named("linked-branch"))
+        try runGit(git, cwd: root, arguments: ["checkout", "-q", "--detach"])
+        XCTAssertEqual(index.currentBranch(cwd: nested.path), .detached)
+        XCTAssertEqual(index.currentBranch(cwd: directory.path), .notRepository)
+        XCTAssertEqual(PaletteIndex(support: directory, git: nil).currentBranch(cwd: directory.path), .unavailable)
+    }
+
     func testRepositoryFromNestedDirectoryRanksReadmeAndIgnoresFiles() throws {
         guard let git = PaletteIndex.findGit() else { throw XCTSkip("Git is required for this fixture.") }
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -48,6 +107,23 @@ final class IndexTests: XCTestCase {
         XCTAssertTrue(staged.contains("README.md"))
         XCTAssertFalse(staged.contains("never share this"))
         XCTAssertEqual(try index.stagedNames(cwd: nested.path), ["README.md"])
+
+        try runGit(git, cwd: root, arguments: ["tag", "qa"])
+        XCTAssertTrue(try index.localBranches(cwd: nested.path, bounded: true).contains("qa"))
+        try runGit(git, cwd: root, arguments: ["branch", "-D", "qa"])
+        XCTAssertFalse(try index.localBranches(cwd: nested.path, bounded: true).contains("qa"))
+    }
+
+    func testBoundedGitWaitIncludesChildExitAfterPipesClose() throws {
+        let script = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: script) }
+        try "#!/bin/sh\nexec >&- 2>&-; exec /bin/sleep 5\n".write(to: script, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: script.path)
+        let start = ContinuousClock.now
+        XCTAssertThrowsError(try GitProcess.run(
+            script, cwd: "/", arguments: [], limits: .init(timeout: .milliseconds(50))
+        )) { XCTAssertEqual(($0 as? POSIXError)?.code, .ETIMEDOUT) }
+        XCTAssertLessThan(start.duration(to: .now), .seconds(2))
     }
 
     func testFilesystemFallbackHonorsIgnoreRules() throws {

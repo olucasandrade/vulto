@@ -10,6 +10,8 @@ final class GhosttyRuntime {
 
     private(set) var app: ghostty_app_t?
     private(set) var appearance = TerminalAppearance()
+    private static let themeKey = "terminalTheme"
+    private(set) var theme = GhosttyRuntime.savedTheme()
     let surfaces = NSHashTable<GhosttyTerminalSurface>.weakObjects()
 
     static let appearanceFile = VultoPaths.applicationSupport(home: FileManager.default.homeDirectoryForCurrentUser)
@@ -25,8 +27,13 @@ final class GhosttyRuntime {
             return
         }
         defer { ghostty_config_free(config) }
-        Self.loadConfiguration(config)
-        appearance = Self.configuredAppearance(config, fallback: appearance)
+        do { try Self.loadConfiguration(config, theme: theme) }
+        catch {
+            theme = nil
+            ghostty_config_finalize(config)
+            VultoLog.error("Could not load the terminal theme", category: "surface")
+        }
+        appearance = Self.configuredAppearance(config, fallback: appearance, theme: theme)
 
         var callbacks = ghostty_runtime_config_s()
         callbacks.supports_selection_clipboard = false
@@ -125,13 +132,45 @@ final class GhosttyRuntime {
         if let app { ghostty_app_set_focus(app, active) }
     }
 
-    private static func loadConfiguration(_ config: ghostty_config_t) {
+    private static func savedTheme() -> TerminalTheme? {
+        let value = UserDefaults.standard.string(forKey: themeKey)
+        return value.flatMap(TerminalTheme.init(rawValue:))
+    }
+
+    private static func loadConfiguration(_ config: ghostty_config_t, theme: TerminalTheme?) throws {
+        // These defaults are owned by Vulto, then explicit Ghostty bindings load over them.
+        let defaults = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".conf")
+        defer { try? FileManager.default.removeItem(at: defaults) }
+        let unbind = VultoShortcut.allCases.compactMap(\.ghosttyDefaultBinding)
+            .map { "keybind = \($0)=unbind" }.joined(separator: "\n")
+        try (unbind + "\nclipboard-paste-protection = false\n").write(to: defaults, atomically: true, encoding: .utf8)
+        defaults.path.withCString { ghostty_config_load_file(config, $0) }
         ghostty_config_load_default_files(config)
         ghostty_config_load_recursive_files(config)
         if FileManager.default.fileExists(atPath: appearanceFile.path) {
             appearanceFile.path.withCString { ghostty_config_load_file(config, $0) }
         }
+        if let theme {
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".conf")
+            defer { try? FileManager.default.removeItem(at: url) }
+            try theme.ghosttyConfiguration.write(to: url, atomically: true, encoding: .utf8)
+            url.path.withCString { ghostty_config_load_file(config, $0) }
+        }
         ghostty_config_finalize(config)
+    }
+
+    func selectTheme(_ theme: TerminalTheme?) throws {
+        try reloadAppearance(theme: theme)
+        UserDefaults.standard.set(theme?.rawValue ?? "ghostty", forKey: Self.themeKey)
+    }
+
+    private func reloadAppearance(theme: TerminalTheme?) throws {
+        guard let app, let config = ghostty_config_new() else { throw AppearanceError.configUnavailable }
+        defer { ghostty_config_free(config) }
+        try Self.loadConfiguration(config, theme: theme)
+        self.theme = theme
+        appearance = Self.configuredAppearance(config, fallback: TerminalAppearance(), theme: theme)
+        ghostty_app_update_config(app, config)
     }
 
     func saveAppearance(_ text: String) throws {
@@ -160,11 +199,7 @@ final class GhosttyRuntime {
         if ghostty_config_diagnostics_count(validation) > 0 { throw AppearanceError.invalidValue }
 
         try text.write(to: Self.appearanceFile, atomically: true, encoding: .utf8)
-        guard let app, let config = ghostty_config_new() else { return }
-        defer { ghostty_config_free(config) }
-        Self.loadConfiguration(config)
-        appearance = Self.configuredAppearance(config, fallback: TerminalAppearance())
-        ghostty_app_update_config(app, config)
+        try reloadAppearance(theme: theme)
     }
 
     private enum AppearanceError: LocalizedError {
@@ -179,7 +214,9 @@ final class GhosttyRuntime {
         }
     }
 
-    static func configuredAppearance(_ config: ghostty_config_t, fallback: TerminalAppearance) -> TerminalAppearance {
+    private static func configuredAppearance(
+        _ config: ghostty_config_t, fallback: TerminalAppearance, theme: TerminalTheme?
+    ) -> TerminalAppearance {
         func color(_ key: String) -> Color? {
             var value = ghostty_config_color_s()
             guard key.withCString({ ghostty_config_get(config, &value, $0, UInt(key.utf8.count)) })
@@ -188,6 +225,7 @@ final class GhosttyRuntime {
         }
 
         var result = fallback
+        result.theme = theme
         result.foreground = color("foreground") ?? result.foreground
         result.background = color("background") ?? result.background
         var fontSize: Float = 0
@@ -213,7 +251,7 @@ final class GhosttyRuntime {
         switch action.tag {
         case GHOSTTY_ACTION_CONFIG_CHANGE:
             if let config = action.action.config_change.config {
-                view.publishAppearance(Self.configuredAppearance(config, fallback: view.terminalAppearance))
+                view.publishAppearance(Self.configuredAppearance(config, fallback: view.terminalAppearance, theme: GhosttyRuntime.shared.theme))
             }
         case GHOSTTY_ACTION_COLOR_CHANGE:
             let change = action.action.color_change
@@ -226,6 +264,16 @@ final class GhosttyRuntime {
             view.publishAppearance(appearance)
         case GHOSTTY_ACTION_PWD:
             if let path = action.action.pwd.pwd { view.workingDirectory = String(cString: path) }
+        case GHOSTTY_ACTION_OPEN_URL:
+            // Consume rejected terminal links so Ghostty cannot hand them to its fallback opener.
+            let link = action.action.open_url
+            guard let bytes = link.url,
+                  let text = String(bytes: UnsafeRawBufferPointer(start: bytes, count: Int(link.len)), encoding: .utf8),
+                  text.rangeOfCharacter(from: .controlCharacters) == nil,
+                  let url = URL(string: text), let scheme = url.scheme?.lowercased(),
+                  scheme == "http" || scheme == "https", let host = url.host, !host.isEmpty
+            else { return true }
+            _ = NSWorkspace.shared.open(url)
         case GHOSTTY_ACTION_NEW_TAB:
             DispatchQueue.main.async { [weak view] in view?.openTab?() }
         case GHOSTTY_ACTION_NEW_WINDOW:
@@ -242,7 +290,18 @@ final class GhosttyRuntime {
             DispatchQueue.main.async { [weak view] in view?.onSplit?(direction) }
         case GHOSTTY_ACTION_CLOSE_WINDOW, GHOSTTY_ACTION_CLOSE_TAB:
             let confirm = ghostty_surface_needs_confirm_quit(surface)
-            DispatchQueue.main.async { [weak view] in view?.requestWindowClose(confirm: confirm, entireTab: true) }
+            let entireWindow = action.tag == GHOSTTY_ACTION_CLOSE_WINDOW
+            DispatchQueue.main.async { [weak view] in
+                view?.requestWindowClose(confirm: confirm, entireTab: true, entireWindow: entireWindow)
+            }
+        case GHOSTTY_ACTION_PROGRESS_REPORT:
+            view.reportTerminalProgress(action.action.progress_report.state)
+        case GHOSTTY_ACTION_DESKTOP_NOTIFICATION:
+            view.reportTerminalNotification(action.action.desktop_notification)
+            return false
+        case GHOSTTY_ACTION_SHOW_CHILD_EXITED:
+            view.shellIntegrationEnded()
+            return false
         case GHOSTTY_ACTION_RING_BELL:
             NSSound.beep()
         default:

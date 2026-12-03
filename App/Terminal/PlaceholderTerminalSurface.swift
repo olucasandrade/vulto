@@ -2,10 +2,11 @@ import AppKit
 
 @MainActor
 final class PlaceholderTerminalSurface: NSView, TerminalSurface {
-    private let promptLabel = NSTextField(labelWithString: "lucas@vulto ~ %")
+    private let promptLabel = NSTextField(labelWithString: "~ %")
     private let noteLabel = NSTextField(wrappingLabelWithString: "")
 
-    var workingDirectory: String = FileManager.default.currentDirectoryPath
+    let workingDirectory: String = FileManager.default.currentDirectoryPath
+    let workingDirectoryRevision = 0
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -41,6 +42,12 @@ final class PlaceholderTerminalSurface: NSView, TerminalSurface {
 
     var isAtPrompt: Bool { false }
     var isInputEmpty: Bool { false }
+    var promptRevision: PromptRevision? { nil }
+    var hasHeldCommand: Bool { false }
+
+    func editPrompt(_ action: PromptEdit, at revision: PromptRevision) async -> PromptEditResult { .unavailable }
+
+    func visibleText() -> String? { nil }
 
     func send(_ text: String) {}
 

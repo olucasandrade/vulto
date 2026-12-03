@@ -8,6 +8,7 @@ import VultoSecrets
 @Observable
 final class CommandBlockCapture {
     private(set) var blocks: [CommandBlock] = []
+    @ObservationIgnored var onCompleted: ((CommandBlock, SecretRedactor) -> Void)?
 
     private struct Active {
         let id: UUID
@@ -34,14 +35,18 @@ final class CommandBlockCapture {
         shellLiterals.formUnion(SecretRedactor.exportedLiterals(in: command))
         let safe = includingShellSecrets(redactor)
         let block = CommandBlock(command: safe.redact(command), cwd: cwd)
-        let protectsOutput = CommandLineTokens.tokenize(command).contains { token in
-            token.split(whereSeparator: { "/|;&<>()".contains($0) }).contains {
-                SecretRedactor.isProtectedFileName(String($0))
-            }
-        }
+        let protectsOutput = Self.referencesProtectedFiles(command)
         active = Active(id: block.id, command: command, before: atPrompt, redactor: safe, protectsOutput: protectsOutput)
         blocks.insert(block, at: 0)
         if blocks.count > 24 { blocks.removeLast(blocks.count - 24) }
+    }
+
+    nonisolated static func referencesProtectedFiles(_ command: String) -> Bool {
+        CommandLineTokens.tokenize(command).contains { token in
+            token.split(whereSeparator: { "/|;&<>()=:".contains($0) }).contains {
+                SecretRedactor.isProtectedFileName(String($0))
+            }
+        }
     }
 
     func completed(status: Int?, screen: String) {
@@ -53,5 +58,6 @@ final class CommandBlockCapture {
         let marker = redacted.count > 24_000 ? "[Output shortened]\n" : ""
         blocks[index].result = CommandBlock.Result(exitStatus: status, output: marker + redacted.suffix(24_000))
         atPrompt = screen
+        onCompleted?(blocks[index], active.redactor)
     }
 }

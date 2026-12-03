@@ -4,7 +4,7 @@ import Foundation
 /// Fig's upstream specs are TypeScript (`withfig/autocomplete`, MIT) compiled to
 /// JavaScript. Vulto does not execute that TypeScript. M4 converts the parts we
 /// need (name, subcommands, options) into this JSON shape at build time.
-/// Dynamic Fig generators stay out of the hot path; see docs/AUTOCOMPLETE.md.
+/// Dynamic Fig generators stay out of the hot path.
 public struct CompletionNode: Codable, Equatable, Sendable {
     public var name: String
     public var description: String
@@ -102,6 +102,12 @@ public enum CommandLineTokens {
         scan(line).tokens
     }
 
+    public static func endsAtWordBoundary(_ input: String) -> Bool {
+        guard input.last == " " else { return false }
+        let line = scan(input)
+        return line.endsInSeparator && !line.tokens.isEmpty && !line.unclosedQuote && !line.hasOperators
+    }
+
     static func scan(_ line: String) -> Line {
         var result = Line()
         var token = ""
@@ -166,6 +172,74 @@ public enum CommandLineTokens {
         return nodes.filter { node in
             !completed.contains(node.name)
                 && (partial.isEmpty || node.name.hasPrefix(partial) || node.insert.hasPrefix(partial))
+        }
+    }
+}
+
+public struct ProjectArgument: Equatable, Sendable {
+    public enum Kind: Equatable, Sendable {
+        case directory(parent: String)
+        case branch
+        case script
+    }
+
+    public let kind: Kind
+    public let partial: String
+
+    public init(kind: Kind, partial: String) {
+        self.kind = kind
+        self.partial = partial
+    }
+
+    public static func parse(_ input: String) -> Self? {
+        let line = CommandLineTokens.scan(input)
+        guard GhostText.isSafeLine(input), !line.unclosedQuote, !line.hasOperators,
+              !input.contains(where: { $0.isWhitespace && $0 != " " })
+        else { return nil }
+        let complete = line.endsInSeparator ? line.tokens[...] : line.tokens.dropLast()
+        let token = line.partial
+        if !line.endsInSeparator, let range = line.ranges.last, input[range] != token { return nil }
+        guard !token.hasPrefix("-"), !token.hasPrefix("#"), !token.hasPrefix("="), !token.contains(where: { "$`*?[]{}()<>&|;!\\".contains($0) }) else { return nil }
+        switch Array(complete) {
+        case ["cd"]:
+            if let slash = token.lastIndex(of: "/") {
+                if token.hasPrefix("~"), !token.hasPrefix("~/") { return nil }
+                return Self(kind: .directory(parent: String(token[...slash])), partial: String(token[token.index(after: slash)...]))
+            }
+            return token.hasPrefix("~") ? nil : Self(kind: .directory(parent: ""), partial: token)
+        case ["git", "switch"]:
+            return token.hasPrefix("~") ? nil : Self(kind: .branch, partial: token)
+        case ["npm", "run"], ["pnpm", "run"], ["yarn", "run"], ["bun", "run"]:
+            return token.hasPrefix("~") ? nil : Self(kind: .script, partial: token)
+        default: return nil
+        }
+    }
+
+    public func completion(_ input: String, names: [String]) -> String? {
+        guard !partial.isEmpty else { return nil }
+        for name in names where name.utf8.starts(with: partial.utf8) && name != partial {
+            guard GhostText.isSafeLine(name), !name.hasPrefix("-"),
+                  !name.hasPrefix(".") || partial.hasPrefix(".") else { continue }
+            let remainder = String(decoding: name.utf8.dropFirst(partial.utf8.count), as: UTF8.self)
+            let escaped = remainder.reduce(into: "") { text, character in
+                if character.isWhitespace || "\\'\"$`*?[]{}()<>|;&!#~".contains(character) { text.append("\\") }
+                text.append(character)
+            }
+            return input + escaped
+        }
+        return nil
+    }
+
+    public func containsArgument(in candidate: String, names: [String]) -> Bool {
+        let tokens = CommandLineTokens.tokenize(candidate)
+        switch kind {
+        case .directory(let parent):
+            guard tokens.count == 2, tokens[0] == "cd", tokens[1].hasPrefix(parent) else { return true }
+            let tail = tokens[1].dropFirst(parent.count)
+            guard !tail.isEmpty, let name = tail.split(separator: "/").first else { return true }
+            return names.contains(String(name))
+        case .branch, .script:
+            return tokens.count < 3 || tokens[2].hasPrefix("-") || names.contains(tokens[2])
         }
     }
 }

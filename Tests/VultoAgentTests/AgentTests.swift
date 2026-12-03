@@ -116,7 +116,7 @@ final class AgentTests: XCTestCase {
         XCTAssertEqual(session.modelNames["a"], "Small")
     }
 
-    func testModelUsageParsesAndPersistsReportedTokens() throws {
+    func testSSEParsesReportedTokenCounts() {
         let events = HTTPProvider.parseSSE("""
         data: {"choices":[],"usage":{"prompt_tokens":17,"completion_tokens":3}}
         data: [DONE]
@@ -125,23 +125,6 @@ final class AgentTests: XCTestCase {
         XCTAssertEqual(events, [.usage(tokens), .done])
         let groq = #"data: {"usage":null,"x_groq":{"usage":{"prompt_tokens":17,"completion_tokens":3}}}"#
         XCTAssertEqual(HTTPProvider.parseSSE(groq), [.usage(tokens)])
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let url = directory.appendingPathComponent("usage.json")
-        let store = ModelUsageStore(url: url)
-        XCTAssertTrue(try store.snapshot().isEmpty)
-        try store.record(id: "http/a", name: "Model", tokens: tokens)
-        try store.record(id: "http/a", name: "Model")
-        try store.record(id: "acp/b", name: "Agent")
-        let snapshots = try ModelUsageStore(url: url).snapshot()
-        let model = try XCTUnwrap(snapshots.first { $0.id == "http/a" })
-        XCTAssertEqual(model.requests, 2)
-        XCTAssertEqual(model.requestsWithTokenCounts, 1)
-        XCTAssertEqual(model.inputTokens, 17)
-        XCTAssertEqual(model.outputTokens, 3)
-        XCTAssertEqual(snapshots.count, 2)
-        try store.reset()
-        XCTAssertTrue(try store.snapshot().isEmpty)
     }
 
     func testFramerSplitsChunksAndCRLF() throws {
@@ -265,11 +248,12 @@ final class AgentTests: XCTestCase {
             "threadId": .string("t1"), "turnId": .string("r1"), "command": .string("pwd"),
         ])))
         var events = client.events.makeAsyncIterator()
-        guard case .permission(let permission) = await events.next() else {
+        guard case .permission(let requestingTurn, let permission) = await events.next() else {
             XCTFail("Expected visible approval")
             await client.stop()
             return
         }
+        XCTAssertEqual(requestingTurn, id)
         XCTAssertEqual(permission.id, approval)
         try await client.deny(permission)
         let denied = await transport.nextSent()
@@ -434,9 +418,10 @@ final class AgentTests: XCTestCase {
             id: .number(22), method: "fs/write_text_file",
             params: .object(["sessionId": .string("test"), "path": .string(destination.path), "content": .string("approved")])
         ))
-        guard case .permission(let permission) = await events.next() else {
+        guard case .permission(let requestingTurn, let permission) = await events.next() else {
             return XCTFail("Expected a pending file approval")
         }
+        XCTAssertEqual(requestingTurn, turnID)
         XCTAssertEqual(permission.id, .number(22))
         XCTAssertFalse(FileManager.default.fileExists(atPath: destination.path))
         try await client.respond(to: permission, optionID: "once")

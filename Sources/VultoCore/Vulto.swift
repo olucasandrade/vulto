@@ -48,8 +48,8 @@ public struct VultoSettings: Codable, Equatable, Sendable {
     public var customAgents: [AgentLaunchConfiguration]
     public var agentPriority: [String]
     public var httpProviderPriority: [String]
-    public var modelUsageEnabled: Bool
     public var quickTerminalEdge: QuickTerminalEdge
+    public var showCommandActivity: Bool
 
     public var orderedAgents: [AgentLaunchConfiguration] {
         AgentLaunchConfiguration.prioritized(customAgents, order: agentPriority)
@@ -66,8 +66,8 @@ public struct VultoSettings: Codable, Equatable, Sendable {
         customAgents: [AgentLaunchConfiguration] = [],
         agentPriority: [String] = [],
         httpProviderPriority: [String] = [],
-        modelUsageEnabled: Bool = true,
-        quickTerminalEdge: QuickTerminalEdge = .top
+        quickTerminalEdge: QuickTerminalEdge = .top,
+        showCommandActivity: Bool = true
     ) {
         self.appearanceFollowsGhostty = appearanceFollowsGhostty
         self.agentPanelVisible = agentPanelVisible
@@ -79,14 +79,14 @@ public struct VultoSettings: Codable, Equatable, Sendable {
         self.customAgents = customAgents
         self.agentPriority = agentPriority
         self.httpProviderPriority = httpProviderPriority
-        self.modelUsageEnabled = modelUsageEnabled
         self.quickTerminalEdge = quickTerminalEdge
+        self.showCommandActivity = showCommandActivity
     }
 
     private enum CodingKeys: String, CodingKey {
         case appearanceFollowsGhostty, agentPanelVisible, autocompleteEnabled, aiAutocompleteEnabled
         case customHTTPBaseURL, customHTTPModel, openCodeExecutable
-        case customAgents, agentPriority, httpProviderPriority, modelUsageEnabled, quickTerminalEdge
+        case customAgents, agentPriority, httpProviderPriority, quickTerminalEdge, showCommandActivity
     }
 
     public init(from decoder: any Decoder) throws {
@@ -102,8 +102,8 @@ public struct VultoSettings: Codable, Equatable, Sendable {
             customAgents: try values.decodeIfPresent([AgentLaunchConfiguration].self, forKey: .customAgents) ?? [],
             agentPriority: try values.decodeIfPresent([String].self, forKey: .agentPriority) ?? [],
             httpProviderPriority: try values.decodeIfPresent([String].self, forKey: .httpProviderPriority) ?? [],
-            modelUsageEnabled: try values.decodeIfPresent(Bool.self, forKey: .modelUsageEnabled) ?? true,
-            quickTerminalEdge: (try? values.decode(QuickTerminalEdge.self, forKey: .quickTerminalEdge)) ?? .top
+            quickTerminalEdge: (try? values.decode(QuickTerminalEdge.self, forKey: .quickTerminalEdge)) ?? .top,
+            showCommandActivity: try values.decodeIfPresent(Bool.self, forKey: .showCommandActivity) ?? true
         )
     }
 }

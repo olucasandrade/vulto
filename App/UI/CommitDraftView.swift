@@ -43,10 +43,11 @@ struct CommitDraftView: View {
                     Button(confirmInsertion ? "Confirm Insertion" : "Review Insertion") {
                         if confirmInsertion { insertCommand() } else { confirmInsertion = true }
                     }
-                        .keyboardShortcut(.defaultAction)
+                        .vultoShortcut(.confirmDialog)
                         .disabled(subject.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 } else if error != nil {
                     Button("Try Again") { generationID = UUID() }
+                        .vultoShortcut(.retryCommit)
                 }
             }
         }

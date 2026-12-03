@@ -11,6 +11,19 @@ public struct CommandBlock: Equatable, Identifiable, Sendable {
         public let exitStatus: Int?
         public let output: String
 
+        public var wasInterrupted: Bool {
+            // Shells report these common interruption and termination signals as 128 plus the signal number.
+            switch exitStatus {
+            case 129, 130, 131, 137, 143: true
+            default: false
+            }
+        }
+
+        public var isFailure: Bool {
+            guard let exitStatus else { return false }
+            return exitStatus != 0 && !wasInterrupted
+        }
+
         public init(exitStatus: Int?, output: String) {
             self.exitStatus = exitStatus
             self.output = output

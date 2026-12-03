@@ -27,19 +27,34 @@ public struct HistoryCommand: Equatable, Sendable {
 
 public enum HistoryParser {
     public static func parseZsh(_ text: String) -> [HistoryCommand] {
-        parseLineOriented(text, source: .zsh) { line in
-            guard line.hasPrefix(": ") else {
-                return (nil, line)
+        var commands: [HistoryCommand] = []
+        var continued = ""
+        for physicalLine in text.split(separator: "\n", omittingEmptySubsequences: false) {
+            if physicalLine.hasSuffix("\\") {
+                continued += physicalLine.dropLast() + "\n"
+                continue
             }
-            guard let separator = line.firstIndex(of: ";") else {
-                return (nil, line)
+            var command = continued + physicalLine
+            continued = ""
+            if command.last == " ", command.reversed().first(where: { $0 != " " }) == "\\" {
+                // Zsh adds a space so the last backslash won't be read as a continuation.
+                command.removeLast()
             }
-            let meta = line[line.index(line.startIndex, offsetBy: 2)..<separator]
-            let command = String(line[line.index(after: separator)...])
-            let stamp = meta.split(separator: ":").first.flatMap { Double($0) }
-            let date = stamp.map { Date(timeIntervalSince1970: $0) }
-            return (date, command)
+            var timestamp: Date?
+            if command.hasPrefix("\\:") {
+                command.removeFirst()
+            } else if command.hasPrefix(": "), let end = command.firstIndex(of: ";") {
+                let fields = command[command.index(command.startIndex, offsetBy: 2)..<end].split(separator: ":")
+                if fields.count == 2, let stamp = Double(fields[0]), stamp.isFinite, Int(fields[1]) != nil {
+                    command = String(command[command.index(after: end)...])
+                    if stamp > 0 { timestamp = Date(timeIntervalSince1970: stamp) }
+                }
+            }
+            if !command.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                commands.append(.init(command: command, timestamp: timestamp, cwd: nil, source: .zsh))
+            }
         }
+        return commands
     }
 
     public static func parseZsh(_ bytes: Data) -> [HistoryCommand] {
@@ -66,7 +81,7 @@ public enum HistoryParser {
         var pendingDate: Date?
         for raw in text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline) {
             let line = String(raw)
-            if line.hasPrefix("#"), let stamp = Double(line.dropFirst()), stamp > 1_000_000_000 {
+            if line.hasPrefix("#"), let stamp = Double(line.dropFirst()), stamp.isFinite, stamp > 1_000_000_000 {
                 pendingDate = Date(timeIntervalSince1970: stamp)
                 continue
             }
@@ -81,6 +96,10 @@ public enum HistoryParser {
     }
 
     public static func parseFish(_ text: String) -> [HistoryCommand] {
+        parseFish(text, forRecall: false)
+    }
+
+    static func parseFish(_ text: String, forRecall: Bool) -> [HistoryCommand] {
         var commands: [HistoryCommand] = []
         var command: String?
         var timestamp: Date?
@@ -97,13 +116,15 @@ public enum HistoryParser {
             let line = String(raw)
             if line.hasPrefix("- cmd:") {
                 flush()
-                command = String(line.dropFirst("- cmd:".count)).trimmingCharacters(in: .whitespaces)
+                let contents = line.dropFirst("- cmd:".count)
+                command = decodeFish(contents.dropFirst(contents.first == " " ? 1 : 0))
             } else if line.trimmingCharacters(in: .whitespaces).hasPrefix("when:") {
                 let value = line.split(separator: ":", maxSplits: 1).last.map { $0.trimmingCharacters(in: .whitespaces) }
-                if let value, let stamp = Double(value) {
+                if let value, let stamp = Double(value), stamp.isFinite {
                     timestamp = Date(timeIntervalSince1970: stamp)
                 }
-            } else if line.trimmingCharacters(in: .whitespaces).hasPrefix("- "), command != nil, cwd == nil {
+            } else if !forRecall, line.trimmingCharacters(in: .whitespaces).hasPrefix("- "), command != nil, cwd == nil {
+                // Older autocomplete callers use required paths as a proximity hint.
                 let path = line.trimmingCharacters(in: .whitespaces).dropFirst(2)
                 if path.hasPrefix("/") {
                     cwd = String(path)
@@ -114,6 +135,51 @@ public enum HistoryParser {
         return commands
     }
 
+    private static func decodeFish(_ contents: Substring) -> String? {
+        var output = ""
+        var characters = contents.makeIterator()
+        while let next = characters.next() {
+            if next != "\\" { output.append(next) }
+            else if let escaped = characters.next(), escaped == "n" || escaped == "\\" {
+                output.append(escaped == "n" ? "\n" : "\\")
+            } else {
+                return nil
+            }
+        }
+        return output
+    }
+
+    static func parseBashForRecall(_ text: String, truncated: Bool) -> [HistoryCommand] {
+        var records: [HistoryCommand] = []
+        var timestamp: Date?
+        var datedLines: [String] = []
+        let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
+        func flush() {
+            if let timestamp, datedLines.count == 1, let command = datedLines.first, !command.hasSuffix("\\") {
+                records.append(.init(command: command, timestamp: timestamp, cwd: nil, source: .bash))
+            }
+            datedLines.removeAll(keepingCapacity: true)
+        }
+        var continuation = false
+        for line in lines.dropLast(text.hasSuffix("\n") ? 1 : 0) {
+            if line.hasPrefix("#"), let stamp = Double(line.dropFirst()), stamp.isFinite, stamp > 1_000_000_000 {
+                if truncated && timestamp == nil { records.removeAll() }
+                flush()
+                timestamp = Date(timeIntervalSince1970: stamp)
+            } else if timestamp != nil, datedLines.count < 2 {
+                datedLines.append(String(line))
+            } else if timestamp == nil {
+                let continues = line.hasSuffix("\\")
+                if !line.isEmpty, !continues, !continuation {
+                    records.append(.init(command: String(line), timestamp: nil, cwd: nil, source: .bash))
+                }
+                continuation = continues
+            }
+        }
+        flush()
+        return records
+    }
+
     public static func defaultFiles(home: URL) -> [(source: HistorySource, url: URL)] {
         [
             (.zsh, home.appendingPathComponent(".zsh_history")),
@@ -122,26 +188,6 @@ public enum HistoryParser {
         ]
     }
 
-    private static func parseLineOriented(
-        _ text: String,
-        source: HistorySource,
-        split: (String) -> (Date?, String)
-    ) -> [HistoryCommand] {
-        var commands: [HistoryCommand] = []
-        for raw in text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline) {
-            let line = String(raw)
-            if line.isEmpty {
-                continue
-            }
-            let (date, command) = split(line)
-            let trimmed = command.trimmingCharacters(in: .whitespaces)
-            if trimmed.isEmpty {
-                continue
-            }
-            commands.append(HistoryCommand(command: trimmed, timestamp: date, cwd: nil, source: source))
-        }
-        return commands
-    }
 }
 
 public struct RankedCommand: Equatable, Sendable {

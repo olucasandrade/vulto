@@ -5,34 +5,54 @@ import GhosttyKit
 import QuartzCore
 import VultoAgent
 import VultoCore
+import VultoSecrets
 
 @MainActor
 final class GhosttyTerminalSurface: NSView, TerminalSurface, @MainActor NSTextInputClient {
     private(set) var surface: ghostty_surface_t?
+    var focusOnAttach = true
     var initialDirectory: String?
+    var initialCommand: String?
+    var isRunningCommand: Bool { surface.map { !ghostty_surface_process_exited($0) } ?? false }
     var onFocus: (() -> Void)?
     var onSplit: ((PaneDirection) -> Void)?
     var onClosePane: (() -> Bool)?
+    var onCloseTab: (() -> Bool)?
     var onTerminalActions: ((String?, CGPoint) -> Void)?
-    var workingDirectory = FileManager.default.homeDirectoryForCurrentUser.path
+    var workingDirectory = FileManager.default.homeDirectoryForCurrentUser.path {
+        didSet {
+            if workingDirectory != oldValue { workingDirectoryRevision += 1 }
+        }
+    }
+    private(set) var workingDirectoryRevision = 0
     var openWindow: (() -> Void)?
     var openTab: (() -> Void)?
     var onWindowAttached: ((NSWindow) -> Void)?
+    var onPaneClosed: (() -> Void)?
     var onPrompt: ((String) -> Void)?
     var onScreenAtPrompt: ((String) -> Void)?
     var onCommandStart: ((String, String) -> Void)?
     var onCommandFinish: ((Int?, String) -> Void)?
+    var activityPane: UUID?
+    private var activityID: ActivityState.ID?
+    private var foregroundAgent: ActivityState.TerminalAgent?
+    private var terminalAgentActivity = TerminalAgentActivity()
     private var promptDetector: PromptDetector?
     private var blockFlush: Task<Void, Never>?
-    private var pendingBlockEnd: Int?
+    private var pendingBlockEnd: (status: Int?, command: UUID)?
+    private var blockCommandID: UUID?
     private let autocomplete = TerminalAutocomplete()
     private var terminalFocused = false
     private(set) var terminalAppearance = GhosttyRuntime.shared.appearance
     var onConfirmation: ((String, @escaping (Bool) -> Void) -> Void)?
     var onAppearance: ((TerminalAppearance) -> Void)?
-    var nextCommandContext: ((String) -> (last: CommandBlock?, inGitRepository: Bool))? {
-        get { autocomplete.nextCommandContext }
-        set { autocomplete.nextCommandContext = newValue }
+    var lastCommand: ((String) -> CommandBlock?)? {
+        get { autocomplete.lastCommand }
+        set { autocomplete.lastCommand = newValue }
+    }
+
+    func observeCompletion(_ block: CommandBlock, redactor: SecretRedactor) {
+        autocomplete.observe(block, redactor: redactor)
     }
 
     var modelCompletion: ((String, String) async -> String?)? {
@@ -41,11 +61,20 @@ final class GhosttyTerminalSurface: NSView, TerminalSurface, @MainActor NSTextIn
     }
     var isAtPrompt: Bool { promptDetector?.isAtPrompt == true }
     var isInputEmpty: Bool { promptDetector?.isInputEmpty == true }
+    var promptRevision: PromptRevision? { hasMarkedText() ? nil : promptDetector?.promptRevision }
+    var hasHeldCommand: Bool { promptDetector?.hasHeldCommand == true }
+
+    func editPrompt(_ action: PromptEdit, at revision: PromptRevision) async -> PromptEditResult {
+        guard !hasMarkedText(), let promptDetector else { return .unavailable }
+        return await promptDetector.editPrompt(action, at: revision)
+    }
+
+    func visibleText() -> String? { surface == nil ? nil : readScreen(viewport: true) }
 
     private var marked = ""
     private var markedSelection = NSRange(location: NSNotFound, length: 0)
     private var keyText: String?
-    private var pendingCompletionClick: (event: NSEvent, suggestion: TerminalAutocomplete.Suggestion)?
+    private var pendingPromptClick: NSEvent?
 
     override var acceptsFirstResponder: Bool { true }
     override var isFlipped: Bool { true }
@@ -77,7 +106,7 @@ final class GhosttyTerminalSurface: NSView, TerminalSurface, @MainActor NSTextIn
             self, selector: #selector(settingsChanged(_:)), name: .vultoSettingsChanged, object: nil
         )
         updateGeometry()
-        focus()
+        if focusOnAttach { focus() }
         updateFocus()
     }
 
@@ -109,18 +138,6 @@ final class GhosttyTerminalSurface: NSView, TerminalSurface, @MainActor NSTextIn
         if !focused { autocomplete.invalidate() }
         if let surface { ghostty_surface_set_focus(surface, focused) }
         if focused { refreshCompletion() }
-    }
-
-    private func acceptCompletion() -> Bool {
-        guard terminalFocused, isAtPrompt, !hasMarkedText(), let promptDetector,
-              let suggestion = autocomplete.matchingSuggestion(input: promptDetector.input, visibleSuffix: promptDetector.visibleSuffix)
-        else { return false }
-        if suggestion.replacesInput, !promptDetector.replaceInput(with: suggestion) { return false }
-        autocomplete.invalidate()
-        promptDetector.inputMayHaveChanged()
-        if !suggestion.replacesInput { send(suggestion.suffix) }
-        focus()
-        return true
     }
 
     func publishAppearance(_ appearance: TerminalAppearance) {
@@ -188,19 +205,23 @@ final class GhosttyTerminalSurface: NSView, TerminalSurface, @MainActor NSTextIn
     func destroySurface() {
         guard let surface else { return }
         self.surface = nil
+        pendingPromptClick = nil
         blockFlush?.cancel()
         pendingBlockEnd = nil
-        autocomplete.invalidate()
+        blockCommandID = nil
+        shellIntegrationEnded()
+        autocomplete.close()
         ghostty_surface_free(surface)
         promptDetector?.stop()
         promptDetector = nil
         GhosttyRuntime.shared.surfaces.remove(self)
     }
 
-    func requestWindowClose(confirm needsConfirmation: Bool, entireTab: Bool = false) {
+    func requestWindowClose(confirm needsConfirmation: Bool, entireTab: Bool = false, entireWindow: Bool = false) {
         let close = { [weak self] in
             guard let self else { return }
-            if entireTab || onClosePane?() != true { window?.close() }
+            if !entireWindow, (entireTab ? onCloseTab : onClosePane)?() == true { return }
+            window?.close()
         }
         if needsConfirmation {
             requestConfirmation("Close the terminal and stop its process?") { approved in
@@ -226,20 +247,28 @@ final class GhosttyTerminalSurface: NSView, TerminalSurface, @MainActor NSTextIn
         config.scale_factor = scale
         config.context = initialDirectory == nil ? GHOSTTY_SURFACE_CONTEXT_WINDOW : GHOSTTY_SURFACE_CONTEXT_SPLIT
         func makeSurface() -> ghostty_surface_t? {
-            guard let initialDirectory else { return ghostty_surface_new(app, &config) }
+            func create() -> ghostty_surface_t? {
+                guard let initialCommand else { return ghostty_surface_new(app, &config) }
+                return initialCommand.withCString {
+                    config.command = $0
+                    return ghostty_surface_new(app, &config)
+                }
+            }
+            guard let initialDirectory else { return create() }
             workingDirectory = initialDirectory
             return initialDirectory.withCString {
                 config.working_directory = $0
-                return ghostty_surface_new(app, &config)
+                return create()
             }
         }
         if let detector = PromptDetector() {
             autocomplete.onChange = { [weak detector] suggestion in detector?.show(suggestion) }
+            autocomplete.traceSpan = { [weak detector] in detector?.traceSpan }
             autocomplete.prepare()
             detector.onPrompt = { [weak self] cwd in
                 guard let self else { return }
                 workingDirectory = cwd
-                autocomplete.promptStarted()
+                autocomplete.promptStarted(cwd: cwd)
                 onPrompt?(cwd)
                 if let onScreenAtPrompt { onScreenAtPrompt(readScreen()) }
                 refreshCompletion()
@@ -247,10 +276,24 @@ final class GhosttyTerminalSurface: NSView, TerminalSurface, @MainActor NSTextIn
             detector.onCommand = { [weak self] command in
                 guard let self else { return }
                 flushBlock()
+                blockCommandID = UUID()
+                if let activityPane, let blockCommandID {
+                    let id = ActivityState.ID(pane: activityPane, source: .terminal, run: blockCommandID)
+                    activityID = id
+                    foregroundAgent = .init(command: command)
+                    ActivityIndicatorController.shared.apply(.start(id, terminalAgent: foregroundAgent))
+                }
                 autocomplete.commandStarted()
                 onCommandStart?(command, workingDirectory)
             }
             detector.onCommandEnd = { [weak self] in self?.commandFinished(status: $0) }
+            detector.onActivityRequest = { [weak self] token, waiting in
+                guard let id = self?.activityID else { return }
+                let event: ActivityState.Event = waiting
+                    ? .request(id, token: token.uuidString, .reply)
+                    : .resolve(id, token: token.uuidString)
+                ActivityIndicatorController.shared.apply(event)
+            }
             detector.onCommands = { [weak self] in self?.autocomplete.shellCommands = $0 }
             detector.onInput = { [weak self] in self?.refreshCompletion() }
             promptDetector = detector
@@ -290,8 +333,58 @@ final class GhosttyTerminalSurface: NSView, TerminalSurface, @MainActor NSTextIn
         publishAppearance(terminalAppearance)
     }
 
-    private func commandFinished(status: Int) {
-        pendingBlockEnd = status
+    func reportTerminalProgress(_ state: ghostty_action_progress_report_state_e) {
+        switch state {
+        case GHOSTTY_PROGRESS_STATE_SET, GHOSTTY_PROGRESS_STATE_INDETERMINATE:
+            reportTerminalAgent(.working)
+        case GHOSTTY_PROGRESS_STATE_REMOVE:
+            reportTerminalAgent(.clearProgress)
+        case GHOSTTY_PROGRESS_STATE_ERROR:
+            reportTerminalAgent(.failed)
+        default:
+            break
+        }
+    }
+
+    func reportTerminalNotification(_ value: ghostty_action_desktop_notification_s) {
+        guard foregroundAgent == .kimi else { return }
+        if let signal = [value.title, value.body].compactMap({ pointer in
+            pointer.flatMap { TerminalAgentActivity.Signal(kimiNotification: String(cString: $0)) }
+        }).first {
+            reportTerminalAgent(signal)
+        }
+    }
+
+    private func reportTerminalAgent(_ signal: TerminalAgentActivity.Signal) {
+        guard let activityPane, foregroundAgent == .kimi else { return }
+        for event in terminalAgentActivity.receive(signal, pane: activityPane, agent: .kimi) {
+            ActivityIndicatorController.shared.apply(event)
+        }
+    }
+
+    private func clearTerminalAgent() {
+        for event in terminalAgentActivity.close() {
+            ActivityIndicatorController.shared.apply(event)
+        }
+        foregroundAgent = nil
+    }
+
+    func shellIntegrationEnded() {
+        clearTerminalAgent()
+        if let activityID {
+            ActivityIndicatorController.shared.apply(.remove(activityID))
+            self.activityID = nil
+        }
+    }
+
+    private func commandFinished(status: Int?) {
+        clearTerminalAgent()
+        if let activityID {
+            ActivityIndicatorController.shared.apply(.finish(activityID, ActivityState.Outcome(shellStatus: status)))
+            self.activityID = nil
+        }
+        guard let blockCommandID else { return }
+        pendingBlockEnd = (status, blockCommandID)
         blockFlush?.cancel()
         blockFlush = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(25))
@@ -302,20 +395,23 @@ final class GhosttyTerminalSurface: NSView, TerminalSurface, @MainActor NSTextIn
     private func flushBlock() {
         guard let end = pendingBlockEnd else { return }
         pendingBlockEnd = nil
+        guard end.command == blockCommandID else { return }
+        blockCommandID = nil
         guard let onCommandFinish else { return }
         var screen = readScreen().trimmingCharacters(in: .newlines)
         if isAtPrompt, let lastLine = screen.lastIndex(of: "\n") {
             screen = String(screen[..<lastLine])
         }
-        onCommandFinish(end, screen)
+        onCommandFinish(end.status, screen)
         refreshCompletion()
     }
 
-    private func readScreen() -> String {
+    private func readScreen(viewport: Bool = false) -> String {
         guard let surface else { return "" }
+        let tag = viewport ? GHOSTTY_POINT_VIEWPORT : GHOSTTY_POINT_SCREEN
         let selection = ghostty_selection_s(
-            top_left: ghostty_point_s(tag: GHOSTTY_POINT_SCREEN, coord: GHOSTTY_POINT_COORD_TOP_LEFT, x: 0, y: 0),
-            bottom_right: ghostty_point_s(tag: GHOSTTY_POINT_SCREEN, coord: GHOSTTY_POINT_COORD_BOTTOM_RIGHT, x: 0, y: 0),
+            top_left: ghostty_point_s(tag: tag, coord: GHOSTTY_POINT_COORD_TOP_LEFT, x: 0, y: 0),
+            bottom_right: ghostty_point_s(tag: tag, coord: GHOSTTY_POINT_COORD_BOTTOM_RIGHT, x: 0, y: 0),
             rectangle: false
         )
         var value = ghostty_text_s()
@@ -326,8 +422,8 @@ final class GhosttyTerminalSurface: NSView, TerminalSurface, @MainActor NSTextIn
 
     private func refreshCompletion() {
         let input = terminalFocused && isAtPrompt && pendingBlockEnd == nil && !hasMarkedText()
-            ? promptDetector?.input : nil
-        autocomplete.update(input, cwd: workingDirectory)
+            ? promptDetector?.autocompleteInput : nil
+        autocomplete.update(input, cwd: workingDirectory, ownedSuffix: promptDetector?.visibleSuffix)
     }
 
     private func updateFocus() {
@@ -347,31 +443,95 @@ final class GhosttyTerminalSurface: NSView, TerminalSurface, @MainActor NSTextIn
         refreshCompletion()
     }
 
-    @objc private func windowWillClose(_ notification: Notification) { destroySurface() }
+    @objc private func windowWillClose(_ notification: Notification) {
+        onPaneClosed?()
+        destroySurface()
+    }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        guard event.type == .keyDown, window?.firstResponder === self,
-              let surface
-        else { return false }
+        guard event.type == .keyDown, window?.firstResponder === self else { return false }
+        guard let surface, hasKeyBinding(event, surface: surface) else { return false }
+        sendKeyDown(event, to: surface)
+        return true
+    }
+
+    func hasConfiguredKeyBinding(_ event: NSEvent) -> Bool {
+        guard let surface else { return false }
+        return hasKeyBinding(event, surface: surface)
+    }
+
+    private func hasKeyBinding(_ event: NSEvent, surface: ghostty_surface_t) -> Bool {
         var key = makeKey(event, action: GHOSTTY_ACTION_PRESS, translated: event.modifierFlags)
         var flags = ghostty_binding_flags_e(rawValue: 0)
-        let isBinding = (event.characters ?? "").withCString {
+        return (event.characters ?? "").withCString {
             key.text = $0
             return ghostty_surface_key_is_binding(surface, key, &flags)
         }
-        guard isBinding else { return false }
-        keyDown(with: event)
-        return true
+    }
+
+    func requestShortcutClose() {
+        guard let surface else { return }
+        requestWindowClose(confirm: ghostty_surface_needs_confirm_quit(surface))
     }
 
     override func keyDown(with event: NSEvent) {
         guard let surface else { return }
-        let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
-        let accepts = modifiers.isEmpty && (event.keyCode == 48 || event.keyCode == 124)
-            || modifiers == .control && (event.charactersIgnoringModifiers?.lowercased() == "f" || event.characters == "\u{06}")
-        if accepts, acceptCompletion() { return }
-        if event.keyCode == 53 { autocomplete.dismiss() }
-        else { autocomplete.invalidate() }
+        sendKeyDown(event, to: surface)
+    }
+
+    @IBAction func copy(_ sender: Any?) {
+        performClipboardAction("copy_to_clipboard")
+    }
+
+    @IBAction func paste(_ sender: Any?) {
+        autocomplete.invalidate()
+        promptDetector?.inputMayHaveChanged()
+        performClipboardAction("paste_from_clipboard")
+    }
+
+    private func performClipboardAction(_ action: String) {
+        guard let surface else { return }
+        _ = action.withCString { ghostty_surface_binding_action(surface, $0, UInt(action.utf8.count)) }
+    }
+
+    func handleClipboardShortcut(_ event: NSEvent) -> Bool {
+        let shortcuts = ShortcutSettings.shared
+        switch shortcuts.matching(in: .terminal, event) {
+        case .copyTerminal:
+            if !event.isARepeat { copy(nil) }
+        case .pasteTerminal:
+            if !event.isARepeat { paste(nil) }
+        default:
+            // AppKit's standard Edit shortcuts still apply to text fields outside the terminal.
+            let defaults = VultoShortcut.copyTerminal.defaults + VultoShortcut.pasteTerminal.defaults
+            return defaults.contains { $0.matches(event) } && !hasConfiguredKeyBinding(event)
+        }
+        return true
+    }
+
+    func handleCompletionShortcut(_ event: NSEvent) -> Bool {
+        let shortcuts = ShortcutSettings.shared
+        guard let action = shortcuts.matching(in: .terminal, event), let surface,
+              !hasMarkedText(), !hasKeyBinding(event, surface: surface)
+        else { return false }
+        if action == .dismissCompletion {
+            let hadSuggestion = autocomplete.suggestion != nil
+            if !event.isARepeat { autocomplete.dismiss() }
+            // Keep Escape available to ZLE when it is also the user's dismiss key.
+            return hadSuggestion && event.keyCode != 53
+        }
+        guard let promptDetector else { return false }
+        if action == .acceptCompletion {
+            return promptDetector.acceptSuggestion(word: false)
+        }
+        if action == .acceptWord {
+            return promptDetector.acceptSuggestion(word: true)
+        }
+        return false
+    }
+
+    private func sendKeyDown(_ event: NSEvent, to surface: ghostty_surface_t) {
+        autocomplete.cancelWork()
         if event.keyCode == 36 || event.keyCode == 76 {
             promptDetector?.commandStarted()
         } else {
@@ -522,75 +682,80 @@ final class GhosttyTerminalSurface: NSView, TerminalSurface, @MainActor NSTextIn
         if let surface { ghostty_surface_mouse_pos(surface, -1, -1, Self.mods(event.modifierFlags)) }
     }
     override func mouseDragged(with event: NSEvent) {
-        if let click = pendingCompletionClick {
-            pendingCompletionClick = nil
-            mouseButton(click.event, GHOSTTY_MOUSE_PRESS, GHOSTTY_MOUSE_LEFT)
-        }
+        forwardPendingMouseDown()
         mousePosition(event)
     }
     override func rightMouseDragged(with event: NSEvent) { mousePosition(event) }
     override func otherMouseDragged(with event: NSEvent) { mousePosition(event) }
+
     override func mouseDown(with event: NSEvent) {
         focus()
-        let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
-        if event.clickCount == 1, modifiers.isEmpty, let suggestion = completion(at: event.locationInWindow) {
-            pendingCompletionClick = (event, suggestion)
+        forwardPendingMouseDown()
+        if safePromptClickLocation(for: event) != nil {
+            pendingPromptClick = event
             return
         }
         mouseButton(event, GHOSTTY_MOUSE_PRESS, GHOSTTY_MOUSE_LEFT)
     }
 
     override func mouseUp(with event: NSEvent) {
-        if let click = pendingCompletionClick {
-            pendingCompletionClick = nil
-            if completion(at: event.locationInWindow) == click.suggestion, acceptCompletion() { return }
-            mouseButton(click.event, GHOSTTY_MOUSE_PRESS, GHOSTTY_MOUSE_LEFT)
+        if let down = pendingPromptClick, let caret = safePromptClickLocation(for: event) {
+            pendingPromptClick = nil
+            // Ghostty can emit Right Arrow for cells beyond the zsh buffer, where an autosuggestion widget accepts it.
+            mouseButton(down, GHOSTTY_MOUSE_PRESS, GHOSTTY_MOUSE_LEFT, at: caret)
+            mouseButton(event, GHOSTTY_MOUSE_RELEASE, GHOSTTY_MOUSE_LEFT, at: caret)
+            mousePosition(event)
+            return
         }
+        forwardPendingMouseDown()
         mouseButton(event, GHOSTTY_MOUSE_RELEASE, GHOSTTY_MOUSE_LEFT)
     }
 
-    private func completion(at windowPoint: CGPoint) -> TerminalAutocomplete.Suggestion? {
-        guard terminalFocused, !hasMarkedText(), let surface, !ghostty_surface_mouse_captured(surface),
-              let detector = promptDetector, detector.isAtPrompt, let suggestion = autocomplete.suggestion,
-              detector.input == suggestion.prefix, detector.visibleSuffix == suggestion.suffix
-        else { return nil }
-
-        let size = ghostty_surface_size(surface)
-        let cell = convertFromBacking(CGSize(width: Int(size.cell_width_px), height: Int(size.cell_height_px)))
-        guard cell.width > 0, cell.height > 0 else { return nil }
-
-        func screenPoint(_ x: UInt32, _ y: UInt32, tag: ghostty_point_tag_e = GHOSTTY_POINT_VIEWPORT) -> ghostty_point_s {
-            ghostty_point_s(tag: tag, coord: GHOSTTY_POINT_COORD_EXACT, x: x, y: y)
-        }
-
-        let origin = screenPoint(0, 0)
-        guard let grid = screenText(surface, from: origin, through: origin) else { return nil }
-        var cursorX = 0.0, cursorBottom = 0.0, imeWidth = 0.0, imeHeight = 0.0
-        ghostty_surface_ime_point(surface, &cursorX, &cursorBottom, &imeWidth, &imeHeight)
-
-        // Ghostty reports the cursor cell's horizontal midpoint and bottom, but text positions use the baseline.
-        let column = ((cursorX - grid.x) / cell.width - 0.5).rounded()
-        let row = floor((cursorBottom - grid.baseline) / cell.height)
-        let point = convert(windowPoint, from: nil)
-        let hitColumn = floor((point.x - grid.x) / cell.width)
-        let hitRow = row + floor((point.y - (cursorBottom - cell.height)) / cell.height)
-        guard column >= 0, column < CGFloat(size.columns), row >= 0, row < CGFloat(size.rows),
-              hitColumn >= 0, hitColumn < CGFloat(size.columns), hitRow >= row, hitRow < CGFloat(size.rows),
-              hitRow != row || hitColumn >= column
-        else { return nil }
-
-        let start = screenPoint(UInt32(column), UInt32(row), tag: GHOSTTY_POINT_ACTIVE)
-        let end = screenPoint(UInt32(hitColumn), UInt32(hitRow))
-        let expectedStart = UInt32(row) * UInt32(size.columns) + UInt32(column)
-        // Verify the actual rendered cells, including wraps and wide characters, before consuming a click.
-        guard let rendered = screenText(surface, from: start, through: end), rendered.offset == expectedStart,
-              !rendered.text.isEmpty, suggestion.suffix.hasPrefix(rendered.text),
-              let clickedCell = screenText(surface, from: end, through: end), !clickedCell.text.isEmpty
-        else { return nil }
-        return suggestion
+    private func forwardPendingMouseDown() {
+        guard let down = pendingPromptClick else { return }
+        pendingPromptClick = nil
+        mouseButton(down, GHOSTTY_MOUSE_PRESS, GHOSTTY_MOUSE_LEFT)
     }
 
-    private func screenText(
+    private func safePromptClickLocation(for event: NSEvent) -> CGPoint? {
+        let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
+        guard modifiers.isEmpty, let surface, !ghostty_surface_mouse_captured(surface),
+              let trailing = promptDetector?.inputAfterCursor, !hasMarkedText()
+        else { return nil }
+
+        var x = 0.0, bottom = 0.0, preeditWidth = 0.0, height = 0.0
+        ghostty_surface_ime_point(surface, &x, &bottom, &preeditWidth, &height)
+        let size = ghostty_surface_size(surface)
+        let width = convertFromBacking(CGSize(width: Int(size.cell_width_px), height: 1)).width
+        guard width > 0, height > 0 else { return nil }
+        let point = convert(event.locationInWindow, from: nil)
+        guard point.y >= bottom || (point.y >= bottom - height && point.x >= x + width / 2) else { return nil }
+
+        // The IME position uses the live screen. Compare it with the viewport before adjusting a click in scrollback.
+        let origin = ghostty_point_s(tag: GHOSTTY_POINT_VIEWPORT, coord: GHOSTTY_POINT_COORD_EXACT, x: 0, y: 0)
+        guard let grid = viewportText(surface, from: origin, through: origin) else { return nil }
+        let column = ((x - grid.x) / width - 0.5).rounded()
+        let row = floor((bottom - grid.baseline) / height)
+        guard column >= 0, column < CGFloat(size.columns), row >= 0, row < CGFloat(size.rows) else { return nil }
+        let active = ghostty_point_s(tag: GHOSTTY_POINT_ACTIVE, coord: GHOSTTY_POINT_COORD_EXACT,
+                                     x: UInt32(column), y: UInt32(row))
+        let caretOffset = UInt32(row) * UInt32(size.columns) + UInt32(column)
+        guard let cell = viewportText(surface, from: active, through: active), cell.offset == caretOffset
+        else { return nil }
+
+        if !trailing.isEmpty {
+            let hitColumn = min(max(0, floor((point.x - grid.x) / width)), CGFloat(size.columns) - 1)
+            let hitRow = min(row + floor((point.y - (bottom - height)) / height), CGFloat(size.rows) - 1)
+            let hit = ghostty_point_s(tag: GHOSTTY_POINT_VIEWPORT, coord: GHOSTTY_POINT_COORD_EXACT,
+                                      x: UInt32(hitColumn), y: UInt32(hitRow))
+            guard let segment = viewportText(surface, from: active, through: hit), segment.offset == caretOffset,
+                  segment.text.hasPrefix(trailing), segment.text != trailing
+            else { return nil }
+        }
+        return CGPoint(x: x, y: bottom - height / 2)
+    }
+
+    private func viewportText(
         _ surface: ghostty_surface_t, from start: ghostty_point_s, through end: ghostty_point_s
     ) -> (text: String, x: CGFloat, baseline: CGFloat, offset: UInt32)? {
         var value = ghostty_text_s()
@@ -601,13 +766,18 @@ final class GhosttyTerminalSurface: NSView, TerminalSurface, @MainActor NSTextIn
         let bytes = UnsafeRawBufferPointer(start: text, count: Int(value.text_len))
         return (String(decoding: bytes, as: UTF8.self), CGFloat(value.tl_px_x), CGFloat(value.tl_px_y), value.offset_start)
     }
+
     override func rightMouseDown(with event: NSEvent) {
         if let surface, !ghostty_surface_mouse_captured(surface) {
-            focus()
-            onTerminalActions?(selectedText(), convert(event.locationInWindow, from: nil))
+            showTerminalActions(at: convert(event.locationInWindow, from: nil))
             return
         }
         mouseButton(event, GHOSTTY_MOUSE_PRESS, GHOSTTY_MOUSE_RIGHT)
+    }
+
+    func showTerminalActions(at point: CGPoint) {
+        focus()
+        onTerminalActions?(selectedText(), point)
     }
 
     override func rightMouseUp(with event: NSEvent) {
@@ -637,15 +807,17 @@ final class GhosttyTerminalSurface: NSView, TerminalSurface, @MainActor NSTextIn
         ghostty_surface_mouse_scroll(surface, event.scrollingDeltaX * factor, event.scrollingDeltaY * factor, precise ? 1 : 0)
     }
 
-    private func mousePosition(_ event: NSEvent) {
+    private func mousePosition(_ event: NSEvent, at point: CGPoint? = nil) {
         guard let surface else { return }
-        let point = convert(event.locationInWindow, from: nil)
+        let point = point ?? convert(event.locationInWindow, from: nil)
         ghostty_surface_mouse_pos(surface, point.x, point.y, Self.mods(event.modifierFlags))
     }
 
-    private func mouseButton(_ event: NSEvent, _ state: ghostty_input_mouse_state_e, _ button: ghostty_input_mouse_button_e) {
+    private func mouseButton(
+        _ event: NSEvent, _ state: ghostty_input_mouse_state_e, _ button: ghostty_input_mouse_button_e, at point: CGPoint? = nil
+    ) {
         guard let surface else { return }
-        mousePosition(event)
+        mousePosition(event, at: point)
         _ = ghostty_surface_mouse_button(surface, state, button, Self.mods(event.modifierFlags))
     }
 

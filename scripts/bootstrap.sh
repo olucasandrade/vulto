@@ -11,7 +11,7 @@ ok() { printf 'ok   %s\n' "$1"; }
 bad() { printf 'MISS %s\n' "$1"; fail=1; }
 
 if [[ "$(uname -s)" != "Darwin" ]]; then
-  echo "bootstrap.sh is for Lucas's Mac (macOS arm64)."
+  echo "Building Vulto.app requires an Apple silicon Mac."
   echo "This machine is $(uname -s) $(uname -m). Run 'swift test' for the packages."
   echo "The Vulto.app target cannot be built here."
   exit 1
@@ -19,7 +19,7 @@ fi
 
 arch="$(uname -m)"
 if [[ "$arch" != "arm64" ]]; then
-  bad "CPU is $arch; Vulto's first build is arm64. Universal is later."
+  bad "CPU is $arch; the build toolchain requires an Apple silicon host. Intel Macs use the x86_64 release archive."
 else
   ok "arm64"
 fi

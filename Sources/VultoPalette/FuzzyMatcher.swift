@@ -214,3 +214,52 @@ public struct PaletteSearch {
         return results
     }
 }
+
+public enum PaletteHistory {
+    public struct Entry: Sendable {
+        public let command: String
+        public let cwd: String?
+        public let worktree: String?
+        public let timestamp: Date?
+        public let exitStatus: Int?
+        public let fileOrder: Int
+
+        public init(
+            command: String, cwd: String?, worktree: String?, timestamp: Date?, exitStatus: Int?, fileOrder: Int = 0
+        ) {
+            self.command = command
+            self.cwd = cwd
+            self.worktree = worktree
+            self.timestamp = timestamp
+            self.exitStatus = exitStatus
+            self.fileOrder = fileOrder
+        }
+    }
+
+    public static func search(_ entries: [Entry], query: String, cwd: String, worktree: String?) -> [Entry] {
+        let query = query.lowercased()
+        var matches: [(entry: Entry, relevance: Int, locality: Int, score: Int, order: Int)] = []
+        for (order, entry) in entries.enumerated() {
+            if order % 128 == 0, Task.isCancelled { return [] }
+            guard let fuzzy = FuzzyMatcher.score(query: query, candidate: entry.command) else { continue }
+            let folded = entry.command.lowercased()
+            let relevance = query.isEmpty ? 0 : folded == query ? 2 : folded.hasPrefix(query) ? 1 : 0
+            let locality = entry.cwd == cwd ? 2 : worktree != nil && entry.worktree == worktree ? 1 : 0
+            matches.append((entry, relevance, locality, fuzzy.score, order))
+        }
+        matches.sort { lhs, rhs in
+            let left = (lhs.relevance, lhs.locality, lhs.score, lhs.entry.timestamp ?? .distantPast, lhs.entry.fileOrder)
+            let right = (rhs.relevance, rhs.locality, rhs.score, rhs.entry.timestamp ?? .distantPast, rhs.entry.fileOrder)
+            if left != right { return left > right }
+            if lhs.entry.command != rhs.entry.command { return lhs.entry.command < rhs.entry.command }
+            return lhs.order < rhs.order
+        }
+        var seen = Set<String>()
+        var results: [Entry] = []
+        for match in matches where seen.insert(match.entry.command).inserted {
+            results.append(match.entry)
+            if results.count == 100 { break }
+        }
+        return results
+    }
+}

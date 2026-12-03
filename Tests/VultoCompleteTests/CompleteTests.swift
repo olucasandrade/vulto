@@ -124,6 +124,50 @@ final class CompleteTests: XCTestCase {
         XCTAssertEqual(commands[0].source, .zsh)
     }
 
+    func testZshHistoryDecodesEscapedColonAndTrailingBackslash() {
+        let commands = HistoryParser.parseZsh("\\:; print unchanged\n: 1700000000:0;print slash\\\\ \nprint next")
+        XCTAssertEqual(commands.map(\.command), [":; print unchanged", "print slash\\\\", "print next"])
+    }
+
+    func testRecallSnapshotPreservesExactSingleLinesAndKnownMetadata() async throws {
+        let files = FileManager.default
+        let home = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let fish = home.appendingPathComponent(".local/share/fish/fish_history")
+        try files.createDirectory(at: fish.deletingLastPathComponent(), withIntermediateDirectories: true)
+        defer { try? files.removeItem(at: home) }
+        let zsh = ": 1700000000:0;print first\\\ncontinuation\n  print zsh  \n"
+        let bash = "echo undated\n#1700000000\nprintf 'first\nsecond'\n#1700000001\necho dated\n"
+        let fishHistory = "- cmd: printf \\\\n\n  when: 1700000002\n  paths:\n    - /required/file\n- cmd: first\\nsecond\n"
+        try Data(zsh.utf8).write(to: home.appendingPathComponent(".zsh_history"))
+        try Data(bash.utf8).write(to: home.appendingPathComponent(".bash_history"))
+        try Data(fishHistory.utf8).write(to: fish)
+        let cache = HistoryCompletionCache(home: home)
+        let snapshot = await cache.recallSnapshot()
+        let entries = snapshot.flatMap { $0 }
+        XCTAssertEqual(entries.map(\.command), ["  print zsh  ", "echo undated", "echo dated", #"printf \n"#])
+        XCTAssertNil(entries.first { $0.command == "echo undated" }?.timestamp)
+        XCTAssertEqual(entries.first { $0.command == "echo dated" }?.timestamp, Date(timeIntervalSince1970: 1_700_000_001))
+        XCTAssertNil(entries.first { $0.source == .fish }?.cwd)
+    }
+
+    func testRecallSnapshotBoundsTheHistoryTailAndSkipsPartialRecords() async throws {
+        let files = FileManager.default
+        let home = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try files.createDirectory(at: home, withIntermediateDirectories: true)
+        defer { try? files.removeItem(at: home) }
+        let original = home.appendingPathComponent(".zsh_history")
+        let tail = "inside-continuation\\\nlast-fragment\n"
+        let padding = String(repeating: "x", count: 4 * 1024 * 1024)
+        let recent = (0..<2_100).map { "echo fixture\($0)\n" }.joined()
+        try Data(("print too-old\\\n" + padding + tail + recent).utf8).write(to: original)
+        let cache = HistoryCompletionCache(home: home)
+        let snapshot = await cache.recallSnapshot()
+        let entries = try XCTUnwrap(snapshot.first)
+        XCTAssertEqual(entries.count, 2_000)
+        XCTAssertEqual(entries.first?.command, "echo fixture100")
+        XCTAssertEqual(entries.last?.command, "echo fixture2099")
+    }
+
     func testBashTimestamps() {
         let text = """
         #1700000000
@@ -254,4 +298,190 @@ final class CompleteTests: XCTestCase {
         XCTAssertEqual(next, "git stash list")
     }
 
+}
+
+extension CompleteTests {
+    func testAutocompleteReplay() {
+        let a = "/fixture/a"
+        let b = "/fixture/b"
+        let unfamiliar = "/fixture/new"
+        let filtered = "swift test --filter ParserTests"
+        let events: [(pane: Int, cwd: String, command: String, status: Int)] = [
+            (0, a, "swift build", 0), (1, b, "swift build", 0),
+            (0, a, filtered, 1), (1, b, "swift test", 0),
+            (0, a, filtered, 0), (0, a, "swift build", 0), (0, a, filtered, 0),
+            (1, b, "git add README.md", 0), (1, b, "git diff --cached", 0),
+            (0, a, "swift build", 0), (0, a, filtered, 0),
+            (1, b, "git cnmoit", 1), (1, b, "git commit", 0),
+            (2, unfamiliar, "missing-tool", 127), (2, unfamiliar, "command -v missing-tool", 1),
+        ]
+        let specs = MemoryCompletionSpecStore(specs: [
+            .init(name: "git", subcommands: [.init(name: "commit"), .init(name: "status")]),
+            .init(name: "swift", subcommands: [.init(name: "build"), .init(name: "test")]),
+        ])
+        func replay(learnsSessions: Bool) -> (correct: Int, eligible: Int) {
+            let clock = ContinuousClock()
+            var durations: [Duration] = []
+            var history: [HistoryCommand] = []
+            var observed = ObservedCommands()
+            let panes = [UUID(), UUID(), UUID()]
+            var lastByPane: [Int: CommandBlock] = [:]
+            var shown = 0
+            var correct = 0
+            var eligible = 0
+            var saved = 0
+            for (index, event) in events.enumerated() {
+                let now = Date(timeIntervalSince1970: Double(index * 60))
+                let last = lastByPane[event.pane].flatMap { $0.cwd == event.cwd ? $0 : nil }
+                let root = event.cwd != unfamiliar ? event.cwd : nil
+                for length in 0..<event.command.count {
+                    let prefix = String(event.command.prefix(length))
+                    let start = clock.now
+                    let candidate: String?
+                    if prefix.isEmpty {
+                        let learned = last.flatMap {
+                            learnsSessions && $0.result?.exitStatus == 0 && !GhostText.isStagingCommand($0)
+                                ? observed.following($0.command, cwd: event.cwd) : nil
+                        }
+                        let successors = zip(history, history.dropFirst()).filter {
+                            $0.command == last?.command && $0.command != $1.command
+                        }.map { $1 }
+                        candidate = last.flatMap { GhostText.missingCommandDiagnostic(after: $0, commands: []) }
+                            ?? learned
+                            ?? GhostText.immediateAction(after: last, inGitRepository: root != nil)
+                            ?? HistoryRanker().rank(commands: successors, prefix: "", cwd: event.cwd, now: now, limit: 1).first?.command
+                            ?? GhostText.nextCommand(after: last, inGitRepository: root != nil)
+                    } else {
+                        let projectMatch = learnsSessions
+                            ? observed.typed(prefix: prefix, pane: panes[event.pane], cwd: event.cwd, worktree: root, now: now) : nil
+                        candidate = projectMatch ?? GhostText.suggest(prefix: prefix, cwd: event.cwd, history: history, specs: specs, now: now)
+                            ?? GhostText.correction(for: prefix, specs: specs)
+                    }
+                    durations.append(start.duration(to: clock.now))
+                    eligible += 1
+                    if candidate != nil { shown += 1 }
+                    if candidate == event.command {
+                        correct += 1
+                        saved += event.command.count - length
+                    }
+                }
+                let block = CommandBlock(
+                    command: event.command, cwd: event.cwd, startedAt: now, result: .init(exitStatus: event.status, output: "")
+                )
+                lastByPane[event.pane] = block
+                history.append(.init(command: event.command, timestamp: now, cwd: nil, source: .zsh))
+                if learnsSessions {
+                    observed.record(.init(
+                        id: block.id, pane: panes[event.pane], command: event.command, cwd: event.cwd, worktree: root,
+                        completedAt: now, exitStatus: event.status, wasInterrupted: false
+                    ))
+                }
+            }
+            durations.sort()
+            let label = learnsSessions ? "observed" : "baseline"
+            let p50 = durations[(eligible - 1) / 2]
+            let p95 = durations[(eligible - 1) * 95 / 100]
+            print("Autocomplete replay \(label): events=\(events.count) eligible=\(eligible) shown=\(shown) correct=\(correct) potentialCharactersSaved=\(saved) p50=\(p50) p95=\(p95)")
+            XCTAssertLessThan(shown, eligible)
+            return (correct, eligible)
+        }
+        let baseline = replay(learnsSessions: false)
+        let observed = replay(learnsSessions: true)
+        XCTAssertEqual(baseline.eligible, observed.eligible)
+        XCTAssertGreaterThan(observed.correct, baseline.correct)
+    }
+}
+
+extension CompleteTests {
+    func testObservedCommandsRankByPaneDirectoryAndWorktree() {
+        let pane = UUID()
+        let other = UUID()
+        let time = Date(timeIntervalSince1970: 0)
+        var store = ObservedCommands()
+        func record(_ command: String, _ pane: UUID, _ cwd: String, _ root: String, status: Int = 0) {
+            store.record(.init(
+                id: UUID(), pane: pane, command: command, cwd: cwd, worktree: root,
+                completedAt: time, exitStatus: status, wasInterrupted: false
+            ))
+        }
+        record("npm run test", pane, "/a/app", "/a", status: 1)
+        record("npm run type", other, "/a/app", "/a")
+        record("npm run test:unit", other, "/a/lib", "/a")
+        record("npm run test:integration", pane, "/linked/app", "/linked")
+        XCTAssertEqual(store.typed(prefix: "npm run t", pane: pane, cwd: "/a/app", worktree: "/a", now: time), "npm run test")
+        XCTAssertEqual(store.typed(prefix: "npm run t", pane: other, cwd: "/a/app", worktree: "/a", now: time), "npm run type")
+        XCTAssertEqual(store.typed(prefix: "npm run t", pane: pane, cwd: "/a/ui", worktree: "/a", now: time), "npm run type")
+        XCTAssertNil(store.typed(prefix: "npm run t", pane: pane, cwd: "/unknown", worktree: nil, now: time))
+        XCTAssertEqual(store.typed(prefix: "npm run t", pane: pane, cwd: "/a/app", worktree: "/a", now: time) {
+            $0 != "npm run test"
+        }, "npm run type")
+    }
+
+    func testObservedTransitionsNeedAnUntiedSuccessfulPairInOnePane() {
+        let pane = UUID()
+        let other = UUID()
+        let time = Date(timeIntervalSince1970: 0)
+        var store = ObservedCommands(capacity: 16)
+        func record(_ command: String, paneID: UUID? = nil, cwd: String = "/a", status: Int? = 0, interrupted: Bool = false) {
+            let observation = CommandObservation(
+                id: UUID(), pane: paneID ?? pane, command: command, cwd: cwd, worktree: cwd,
+                completedAt: time, exitStatus: status, wasInterrupted: interrupted
+            )
+            store.record(observation)
+            store.record(observation)
+        }
+        let filtered = "swift test --filter ParserTests"
+        for _ in 0..<2 {
+            record("swift build")
+            record("swift test", paneID: other, cwd: "/b")
+            record(filtered)
+        }
+        XCTAssertEqual(store.following("swift build", cwd: "/a"), filtered)
+        XCTAssertNil(store.following("swift build", cwd: "/b"))
+        record("swift build", status: 1)
+        record("swift test")
+        record("swift build")
+        store.breakAdjacency(in: pane)
+        record("swift test")
+        record("swift build")
+        record("sleep 2", status: 130, interrupted: true)
+        record("swift test")
+        record("swift build")
+        record("sleep 2", status: nil)
+        record("swift test")
+        XCTAssertEqual(store.following("swift build", cwd: "/a"), filtered)
+        for _ in 0..<16 { record("pwd", paneID: other, cwd: "/b") }
+        XCTAssertNil(store.following("swift build", cwd: "/a"))
+        for command in [filtered, "swift test", filtered, "swift test"] {
+            record("swift build")
+            record(command)
+        }
+        XCTAssertNil(store.following("swift build", cwd: "/a"))
+    }
+
+    func testDebounceTrialRequiresACompletedShellWord() {
+        XCTAssertTrue(CommandLineTokens.endsAtWordBoundary("git "))
+        XCTAssertTrue(CommandLineTokens.endsAtWordBoundary("git commit -m 'one word' "))
+        XCTAssertFalse(CommandLineTokens.endsAtWordBoundary("git commit -m 'open "))
+        XCTAssertFalse(CommandLineTokens.endsAtWordBoundary("cd Some\\ "))
+        XCTAssertFalse(CommandLineTokens.endsAtWordBoundary("git status | "))
+        XCTAssertFalse(CommandLineTokens.endsAtWordBoundary("  "))
+    }
+
+    func testProjectArgumentsEscapeOnlyTheUnwrittenSuffix() {
+        let path = ProjectArgument.parse("cd ../Sou")
+        XCTAssertEqual(path?.kind, .directory(parent: "../"))
+        XCTAssertEqual(path?.completion("cd ../Sou", names: ["Sources $(fixtures)"]), "cd ../Sources\\ \\$\\(fixtures\\)")
+        XCTAssertNil(ProjectArgument.parse("cd 'Sou"))
+        XCTAssertNil(ProjectArgument.parse("cd Sou\\"))
+        XCTAssertNil(ProjectArgument.parse("cd Sou | cat"))
+        for manager in ["npm", "pnpm", "yarn", "bun"] {
+            let prefix = manager + " run te"
+            let script = ProjectArgument.parse(prefix)
+            XCTAssertEqual(script?.kind, .script)
+            XCTAssertFalse(script?.containsArgument(in: prefix + "st:removed", names: ["test:unit"]) ?? true)
+            XCTAssertEqual(script?.completion(prefix, names: ["test:unit"]), manager + " run test:unit")
+        }
+        XCTAssertEqual(ProjectArgument.parse("git switch fea")?.completion("git switch fea", names: ["feature/topic"]), "git switch feature/topic")
+    }
 }

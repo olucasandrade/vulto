@@ -8,11 +8,20 @@ import Foundation
 enum GitProcess {
     struct Result {
         let output: String
+        let outputIsUTF8: Bool
         let errors: String
-        let succeeded: Bool
+        let exitCode: Int32?
+        var succeeded: Bool { exitCode == 0 }
     }
 
-    static func run(_ executable: URL, cwd: String, arguments: [String]) throws -> Result {
+    struct Limits {
+        var timeout: Duration = .milliseconds(750)
+        var outputBytes = 256 * 1024
+    }
+
+    static func run(
+        _ executable: URL, cwd: String, arguments: [String], limits: Limits? = nil, ignoreRepositoryEnvironment: Bool = false
+    ) throws -> Result {
         let output = Pipe()
         let errors = Pipe()
         #if os(Linux)
@@ -37,6 +46,11 @@ enum GitProcess {
         }
 
         var environment = ProcessInfo.processInfo.environment
+        if ignoreRepositoryEnvironment {
+            for name in ["GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_NAMESPACE"] {
+                environment.removeValue(forKey: name)
+            }
+        }
         environment["GIT_OPTIONAL_LOCKS"] = "0"
         environment["LC_ALL"] = "C"
         var argv = ([executable.path, "-C", cwd] + arguments).map { strdup($0) }
@@ -55,28 +69,39 @@ enum GitProcess {
         try? output.fileHandleForWriting.close()
         try? errors.fileHandleForWriting.close()
 
+        let deadline = limits.map { ContinuousClock.now + $0.timeout }
         let data: [Data]
+        let status: Int32
         do {
-            data = try collect([output.fileHandleForReading.fileDescriptor, errors.fileHandleForReading.fileDescriptor])
+            data = try collect(
+                [output.fileHandleForReading.fileDescriptor, errors.fileHandleForReading.fileDescriptor],
+                deadline: deadline, outputBytes: limits?.outputBytes
+            )
+            status = try reap(pid, deadline: deadline)
         } catch {
-            _ = kill(pid, SIGTERM)
+            _ = kill(pid, limits == nil ? SIGTERM : SIGKILL)
             _ = try? reap(pid)
             throw error
         }
-        let status = try reap(pid)
+        let decodedOutput = String(data: data[0], encoding: .utf8)
         return Result(
-            output: String(decoding: data[0], as: UTF8.self),
+            output: decodedOutput ?? String(decoding: data[0], as: UTF8.self),
+            outputIsUTF8: decodedOutput != nil,
             errors: String(decoding: data[1], as: UTF8.self),
-            succeeded: status == 0
+            exitCode: status & 0x7f == 0 ? (status >> 8) & 0xff : nil
         )
     }
 
-    private static func collect(_ descriptors: [Int32]) throws -> [Data] {
+    private static func collect(
+        _ descriptors: [Int32], deadline: ContinuousClock.Instant?, outputBytes: Int?
+    ) throws -> [Data] {
         var events = descriptors.map { pollfd(fd: $0, events: Int16(POLLIN), revents: 0) }
         var data = descriptors.map { _ in Data() }
         var buffer = [UInt8](repeating: 0, count: 8192)
         while events.contains(where: { $0.fd >= 0 }) {
-            if poll(&events, nfds_t(events.count), -1) < 0 {
+            try checkDeadline(deadline)
+            let ready = poll(&events, nfds_t(events.count), deadline == nil ? -1 : 20)
+            if ready < 0 {
                 if errno == EINTR { continue }
                 throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
             }
@@ -85,6 +110,7 @@ enum GitProcess {
                 let count = buffer.withUnsafeMutableBytes { read(fd, $0.baseAddress, $0.count) }
                 if count > 0 {
                     data[index].append(contentsOf: buffer.prefix(count))
+                    if let outputBytes, data[index].count > outputBytes { throw POSIXError(.EFBIG) }
                 } else if count == 0 {
                     events[index].fd = -1
                 } else if errno != EINTR {
@@ -95,12 +121,24 @@ enum GitProcess {
         return data
     }
 
-    private static func reap(_ pid: pid_t) throws -> Int32 {
+    private static func checkDeadline(_ deadline: ContinuousClock.Instant?) throws {
+        guard let deadline else { return }
+        try Task.checkCancellation()
+        if .now >= deadline { throw POSIXError(.ETIMEDOUT) }
+    }
+
+    private static func reap(_ pid: pid_t, deadline: ContinuousClock.Instant? = nil) throws -> Int32 {
         var status: Int32 = 0
-        while waitpid(pid, &status, 0) < 0 {
-            if errno != EINTR { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        while true {
+            try checkDeadline(deadline)
+            let result = waitpid(pid, &status, deadline == nil ? 0 : WNOHANG)
+            if result > 0 { return status }
+            if result == 0 {
+                usleep(1_000)
+            } else if errno != EINTR {
+                throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+            }
         }
-        return status
     }
 
     private static func check(_ error: Int32) throws {

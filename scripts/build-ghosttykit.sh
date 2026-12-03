@@ -7,13 +7,21 @@
 #   -Demit-xcframework=true
 #   -Demit-macos-app=false     required, because the default turns the app ON
 #                              whenever the xcframework is requested
-#   -Dxcframework-target=native   arm64 slice only; "universal" also builds iOS
+#   -Dxcframework-target=native   host slice; use --universal for both Mac architectures
 #   -Doptimize=ReleaseFast
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
 ghostty="$root/third_party/ghostty"
+target=native
 vendor="$root/Vendor"
+if [[ $# == 1 && $1 == --universal ]]; then
+  target=universal
+  vendor="$root/Vendor/release"
+elif [[ $# != 0 ]]; then
+  echo "usage: $0 [--universal]" >&2
+  exit 2
+fi
 expected_commit="83fb95624b0439ee660c2679b43b38c8b63769cd"
 
 if [[ "$(uname -s)" != "Darwin" ]]; then
@@ -21,7 +29,7 @@ if [[ "$(uname -s)" != "Darwin" ]]; then
   exit 1
 fi
 if [[ "$(uname -m)" != "arm64" ]]; then
-  echo "Refusing to build on $(uname -m). Vulto's first slice is arm64."
+  echo "Refusing to build on $(uname -m). the build toolchain requires an Apple silicon host."
   echo "A Rosetta zig binary produces the wrong slice and the failure looks like a missing module."
   exit 1
 fi
@@ -50,7 +58,7 @@ if [[ "$zig_version" != 0.17.0 ]]; then
   exit 1
 fi
 
-if ! xcode-select -p | grep -q 'Xcode.app'; then
+if ! xcode-select -p | grep -Eq '/Xcode[^/]*\.app/Contents/Developer/?$'; then
   echo "xcode-select is not pointing at Xcode.app. bootstrap.sh explains the switch."
   exit 1
 fi
@@ -60,7 +68,7 @@ echo "Building GhosttyKit with $("$zig_bin" version) from $commit"
 "$zig_bin" build \
   -Demit-xcframework=true \
   -Demit-macos-app=false \
-  -Dxcframework-target=native \
+  -Dxcframework-target="$target" \
   -Doptimize=ReleaseFast
 
 # out_path in src/build/GhosttyXCFramework.zig is macos/GhosttyKit.xcframework.

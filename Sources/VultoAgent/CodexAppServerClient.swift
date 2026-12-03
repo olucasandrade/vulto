@@ -5,12 +5,22 @@ public protocol LocalAgentClient: Actor {
     nonisolated var events: AsyncStream<ACPEvent> { get }
     func initialize(clientName: String, clientVersion: String) async throws -> ACPInitializeResult
     func newSession(cwd: String) async throws -> ACPNewSessionResult
+    func listConversations() async throws -> [AgentConversation]
+    func loadConversation(id: String, cwd: String) async throws -> (ACPNewSessionResult, [AgentConversationMessage])
     func setModel(sessionID: String, model: String, configID: String) async throws -> ACPConfigOptionResult
     func prompt(sessionID: String, text: String, attachments: [String], turnID: UUID) async throws -> ACPPromptResult
     func cancel(sessionID: String) async throws
     func respond(to request: ACPPermissionRequest, optionID: String) async throws
     func deny(_ request: ACPPermissionRequest) async throws
     func stop()
+}
+
+extension LocalAgentClient {
+    public func listConversations() async throws -> [AgentConversation] { [] }
+
+    public func loadConversation(id: String, cwd: String) async throws -> (ACPNewSessionResult, [AgentConversationMessage]) {
+        throw ACPDecodeError.malformed("This agent does not support loading saved conversations.")
+    }
 }
 
 extension ACPClient: LocalAgentClient {}
@@ -85,25 +95,78 @@ public actor CodexAppServerClient: LocalAgentClient {
         }
     }
 
+    public func listConversations() async throws -> [AgentConversation] {
+        var params: [String: JSONValue] = [
+            "limit": .int(100), "sortKey": .string("updated_at"),
+            "sourceKinds": .array([.string("cli"), .string("vscode"), .string("appServer")]),
+            "modelProviders": .array([]),
+        ]
+        var seen: Set<String> = []
+        var conversations: [AgentConversation] = []
+        repeat {
+            try Task.checkCancellation()
+            let result = try await request("thread/list", params)
+            for item in result["data"]?.array ?? [] where item["ephemeral"]?.bool != true {
+                guard let id = item["id"]?.string, !id.isEmpty,
+                      let cwd = item["cwd"]?.string, cwd.hasPrefix("/") else { continue }
+                conversations.append(AgentConversation(
+                    id: id, cwd: cwd, title: item["name"]?.string ?? "", preview: item["preview"]?.string ?? "",
+                    updatedAt: item["updatedAt"]?.int.map { Date(timeIntervalSince1970: Double($0)) }
+                ))
+            }
+            guard let cursor = result["nextCursor"]?.string, seen.insert(cursor).inserted else { break }
+            params["cursor"] = .string(cursor)
+        } while true
+        return conversations
+    }
+
     public func newSession(cwd: String) async throws -> ACPNewSessionResult {
+        let (session, _) = try await openThread(cwd: cwd, id: nil)
+        return session
+    }
+
+    public func loadConversation(id: String, cwd: String) async throws -> (ACPNewSessionResult, [AgentConversationMessage]) {
+        try await openThread(cwd: cwd, id: id)
+    }
+
+    private func openThread(cwd: String, id: String?) async throws -> (ACPNewSessionResult, [AgentConversationMessage]) {
         let listed = try? await request("model/list", ["limit": .int(100)])
+        models = []
+        modelNames = [:]
         for item in listed?["data"]?.array ?? [] where item["hidden"]?.bool != true {
             guard let id = item["model"]?.string else { continue }
             models.append(id)
             modelNames[id] = item["displayName"]?.string ?? id
         }
-        let result = try await request("thread/start", [
+        var params: [String: JSONValue] = [
             "cwd": .string(cwd), "approvalPolicy": .string("on-request"), "sandbox": .string("read-only"),
             "approvalsReviewer": .string("user"),
-        ])
-        guard let id = result["thread"]?["id"]?.string else {
-            throw ACPDecodeError.malformed("Codex did not return a thread ID.")
+        ]
+        params["threadId"] = id.map(JSONValue.string)
+        let result = try await request(id == nil ? "thread/start" : "thread/resume", params)
+        guard let threadID = result["thread"]?["id"]?.string, id == nil || id == threadID else {
+            throw ACPDecodeError.malformed("Codex did not return the expected thread.")
         }
-        thread = id
+        thread = threadID
         selectedModel = result["model"]?.string
-        return ACPNewSessionResult(
-            sessionID: id, currentModelID: selectedModel, modelIDs: models, modelConfigID: "model", modelNames: modelNames
+        let session = ACPNewSessionResult(
+            sessionID: threadID, currentModelID: selectedModel, modelIDs: models, modelConfigID: "model", modelNames: modelNames
         )
+        let history = (result["thread"]?["turns"]?.array ?? []).flatMap { $0["items"]?.array ?? [] }
+            .compactMap { item -> AgentConversationMessage? in
+                switch item["type"]?.string {
+                case "userMessage":
+                    let text = (item["content"]?.array ?? []).filter { $0["type"]?.string == "text" }
+                        .compactMap { $0["text"]?.string }.joined(separator: "\n")
+                    return AgentConversationMessage(role: .user, text: redactor.redact(text))
+                case "agentMessage":
+                    guard let text = item["text"]?.string else { return nil }
+                    return AgentConversationMessage(role: .assistant, text: redactor.redact(text))
+                default:
+                    return nil
+                }
+            }
+        return (session, history)
     }
 
     public func setModel(sessionID: String, model: String, configID: String) async throws -> ACPConfigOptionResult {
@@ -192,7 +255,7 @@ public actor CodexAppServerClient: LocalAgentClient {
         let obsolete = incomingTurn.map { $0 == lastCompletedWireTurn || (wireTurn != nil && wireTurn != $0) } ?? false
         if let id = message.id, let method = message.method {
             if method == "item/commandExecution/requestApproval" || method == "item/fileChange/requestApproval" {
-                guard let thread, turn != nil, params?["threadId"]?.string == thread, !cancelPending, !obsolete else {
+                guard let thread, let turn, params?["threadId"]?.string == thread, !cancelPending, !obsolete else {
                     try await decision(id, "decline")
                     return
                 }
@@ -202,7 +265,7 @@ public actor CodexAppServerClient: LocalAgentClient {
                     command: params?["command"]?.string ?? params?["reason"]?.string
                 )
                 approvals[id] = approval
-                eventsOutput.yield(.permission(approval))
+                eventsOutput.yield(.permission(turnID: turn, approval))
             } else {
                 try await transport.send(JSONRPCMessage(jsonrpc: nil, id: id, error: .init(
                     code: JSONRPCStandardError.methodNotFound, message: "Vulto does not handle this request."

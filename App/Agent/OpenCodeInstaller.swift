@@ -25,12 +25,19 @@ actor OpenCodeInstaller {
         try files.createDirectory(at: staging, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
         defer { try? files.removeItem(at: staging) }
 
-        let (zip, response) = try await URLSession.shared.download(from: PinnedBinary.openCodeDarwinArm64URL)
+        #if arch(x86_64)
+        let archiveURL = PinnedBinary.openCodeDarwinIntelURL
+        let expectedHash = PinnedBinary.openCodeDarwinIntelSHA256
+        #else
+        let archiveURL = PinnedBinary.openCodeDarwinArm64URL
+        let expectedHash = PinnedBinary.openCodeDarwinArm64SHA256
+        #endif
+        let (zip, response) = try await URLSession.shared.download(from: archiveURL)
         defer { try? files.removeItem(at: zip) }
         guard let response = response as? HTTPURLResponse, response.statusCode == 200 else {
             throw InstallError.download
         }
-        guard try sha256(of: zip) == PinnedBinary.openCodeDarwinArm64SHA256 else { throw InstallError.checksum }
+        guard try sha256(of: zip) == expectedHash else { throw InstallError.checksum }
         try await extract(zip, to: staging)
 
         let binary = staging.appendingPathComponent("opencode")

@@ -24,6 +24,11 @@ public enum PinnedBinary {
     public static let openCodeDarwinArm64Name = "opencode-darwin-arm64.zip"
     public static let openCodeDarwinArm64SHA256 =
         "c0be3f34dde2fdcb31b25120f303c6ed5b69b828f16e5e0fbecff21a882adda1"
+    public static let openCodeDarwinIntelSHA256 =
+        "5f08d3f7d7555fdef8025f57aef89c5bc2448460827d4e225f815a308ce6976b"
+    public static let openCodeDarwinIntelURL = StaticURL.make(
+        "https://github.com/anomalyco/opencode/releases/download/v1.19.6/opencode-darwin-x64-baseline.zip"
+    )
     public static let openCodeDarwinArm64URL = StaticURL.make(
         "https://github.com/anomalyco/opencode/releases/download/v1.19.6/opencode-darwin-arm64.zip"
     )
