@@ -1,0 +1,10 @@
+# Vulto
+
+> Vulto is a free, open-source, Ghostty-powered terminal for macOS 14 and later, with AI Chat, shell autocomplete, Quick Open, and agent activity indicators.
+
+- [Website and installation](https://vulto.sh/)
+- [Documentation](https://vulto.sh/docs.html)
+- [Releases](https://vulto.sh/releases.html)
+- [Source code](https://github.com/olucasandrade/vulto)
+
+Vulto is non-commercial and MIT-licensed. It supports Apple silicon and Intel Macs.
