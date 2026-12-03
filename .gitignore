@@ -13,3 +13,10 @@ Vendor/zig/
 *.swp
 *~
 .swiftlint-cache
+website/node_modules/
+website/dist/
+Vendor/release/
+website/artifacts/
+/docs/assets/icon-animations/*
+!/docs/assets/icon-animations/vulto-wink.gif
+website/releases.json

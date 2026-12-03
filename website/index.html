@@ -1,0 +1,282 @@
+<!doctype html>
+<html lang="en" data-type="software">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#000000">
+  <meta name="page-type" content="software">
+  <meta name="site-kind" content="software">
+  <meta name="description" content="Vulto is a Ghostty-powered Mac terminal with built-in AI Chat, shell autocomplete, Quick Open, and a menu bar indicator for commands and agent activity.">
+  <meta property="og:title" content="Vulto · Open-source terminal for macOS">
+  <meta property="og:description" content="A Ghostty-powered Mac terminal with AI Chat, shell autocomplete, and Quick Open.">
+  <meta property="og:type" content="website">
+  <title>Vulto · Open-source terminal for macOS</title>
+  <link rel="icon" type="image/png" href="/vulto-icon.png">
+  <link rel="preload" href="/fonts/JetBrainsMono-Regular.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="stylesheet" href="/src/style.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="shell site-header">
+    <div class="wordmark">
+      <img src="/vulto-icon.png" alt="" width="34" height="34">
+      <span>vulto</span>
+    </div>
+    <nav aria-label="Project navigation">
+      <a href="./docs.html">Docs</a>
+      <a href="./releases.html">Releases</a>
+      <a href="https://github.com/olucasandrade/vulto">GitHub ↗</a>
+    </nav>
+  </header>
+
+  <main class="shell" id="main">
+    <section class="intro" aria-labelledby="project-title" data-enter>
+      <div class="intro-copy">
+        <div class="intro-title">
+          <picture class="mascot">
+            <source media="(prefers-reduced-motion: reduce)" srcset="/vulto-side-eye-still.png">
+            <img id="mascot-image" src="/vulto-side-eye.gif" alt="" width="360" height="360">
+          </picture>
+          <h1 id="project-title">Vulto</h1>
+        </div>
+        <p class="lead">A Ghostty-powered terminal for macOS.</p>
+        <p class="description">Keep your <a href="https://ghostty.org/">Ghostty</a> configuration and use AI Chat, inline autocomplete, and Quick Open in the same window.</p>
+        <p class="project-meta">macOS 14+ · <a href="https://github.com/olucasandrade/vulto/blob/main/LICENSE">MIT</a></p>
+        <a class="download install-link" href="#getting-started">Install Vulto ↓</a>
+      </div>
+      <dl class="ai-options" aria-label="Ways to use AI in Vulto">
+        <div><dt>Free models</dt><dd>Use OpenCode’s free model catalog without an API key.</dd></div>
+        <div><dt>Bring your own key</dt><dd>Connect a supported provider or an OpenAI-compatible endpoint.</dd></div>
+        <div><dt>Use your agents</dt><dd>Connect Codex or another supported CLI using its existing sign-in.</dd></div>
+      </dl>
+    </section>
+
+    <section class="getting-started" id="getting-started" aria-labelledby="getting-started-title">
+      <h2 id="getting-started-title">Getting started</h2>
+      <div class="install-options">
+        <div>
+          <h3>Install from a disk image</h3>
+          <ol>
+            <li>Open Apple menu → About This Mac. Download the Apple silicon DMG for an Apple M-series chip or the Intel DMG for an Intel processor.</li>
+            <li>Open the DMG, drag <strong>Vulto.app</strong> onto <strong>Applications</strong>, then eject the disk image and open Vulto from Applications.</li>
+          </ol>
+          <!-- release-downloads -->
+        </div>
+        <div>
+          <h3>Install with Homebrew</h3>
+          <p>Run these commands in your terminal. Homebrew picks the build for your Mac.</p>
+          <pre><code>brew tap olucasandrade/vulto https://github.com/olucasandrade/vulto.git
+brew install --cask olucasandrade/vulto/vulto</code></pre>
+        </div>
+      </div>
+      <div class="links">
+        <a href="./docs.html#install">First launch and updates ↗</a>
+        <a href="./docs.html#build">Build from source ↗</a>
+      </div>
+    </section>
+
+    <section class="features" id="features" aria-labelledby="features-title">
+      <h2 id="features-title">Features</h2>
+      <div class="feature-list">
+      <article class="feature-row">
+        <div class="feature-copy">
+          <h3>Terminal essentials</h3>
+          <p>Keep your Ghostty configuration and give each shell its own tab or split pane.</p>
+        </div>
+        <picture class="feature-media">
+          <source media="(prefers-reduced-motion: no-preference)" srcset="../docs/assets/feature-gifs/01-terminal-essentials.gif">
+          <img src="/feature-stills/01-terminal-essentials.webp" alt="A Vulto window with multiple terminal panes." width="960" height="600" loading="lazy" decoding="async">
+        </picture>
+      </article>
+      <article class="feature-row">
+        <div class="feature-copy">
+          <h3>AI Chat</h3>
+          <p>Ask a question beside your shell, attach terminal output, and review suggested commands at the prompt.</p>
+        </div>
+        <picture class="feature-media">
+          <source media="(prefers-reduced-motion: no-preference)" srcset="../docs/assets/feature-gifs/02-ai-chat.gif">
+          <img src="/feature-stills/02-ai-chat.webp" alt="AI Chat open beside a running shell." width="960" height="600" loading="lazy" decoding="async">
+        </picture>
+      </article>
+      <article class="feature-row">
+        <div class="feature-copy">
+          <h3>Search agent conversations</h3>
+          <p>Press ⇧⌘F to find a conversation by title, agent, or folder and reopen it in its original workspace.</p>
+        </div>
+        <picture class="feature-media">
+          <source media="(prefers-reduced-motion: no-preference)" srcset="../docs/assets/feature-gifs/16-conversation-search.gif">
+          <img src="/feature-stills/16-conversation-search.webp" alt="Vulto filters saved agent conversations and reopens a Codex session." width="960" height="588" loading="lazy" decoding="async">
+        </picture>
+      </article>
+      <article class="feature-row">
+        <div class="feature-copy">
+          <h3>Models and controls</h3>
+          <p>Switch between OpenCode models, installed agents, and API providers from the chat header. Review permission requests as they come in.</p>
+        </div>
+        <picture class="feature-media">
+          <source media="(prefers-reduced-motion: no-preference)" srcset="../docs/assets/feature-gifs/03-models-and-controls.gif">
+          <img src="/feature-stills/03-models-and-controls.webp" alt="Vulto’s model picker and chat controls." width="960" height="600" loading="lazy" decoding="async">
+        </picture>
+      </article>
+      <article class="feature-row">
+        <div class="feature-copy">
+          <h3>Inline autocomplete</h3>
+          <p>Complete commands from history or project context. Press Tab to accept a suggestion and edit it before running it.</p>
+        </div>
+        <picture class="feature-media">
+          <source media="(prefers-reduced-motion: no-preference)" srcset="../docs/assets/feature-gifs/04-autocomplete.gif">
+          <img src="/feature-stills/04-autocomplete.webp" alt="An inline suggestion at the shell prompt." width="960" height="600" loading="lazy" decoding="async">
+        </picture>
+      </article>
+      <article class="feature-row">
+        <div class="feature-copy">
+          <h3>Quick Open</h3>
+          <p>Press ⌘P to find a folder, switch sessions, or reach a terminal action from one search box.</p>
+        </div>
+        <picture class="feature-media">
+          <source media="(prefers-reduced-motion: no-preference)" srcset="../docs/assets/feature-gifs/05-quick-open.gif">
+          <img src="/feature-stills/05-quick-open.webp" alt="Quick Open displaying matching actions and folders." width="960" height="600" loading="lazy" decoding="async">
+        </picture>
+      </article>
+      <article class="feature-row">
+        <div class="feature-copy">
+          <h3>Command workflows</h3>
+          <p>Pick a package script, find a past command, or open a localhost URL from the terminal.</p>
+        </div>
+        <picture class="feature-media">
+          <source media="(prefers-reduced-motion: no-preference)" srcset="../docs/assets/feature-gifs/06-command-workflows.gif">
+          <img src="/feature-stills/06-command-workflows.webp" alt="Vulto’s command workflow tools in use." width="960" height="600" loading="lazy" decoding="async">
+        </picture>
+      </article>
+      <article class="feature-row">
+        <div class="feature-copy">
+          <h3>Prompt utilities</h3>
+          <p>Set a half-typed command aside, restore it later, or insert paths from your Finder selection.</p>
+        </div>
+        <picture class="feature-media">
+          <source media="(prefers-reduced-motion: no-preference)" srcset="../docs/assets/feature-gifs/07-prompt-utilities.gif">
+          <img src="/feature-stills/07-prompt-utilities.webp" alt="Vulto using prompt actions from the terminal." width="960" height="600" loading="lazy" decoding="async">
+        </picture>
+      </article>
+      <article class="feature-row">
+        <div class="feature-copy">
+          <h3>Quick Terminal</h3>
+          <p>Open a shell over your current app from the screen edge you choose. Your tabs and shells stay open when it hides.</p>
+        </div>
+        <picture class="feature-media">
+          <source media="(prefers-reduced-motion: no-preference)" srcset="../docs/assets/feature-gifs/08-quick-terminal.gif">
+          <img src="/feature-stills/08-quick-terminal.webp" alt="Quick Terminal slides up over a code editor, runs a shell command, and hides." width="960" height="628" loading="lazy" decoding="async">
+        </picture>
+      </article>
+      <article class="feature-row">
+        <div class="feature-copy">
+          <h3>Session sidebar</h3>
+          <p>See each pane’s branch, directory, and activity. Return to a running shell or a chat waiting for approval.</p>
+        </div>
+        <picture class="feature-media">
+          <source media="(prefers-reduced-motion: no-preference)" srcset="../docs/assets/feature-gifs/09-session-sidebar.gif">
+          <img src="/feature-stills/09-session-sidebar.webp" alt="The sidebar showing terminal sessions and their status." width="960" height="600" loading="lazy" decoding="async">
+        </picture>
+      </article>
+      <article class="feature-row">
+        <div class="feature-copy">
+          <h3>Git worktrees</h3>
+          <p>Create a branch in a sibling checkout and open it in a separate tab while your original shell stays in place.</p>
+        </div>
+        <picture class="feature-media">
+          <source media="(prefers-reduced-motion: no-preference)" srcset="../docs/assets/feature-gifs/10-worktrees.gif">
+          <img src="/feature-stills/10-worktrees.webp" alt="Vulto opening a Git worktree in a separate session." width="960" height="600" loading="lazy" decoding="async">
+        </picture>
+      </article>
+      <article class="feature-row">
+        <div class="feature-copy">
+          <h3>Saved layouts</h3>
+          <p>Reopen a project’s tabs, splits, and chat panels in a new window with fresh shells in the same directories.</p>
+        </div>
+        <picture class="feature-media">
+          <source media="(prefers-reduced-motion: no-preference)" srcset="../docs/assets/feature-gifs/11-saved-layouts.gif">
+          <img src="/feature-stills/11-saved-layouts.webp" alt="A saved workspace layout reopening in Vulto." width="960" height="600" loading="lazy" decoding="async">
+        </picture>
+      </article>
+      <article class="feature-row">
+        <div class="feature-copy">
+          <h3>Failed-command help</h3>
+          <p>Draft a question from a failed command and its captured output. Review a suggested fix before running it.</p>
+        </div>
+        <picture class="feature-media">
+          <source media="(prefers-reduced-motion: no-preference)" srcset="../docs/assets/feature-gifs/12-failure-recovery.gif">
+          <img src="/feature-stills/12-failure-recovery.webp" alt="Vulto preparing an AI Chat question about a failed command." width="960" height="600" loading="lazy" decoding="async">
+        </picture>
+      </article>
+      <article class="feature-row">
+        <div class="feature-copy">
+          <h3>Commit message drafts</h3>
+          <p>Turn staged changes into an editable commit subject, then insert the command at the prompt for review.</p>
+        </div>
+        <picture class="feature-media">
+          <source media="(prefers-reduced-motion: no-preference)" srcset="../docs/assets/feature-gifs/13-commit-drafts.gif">
+          <img src="/feature-stills/13-commit-drafts.webp" alt="Vulto’s editable commit message draft." width="960" height="600" loading="lazy" decoding="async">
+        </picture>
+      </article>
+      <article class="feature-row">
+        <div class="feature-copy">
+          <h3>Command activity</h3>
+          <p>See running builds, tests, AI turns, and pending approvals from the menu bar or MacBook notch. Jump back to the pane from there.</p>
+        </div>
+        <picture class="feature-media">
+          <source media="(prefers-reduced-motion: no-preference)" srcset="../docs/assets/feature-gifs/14-activity-indicator.gif">
+          <img src="/feature-stills/14-activity-indicator.webp" alt="A command starts in Vulto. After the terminal disappears, the notch shows activity until a green check marks completion." width="960" height="628" loading="lazy" decoding="async">
+        </picture>
+      </article>
+      <article class="feature-row">
+        <div class="feature-copy">
+          <h3>Appearance and settings</h3>
+          <p>Keep your Ghostty theme or pick a color preset. Remap shortcuts and adjust autocomplete in Settings.</p>
+        </div>
+        <picture class="feature-media">
+          <source media="(prefers-reduced-motion: no-preference)" srcset="../docs/assets/feature-gifs/15-appearance-and-settings.gif">
+          <img src="/feature-stills/15-appearance-and-settings.webp" alt="Vulto’s appearance settings and color presets." width="735" height="596" loading="lazy" decoding="async">
+        </picture>
+      </article>
+      </div>
+    </section>
+
+    <section class="contribute" id="contribute" aria-labelledby="contribute-title">
+      <h2 id="contribute-title">Work on Vulto</h2>
+      <p>Share a bug report or suggest a feature in the issue tracker.</p>
+      <p class="links"><a href="https://github.com/olucasandrade/vulto/issues">Issue tracker ↗</a></p>
+    </section>
+  </main>
+
+  <footer class="shell site-footer">
+    <pre class="ascii-icon" role="img" aria-label="Vulto app icon rendered in ASCII">      #############################%
+   #############%#######%%%############
+  ###########**+=;;::::;;=+*############
+ #########*=:...............:;+#####***##
+ ##*#*##+:.....................:=###***##
+ ****#*:..........................=*#****
+ ***#+................:;=;:.........=*#**
+ **#+...............=%@@@@@%=........:+#*
+ ***:...............:.=@@@@@@;........=#*
+ **+..;=..;%%#***...:.=@@@@@@;.......+***
+ **+...+#%@@@@@@+...+%@@@@@#;......;*****
+ **+....:=+**+;.......:;;;........;******
+ ***.............................;*******
+ ***=...........................:********
+ ****;..........................*********
+ *****;........................+*********
+ ******+;.....................=******+***
+  *******+=;::...............=**********
+    **********************++*******++*
+       **++++++++**+++++++**+++++++</pre>
+    <div class="footer-links">
+      <a class="author" href="https://www.olucasandrade.com/blog">
+        <img src="/lucas-andrade.png" alt="" width="24" height="24" loading="lazy">
+        <span>Built by Lucas Andrade</span>
+      </a>
+      <a href="./docs.html">Docs</a>
+      <a href="https://github.com/olucasandrade/vulto">Source on GitHub ↗</a>
+    </div>
+  </footer>
+</body>
+</html>

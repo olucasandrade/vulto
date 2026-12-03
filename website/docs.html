@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="en" data-type="software">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#000000">
+  <meta name="page-type" content="software">
+  <meta name="site-kind" content="software">
+  <meta name="description" content="Install Vulto and learn to use its terminal, AI Chat, autocomplete, Quick Open, sessions, and keyboard shortcuts.">
+  <meta property="og:title" content="Documentation · Vulto">
+  <meta property="og:description" content="Install Vulto, connect an agent, and learn the terminal workflows and keyboard shortcuts.">
+  <meta property="og:type" content="website">
+  <title>Documentation · Vulto</title>
+  <link rel="icon" type="image/png" href="/vulto-icon.png">
+  <link rel="stylesheet" href="/src/style.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="shell site-header">
+    <a class="wordmark" href="./" aria-label="Vulto home"><img src="/vulto-icon.png" alt="" width="34" height="34">vulto</a>
+    <nav aria-label="Project navigation">
+      <a href="./releases.html">Releases</a>
+      <a href="https://github.com/olucasandrade/vulto">GitHub ↗</a>
+    </nav>
+  </header>
+
+  <main class="shell docs-page" id="main">
+    <h1>Documentation</h1>
+    <div class="docs-layout">
+      <nav class="docs-toc" aria-label="On this page">
+        <p>On this page</p>
+        <ul>
+          <li><a href="#install">Getting started</a></li>
+          <li><a href="#examples">Workflow examples</a></li>
+          <li><a href="#terminal">Terminal and autocomplete</a></li>
+          <li><a href="#ai-chat">AI Chat and providers</a></li>
+          <li><a href="#conversation-search">Search agent conversations</a></li>
+          <li><a href="#quick-open">Quick Open and commands</a></li>
+          <li><a href="#workspace">Sessions and layouts</a></li>
+          <li><a href="#quick-terminal">Quick Terminal</a></li>
+          <li><a href="#activity">Command activity</a></li>
+          <li><a href="#settings">Appearance and settings</a></li>
+          <li><a href="#shortcuts">Keyboard shortcuts</a></li>
+          <li><a href="#troubleshooting">Troubleshooting</a></li>
+        </ul>
+      </nav>
+
+      <div class="docs-content">
+        <section id="install">
+          <h2>Getting started</h2>
+          <p>Vulto runs on macOS 14 (Sonoma) or later on Apple silicon and Intel. You can use the terminal without an account or an AI connection.</p>
+          <h3>Install from a disk image</h3>
+          <ol>
+            <li>Open Apple menu → About This Mac. If <strong>Chip</strong> shows an Apple M-series chip, choose Apple silicon (<code>arm64</code>). If <strong>Processor</strong> shows Intel, choose Intel (<code>x86_64</code>).</li>
+            <li>Download the matching DMG and open it. Drag <strong>Vulto.app</strong> onto <strong>Applications</strong>, then eject the disk image. <a href="./releases.html">Browse releases and checksums</a>.</li>
+            <li>Open Vulto. The release uses ad-hoc signing. If macOS blocks the first launch and you trust the download, use <strong>Open Anyway</strong> under System Settings → Privacy &amp; Security. <a href="https://support.apple.com/en-us/102445">Apple’s instructions</a>.</li>
+          </ol>
+          <p>To update a manual installation, quit Vulto, open the new DMG, and replace the copy in Applications.</p>
+          <h3>Install with Homebrew</h3>
+          <p>Homebrew selects the build for your Mac.</p>
+          <pre><code>brew tap olucasandrade/vulto https://github.com/olucasandrade/vulto.git
+brew install --cask olucasandrade/vulto/vulto</code></pre>
+          <p>Quit Vulto before running the Homebrew update.</p>
+          <pre><code>brew update
+brew upgrade --cask olucasandrade/vulto/vulto</code></pre>
+          <h3 id="build">Build from source</h3>
+          <p>Use an Apple silicon Mac with Xcode, XcodeGen, and Zig <strong>0.17.0</strong>. Clone Vulto with its Ghostty submodule, then run the bootstrap and build scripts.</p>
+          <div class="command">
+            <button id="copy-command" type="button">Copy</button>
+            <pre><code id="clone-command">git clone --recurse-submodules https://github.com/olucasandrade/vulto.git
+cd vulto
+bash scripts/bootstrap.sh
+bash scripts/build-ghosttykit.sh
+bash scripts/dev.sh</code></pre>
+          </div>
+          <p id="toast" class="copy-status" role="status"></p>
+          <p>Open <code>Vulto.xcodeproj</code> in Xcode, choose the Vulto scheme, and press <kbd>⌘R</kbd>. <a href="https://github.com/olucasandrade/vulto#build-from-source">Build notes on GitHub ↗</a>.</p>
+        </section>
+
+        <section id="examples" aria-labelledby="examples-title">
+          <h2 id="examples-title">Try these workflows</h2>
+          <article>
+            <h3>Run a project script</h3>
+            <p>Press <kbd>⇧⌘R</kbd> in a folder with a <code>package.json</code> and pick a script. Vulto drafts the command using the project’s package manager. Review it, then press <kbd>Return</kbd>.</p>
+            <pre><code>npm run test:ui</code></pre>
+          </article>
+          <article>
+            <h3>Open your dev server</h3>
+            <p>Start a dev server. When a localhost URL appears on screen, press <kbd>⇧⌘U</kbd> to open it in your browser. If several URLs are visible, pick one in Quick Open.</p>
+            <pre><code>http://localhost:5173/</code></pre>
+          </article>
+          <article>
+            <h3>Ask about a failed build</h3>
+            <p>After a build fails, press <kbd>⇧⌘A</kbd> to draft a question with the captured output. Review the draft before sending it, then review any suggested command at the prompt.</p>
+            <pre><code>npm run build</code></pre>
+          </article>
+        </section>
+
+        <section id="terminal">
+          <h2>Terminal and autocomplete</h2>
+          <p>Press <kbd>⌘T</kbd> for a new tab, <kbd>⌘D</kbd> to split right, or <kbd>⇧⌘D</kbd> to split down. Open Quick Open with <kbd>⌘P</kbd> to find a project folder.</p>
+          <p>With zsh, inline autocomplete can suggest commands from shell history and project context. Press <kbd>Tab</kbd> or <kbd>→</kbd> to accept a suggestion, <kbd>⌥→</kbd> to accept one argument, or <kbd>Esc</kbd> to dismiss it. Review the resulting command and press <kbd>Return</kbd> when ready.</p>
+          <p>In <strong>Settings → General</strong>, turn inline suggestions on or off. Enable <strong>Use AI for autocomplete</strong> to allow suggestions from a configured HTTP provider. Requests can include the redacted command prefix, directory, recent commands from that directory, and a short list of staged paths after staging.</p>
+        </section>
+
+        <section id="ai-chat">
+          <h2>AI Chat and providers</h2>
+          <p>Press <kbd>⌘A</kbd> to open AI Chat next to your shell. Use the model picker in the chat header, or press <kbd>⌃M</kbd> with chat focused. Send with <kbd>⌘Return</kbd> and stop a response with <kbd>⌘.</kbd>.</p>
+          <h3>Choose a connection</h3>
+          <ul>
+            <li><strong>OpenCode free models.</strong> Choose an OpenCode free model in the picker. Vulto uses the OpenCode executable and can install it if it’s missing. Set a custom executable path in <strong>Settings → AI Connections</strong>.</li>
+            <li><strong>Installed agents.</strong> Sign in with the agent’s own CLI if it requires authentication, then select the agent in Vulto. For an ACP agent or adapter of your own, choose <strong>Add ACP Agent…</strong> under AI Connections and enter its executable and arguments. Vulto connects to Codex using its app server.</li>
+            <li><strong>API providers.</strong> In AI Connections, use <strong>Set API Key…</strong> for OpenRouter, Groq, Gemini API, DeepSeek, or OpenCode paid. For an OpenAI-compatible server, use <strong>Configure Custom Endpoint…</strong>. Vulto stores API keys in the macOS Keychain.</li>
+          </ul>
+          <h3>Context and permissions</h3>
+          <p>Attach relevant terminal output when it helps explain a problem. Review the context before sending. Vulto redacts detected secrets from model requests. When the agent asks to run a command or modify a file, review the proposed action and approve or deny it. YOLO mode allows the connected agent to receive automatic one-time approval for eligible requests while it’s enabled.</p>
+        </section>
+
+        <section id="conversation-search">
+          <h2>Search agent conversations</h2>
+          <p>Press <kbd>⇧⌘F</kbd> or choose <strong>Search Agent Conversations</strong> in Quick Open. Search by title, agent, or folder. Click a result or use the arrow keys and <kbd>Return</kbd> to open it. Vulto opens a supported saved conversation in the agent’s own terminal interface in its original folder. If that conversation is already running in a Vulto terminal, Vulto focuses it.</p>
+          <h3>Verified native launches</h3>
+          <ul>
+            <li><strong>Codex 0.172.0.</strong> Resumes the selected conversation by ID and reuses its running terminal.</li>
+            <li><strong>OpenCode 2.4.2.</strong> Opens saved conversations from Vulto’s local OpenCode database.</li>
+            <li><strong>Antigravity 1.5.21 and Kimi Code 2.8.1.</strong> Open the selected conversation ID in its original folder. Kimi Code requires a version that supports <code>kimi acp</code>.</li>
+          </ul>
+          <h3>Other connections</h3>
+          <ul>
+            <li><strong>Cursor Agent and Qwen Code.</strong> Vulto can launch native resume for sessions these agents list through the Agent Client Protocol (ACP). A fresh Cursor connection didn’t list the test chat. Qwen required sign-in to create a test chat.</li>
+            <li><strong>Gemini CLI and Claude Code.</strong> Open Vulto chats are searchable. Gemini CLI 0.71.1 didn’t expose saved conversation listing. Saved Claude history requires an ACP adapter that can list and load sessions.</li>
+          </ul>
+          <p>Other ACP agents can reopen saved conversations in AI Chat if they support both listing and loading sessions. Chats without saved history, including direct API provider chats, are searchable while open. An agent may ask you to sign in or trust the workspace when it opens.</p>
+        </section>
+
+        <section id="quick-open">
+          <h2>Quick Open and commands</h2>
+          <p>Press <kbd>⌘P</kbd> to search folders and terminal actions. Use <kbd>↑</kbd> and <kbd>↓</kbd> to choose a result and <kbd>Return</kbd> to activate it. Use <kbd>⌘1</kbd> for directories or <kbd>⌘2</kbd> for actions while Quick Open is focused.</p>
+          <ul>
+            <li><strong>Find an agent conversation.</strong> Press <kbd>⇧⌘F</kbd> to <a href="#conversation-search">search and reopen a chat</a>.</li>
+            <li><strong>Find or run a command.</strong> Press <kbd>⌘R</kbd> to search shell history or <kbd>⇧⌘R</kbd> to discover scripts in the current project. Check the command at the prompt before running it.</li>
+            <li><strong>Open a server.</strong> Start a dev server and press <kbd>⇧⌘U</kbd> when a localhost URL is visible. If there are several, pick one in Quick Open.</li>
+            <li><strong>Hold a command.</strong> Press <kbd>⇧⌘H</kbd> to set aside the current prompt. Press it again when you’re ready to restore the command.</li>
+            <li><strong>Insert Finder paths.</strong> Select files or folders in Finder, switch back to Vulto, and press <kbd>⇧⌘I</kbd>.</li>
+            <li><strong>Ask about a failure.</strong> After a command fails, press <kbd>⇧⌘A</kbd> to draft a chat question with the captured output. Review the question, then send it.</li>
+            <li><strong>Draft a commit message.</strong> Stage the intended changes, then press <kbd>⇧⌘M</kbd>. Edit the suggested subject and confirm to insert the commit command at the prompt.</li>
+          </ul>
+        </section>
+
+        <section id="workspace">
+          <h2>Sessions and layouts</h2>
+          <h3>Switch or rename a session</h3>
+          <p>Use <kbd>⌃⌘B</kbd> to switch between horizontal tabs and the session sidebar. The sidebar shows each pane’s name, branch or directory, and activity. Press <kbd>⌃⌘J</kbd> to search sessions by name or <kbd>⌃⌘R</kbd> to rename the current session. You can also right-click a row to start a new shell in that directory.</p>
+          <h3>Create a Git worktree</h3>
+          <p>From a Git checkout in a regular window, choose <strong>New Worktree</strong> in Quick Open and enter a new branch name. Vulto creates a sibling checkout at the current commit and opens it in a separate tab. Uncommitted changes stay in the original checkout. The worktree and branch stay on disk after you close the tab.</p>
+          <h3>Save and reopen a layout</h3>
+          <p>Arrange your tabs, split panes, and chat panels. Choose <strong>Save Layout</strong> in Quick Open and give the layout a name. Use <strong>Open Layout</strong> to restore those directories, pane names, split sizes, and chat visibility in a new window. The restored panes start fresh shells.</p>
+        </section>
+
+        <section id="quick-terminal">
+          <h2>Quick Terminal</h2>
+          <p>Press <kbd>⌃`</kbd> (Control + backtick) from any app. Choose a screen edge in <strong>Settings → General</strong>. Press <kbd>⌥⌘−</kbd> to shrink the panel or <kbd>⌥⌘=</kbd> to expand it.</p>
+          <p>Hide the panel with the same shortcut, the minus button, or a click outside it. Focus changes and clicks on macOS popups leave it open. When you bring the panel back, its tabs and shells are still there.</p>
+        </section>
+
+        <section id="activity">
+          <h2>Command activity</h2>
+          <p>Open the activity view with <kbd>⌥⌘J</kbd> to check running commands, AI turns, and pending approvals. Any foreground shell command appears after two seconds while it’s still running. Select an activity to return to the pane that owns it. Turn <strong>Show command activity</strong> on or off in <strong>Settings → General</strong>.</p>
+        </section>
+
+        <section id="settings">
+          <h2>Appearance and settings</h2>
+          <p>Open Settings with <kbd>⌘,</kbd> or <kbd>⌘S</kbd>. In <strong>Appearance</strong>, choose a color preset or select <strong>Use Ghostty Configuration</strong>. Add Ghostty options such as <code>font-size = 15</code> on their own lines and choose <strong>Apply Appearance</strong>.</p>
+          <p>Use <strong>Shortcuts</strong> to remap Vulto actions. Select a binding and press the new key combination. Quick Open shows your current bindings. Ghostty configuration also controls terminal bindings such as copy, paste, and scroll.</p>
+        </section>
+
+        <section id="shortcuts">
+          <h2>Keyboard shortcuts</h2>
+          <p>These are default bindings. <kbd>⌘</kbd> is Command, <kbd>⌥</kbd> is Option, <kbd>⌃</kbd> is Control, and <kbd>⇧</kbd> is Shift. Open <strong>Settings → Shortcuts</strong> for every binding.</p>
+          <table class="shortcut-table">
+            <thead><tr><th scope="col">Action</th><th scope="col">Default</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">New window / tab</th><td><kbd>⌘N</kbd> / <kbd>⌘T</kbd></td></tr>
+              <tr><th scope="row">Split right / down</th><td><kbd>⌘D</kbd> / <kbd>⇧⌘D</kbd></td></tr>
+              <tr><th scope="row">Quick Open</th><td><kbd>⌘P</kbd></td></tr>
+              <tr><th scope="row">Search agent conversations</th><td><kbd>⇧⌘F</kbd></td></tr>
+              <tr><th scope="row">Open AI Chat</th><td><kbd>⌘A</kbd></td></tr>
+              <tr><th scope="row">Ask why a command failed</th><td><kbd>⇧⌘A</kbd></td></tr>
+              <tr><th scope="row">Show or hide Quick Terminal</th><td><kbd>⌃`</kbd></td></tr>
+              <tr><th scope="row">Open activity</th><td><kbd>⌥⌘J</kbd></td></tr>
+              <tr><th scope="row">Previous / next session</th><td><kbd>⇧⌘[</kbd> / <kbd>⇧⌘]</kbd></td></tr>
+              <tr><th scope="row">Switch session</th><td><kbd>⌃⌘J</kbd></td></tr>
+              <tr><th scope="row">Toggle session sidebar</th><td><kbd>⌃⌘B</kbd></td></tr>
+              <tr><th scope="row">New worktree</th><td><kbd>⌃⌘W</kbd></td></tr>
+              <tr><th scope="row">Save / open layout</th><td><kbd>⌃⌘S</kbd> / <kbd>⌃⌘O</kbd></td></tr>
+            </tbody>
+          </table>
+        </section>
+
+        <section id="troubleshooting">
+          <h2>Troubleshooting</h2>
+          <ul>
+            <li><strong>Vulto won’t open.</strong> Check your macOS version, confirm the download matches your Mac’s chip, and review the first-launch steps in <a href="#install">Getting started</a>.</li>
+            <li><strong>An agent won’t connect.</strong> Check its executable and sign-in in your shell, then verify the executable path in AI Connections. For an API provider, check the saved API key and, for a custom connection, the endpoint URL.</li>
+            <li><strong>Inline suggestions are missing.</strong> Check that the current shell is zsh and <strong>Show inline suggestions</strong> is enabled. AI suggestions also require <strong>Use AI for autocomplete</strong> and a configured HTTP provider.</li>
+            <li><strong>A shortcut does something else.</strong> Check the active binding in Settings → Shortcuts and the terminal’s Ghostty keybindings. For Quick Terminal, check for another app using the same global shortcut.</li>
+          </ul>
+          <p>Include your Vulto version, macOS version, chip, and steps to reproduce when reporting a problem. <a href="https://github.com/olucasandrade/vulto/issues">Open an issue on GitHub ↗</a>.</p>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <footer class="shell site-footer">
+    <a href="./">Vulto home</a>
+    <a href="./releases.html">Release history</a>
+  </footer>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,18 @@
+{
+  "name": "vulto-website",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build --base=./",
+    "preview": "vite preview",
+    "verify": "node verify.mjs",
+    "fetch:releases": "node fetch-releases.mjs",
+    "test:releases": "node verify-releases.mjs"
+  },
+  "devDependencies": {
+    "playwright": "1.61.1",
+    "vite": "^7.2.2"
+  }
+}
