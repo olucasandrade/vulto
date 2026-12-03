@@ -1,0 +1,101 @@
+name: Release
+on:
+  push:
+    tags: ['v*']
+  release:
+    types: [published]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  package:
+    if: github.ref_type == 'tag'
+    runs-on: macos-26
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Install release toolchain
+        run: |
+          brew install xcodegen gettext
+          xcodebuild -downloadComponent MetalToolchain
+          cd "$RUNNER_TEMP"
+          curl --fail --location --retry 3 -o zig.tar.xz https://ziglang.org/download/0.17.0/zig-aarch64-macos-0.17.0.tar.xz
+          echo 'b607e9b9234790a008116ae5bdb71c6243b84b9fb42a53a9e70fde41c06c536a  zig.tar.xz' | shasum -a 256 -c -
+          mkdir zig
+          tar -xf zig.tar.xz --strip-components=1 -C zig
+          echo "$RUNNER_TEMP/zig" >> "$GITHUB_PATH"
+      - run: swift test
+      - run: bash scripts/build-ghosttykit.sh --universal
+      - run: bash scripts/package-release.sh "$TAG" "$RUNNER_TEMP/assets"
+      - name: Publish both disk images together
+        run: |
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --verify-tag --draft --generate-notes --title "Vulto ${TAG#v}"
+          fi
+          if [[ $(gh release view "$TAG" --json isDraft --jq .isDraft) == true ]]; then
+            gh release upload "$TAG" "$RUNNER_TEMP/assets/"*.dmg "$RUNNER_TEMP/assets/SHA256SUMS" --clobber
+            if [[ "$TAG" == *-* ]]; then
+              gh release edit "$TAG" --draft=false --prerelease
+            else
+              gh release edit "$TAG" --draft=false
+            fi
+          else
+            cd "$RUNNER_TEMP/assets"
+            published_assets=$(gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')
+            set --
+            for image in *.dmg; do
+              if grep -Fxq "$image" <<< "$published_assets"; then
+                gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p "$image" --clobber
+              else
+                set -- "$@" "$image"
+              fi
+            done
+            shasum -a 256 *.dmg > SHA256SUMS
+            if grep -Fxq SHA256SUMS <<< "$published_assets"; then
+              if [[ $# -ne 0 ]]; then
+                echo "Release $TAG already has checksums but is missing a DMG. Publish a new tag to switch formats." >&2
+                exit 1
+              fi
+              gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p SHA256SUMS -O - | cmp - SHA256SUMS
+            else
+              for image in "$@"; do
+                gh release upload "$TAG" -R "$GITHUB_REPOSITORY" "$image"
+              done
+              gh release upload "$TAG" -R "$GITHUB_REPOSITORY" SHA256SUMS
+            fi
+          fi
+      - name: Update the Homebrew cask from published checksums
+        run: |
+          if [[ $(gh release view "$TAG" --json isPrerelease --jq .isPrerelease) == true ]]; then exit 0; fi
+          git fetch origin main
+          git switch -C main origin/main
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          [[ "$TAG" == "$latest" ]] || exit 0
+          gh release download "$TAG" -p SHA256SUMS -D "$RUNNER_TEMP"
+          python3 - <<'PY'
+          import os, pathlib, re
+          version = os.environ["TAG"][1:]
+          sums = pathlib.Path(os.environ["RUNNER_TEMP"], "SHA256SUMS").read_text().splitlines()
+          hashes = {name: digest for digest, name in (line.split() for line in sums)}
+          arm, intel = (hashes[f"vulto-{version}-{arch}.dmg"] for arch in ("arm64", "x86_64"))
+          assert all(re.fullmatch("[a-f0-9]{64}", digest) for digest in (arm, intel))
+          path = pathlib.Path("Casks/vulto.rb")
+          cask = re.sub(r'^  version ".*"$', f'  version "{version}"', path.read_text(), flags=re.M)
+          path.write_text(re.sub(r'^  sha256 arm: .*$', f'  sha256 arm: "{arm}", intel: "{intel}"', cask, flags=re.M))
+          PY
+          git diff --quiet -- Casks/vulto.rb && exit 0
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add Casks/vulto.rb
+          git commit -m "Update the Homebrew cask to $TAG"
+          git push origin HEAD:main

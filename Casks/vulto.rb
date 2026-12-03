@@ -1,15 +1,15 @@
 cask "vulto" do
-  version "0.0.1"
-  # TODO(verify) Replace :no_check with the SHA-256 of the first published archive.
-  sha256 :no_check
+  arch arm: "arm64", intel: "x86_64"
 
-  # TODO(verify) The archive URL is reserved for the first GitHub release.
-  url "https://github.com/olucasandrade/vulto/releases/download/v#{version}/vulto-#{version}-arm64.zip"
+  # Version and checksums are filled from the latest published release.
+  version "0.0.1"
+  sha256 arm: :no_check, intel: :no_check
+
+  url "https://github.com/olucasandrade/vulto/releases/download/v#{version}/vulto-#{version}-#{arch}.dmg"
   name "Vulto"
   desc "Personal terminal with Ghostty rendering and an agent panel"
   homepage "https://github.com/olucasandrade/vulto"
 
-  depends_on arch: :arm64
   depends_on macos: ">= :sonoma"
 
   app "Vulto.app"
