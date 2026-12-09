@@ -508,16 +508,7 @@ final class AgentSession {
     private func keylessNextCommand(messages: [ChatMessage], context: PredictionContext, executable: String?) async -> String? {
         if let cachedPrediction, cachedPrediction.context == context { return cachedPrediction.command }
         let path = Self.agentSearchPath
-        let resolved: String?
-        if let executable, !executable.isEmpty {
-            resolved = try? Self.resolveExecutable(executable, path: path, absoluteOnly: true)
-        } else {
-            let pathHit = try? Self.resolveExecutable("opencode", path: path)
-            resolved = OpenCodeLocator.locate(pathHit: pathHit, home: Self.home) {
-                FileManager.default.isExecutableFile(atPath: $0)
-            }?.path
-        }
-        guard let resolved else { return nil }
+        guard let resolved = try? Self.openCodeExecutable(executable) else { return nil }
         let result = await OneShotCompletion.fromFreeOpenCode(
             executable: resolved, path: path, messages: messages, redactor: promptRedactor()
         )
@@ -735,7 +726,8 @@ final class AgentSession {
         let openCode = candidate.id == AgentLaunchConfiguration.openCodeID
         let remembered = requestedModelID ?? (inventoryOnly ? nil : Self.preferences.lastModelID(projectDirectory: cwd))
         let preferred = session.modelIDs.first { pickerID(for: $0, agentID: candidate.id) == remembered }
-            ?? (openCode ? "opencode/big-pickle" : nil)
+            ?? (openCode ? session.modelIDs.first { $0 == "opencode/big-pickle" }
+                ?? session.modelIDs.first { $0.hasPrefix("opencode/") && HTTPProvider.isFreeOpenCodeModel($0) } : nil)
         var selected = session.currentModelID
         var availableModels = session.modelIDs
         var names = session.modelNames
@@ -822,7 +814,7 @@ final class AgentSession {
 
         if openCode {
             environment.merge(try openCodeEnvironment(persistent: persistOpenCode)) { _, value in value }
-            if let installed = try openCodeExecutable(settings) {
+            if let installed = try openCodeExecutable(settings.openCodeExecutable) {
                 executable = installed
             } else if allowInstall {
                 executable = try await OpenCodeInstaller.shared.install(home: home)
@@ -871,7 +863,7 @@ final class AgentSession {
         let executable: String
         do {
             if request.agentID == AgentLaunchConfiguration.openCodeID {
-                guard let installed = try openCodeExecutable(settings) else { return nil }
+                guard let installed = try openCodeExecutable(settings.openCodeExecutable) else { return nil }
                 executable = installed
                 environment.merge(try openCodeEnvironment(persistent: true)) { _, value in value }
             } else {
@@ -889,14 +881,21 @@ final class AgentSession {
         return (["/usr/bin/env"] + assignments + [executable] + arguments).map(PaletteIndex.quote).joined(separator: " ")
     }
 
-    private static func openCodeExecutable(_ settings: VultoSettings) throws -> String? {
-        if let configured = settings.openCodeExecutable, !configured.isEmpty {
+    private static func openCodeExecutable(_ configured: String?) throws -> String? {
+        if let configured, !configured.isEmpty {
             return try resolveExecutable(configured, path: agentSearchPath, absoluteOnly: true)
         }
         return OpenCodeLocator.locate(
             pathHit: try? resolveExecutable("opencode", path: agentSearchPath), home: home,
             fileExists: { FileManager.default.isExecutableFile(atPath: $0) }
-        )?.path
+        )?.path ?? bundledOpenCodeExecutable
+    }
+
+    private static var bundledOpenCodeExecutable: String? {
+        guard let path = Bundle.main.url(forAuxiliaryExecutable: "opencode")?.path,
+              FileManager.default.isExecutableFile(atPath: path)
+        else { return nil }
+        return path
     }
 
     private static func openCodeEnvironment(persistent: Bool) throws -> [String: String] {

@@ -11,6 +11,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         QuickTerminalController.shared.registerHotKey()
         ActivityIndicatorController.shared.start()
+        ClipboardHistory.shared.start()
+        ReleaseUpdates.shared.start()
         shortcutMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
             let handled = MainActor.assumeIsolated { Self.handleShortcut(event) }
             return handled ? nil : event
@@ -75,6 +77,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 return true
             case .openActivity:
                 if !event.isARepeat { ActivityIndicatorController.shared.openFromMenu() }
+                return true
+            case .checkUpdates:
+                if !event.isARepeat { ReleaseUpdates.shared.activate() }
                 return true
             case .settings:
                 guard let open = session?.openSettings ?? QuickTerminalController.shared.openSettings else { return false }

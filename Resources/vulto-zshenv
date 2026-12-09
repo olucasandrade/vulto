@@ -55,6 +55,11 @@ if [[ -o interactive && -p "$_vulto_fifo" ]]; then
         region_highlight+=("${#BUFFER} $(( ${#BUFFER} + ${#_vulto_rendered} )) fg=8 memo=vulto")
     }
 
+    _vulto_suggestion_ready() {
+        # Asynchronous redraws must preserve LASTWIDGET for repeated history searches.
+        'builtin' 'zle' _vulto_receive_suggestion -f nolast
+    }
+
     _vulto_receive_suggestion() {
         'builtin' 'emulate' '-L' 'zsh'
         'builtin' 'local' frame number edit sequence action prefix suffix
@@ -344,7 +349,7 @@ if [[ -o interactive && -p "$_vulto_fifo" ]]; then
 
     _vulto_input_start() {
         if [[ -n ${_vulto_suggestion_fd-} ]]; then
-            'builtin' 'zle' '-F' '-w' "$_vulto_suggestion_fd" _vulto_receive_suggestion
+            'builtin' 'zle' '-F' "$_vulto_suggestion_fd" _vulto_suggestion_ready
         fi
         if [[ ! -o prompt_percent || "$PS1" != *$'\e]133;B'* ]]; then
             'builtin' 'print' '-rn' '--' $'\e]133;B\a'

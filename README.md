@@ -20,12 +20,14 @@ Vulto is an independent, non-commercial project. It reads your Ghostty configura
 
 ## In the terminal
 
-- **AI Chat** opens beside your shell with ⌘A. Use an installed agent, access free models through OpenCode, or bring a provider key stored in the macOS Keychain. **Open in a New Window** (⌥⌘N) moves the current chat into a dedicated window tied to its original terminal pane. Press Esc or use the chat’s minimize button to hide it. **Ask AI** brings it back.
+- **AI Chat** opens beside your shell with ⌘A. The bundled OpenCode provides free models without a sign-in or API key, subject to OpenCode’s usage limits. You can also use an installed agent or bring a provider key stored in the macOS Keychain. **Open in a New Window** (⌥⌘N) moves the current chat into a dedicated window tied to its original terminal pane. Press Esc or use the chat’s minimize button to hide it. **Ask AI** brings it back.
 - **Autocomplete** suggests commands as you type. Press Tab or → to accept a suggestion and edit it before running it.
-- **Command activity** shows any foreground shell command that runs for at least two seconds. Press ⌥⌘J to open the activity view.
+- **Command activity** shows any foreground shell command that runs for at least two seconds. The status icon stays still while the command runs. Press ⌥⌘J to open the activity view.
 - **Terminal editing** uses ⌘C to copy selected text and ⌘V to paste. Paste skips confirmation by default. Set `clipboard-paste-protection = true` in your Ghostty configuration to restore it. ⌘-click on an HTTP or HTTPS link to open it in your default browser.
 - **Quick Open** (⌘P) finds project files and folders, searches command history, runs package scripts, and opens local server links. It closes with its terminal pane or when Quick Terminal hides. Send a failed command to AI Chat with ⇧⌘A.
-- **Quick Terminal** drops down over your current app. Click outside it, press Control + backtick again, or click the minus button to hide it and keep its shells running. Focus changes and clicks on macOS popups leave it open. Use ⌘T to add a tab, ⇧⌘[ and ⇧⌘] to switch tabs, and ⌥⌘− and ⌥⌘= to resize the panel.
+- **Clipboard History** lives in Quick Open and opens directly with ⇧⌘V. Search recent text, images, and file copies. Press Return to paste text into the terminal or restore other items to the clipboard. Use **Copy**, **Delete**, or **Clear History** from the results. History stays in memory while Vulto runs.
+- **Updates** appear in the toolbar when a newer stable release is available. Click **Update** to download the DMG for your build, then replace **Vulto.app** in Applications. You can also use **Check for Updates** in the Vulto menu or Quick Open.
+- **Quick Terminal** drops down over your current app. Control + backtick brings it back when its panel is hidden. Click outside it, press the shortcut again, or click the minus button to hide it and keep its shells running. Focus changes and clicks on macOS popups leave it open. Use ⌘T to add a tab, ⇧⌘[ and ⇧⌘] to switch tabs, and ⌥⌘− and ⌥⌘= to resize the panel.
 
 ### Search agent conversations
 
@@ -78,7 +80,7 @@ Download the DMG for your Mac from the [latest GitHub release](https://github.co
 | **Chip** shows an Apple M-series chip | `-arm64.dmg` |
 | **Processor** shows Intel | `-x86_64.dmg` |
 
-Open the DMG, drag **Vulto.app** onto **Applications**, and eject the disk image. Launch Vulto from Applications. Vulto uses ad-hoc signing, so macOS may ask you to allow the first launch in **System Settings → Privacy & Security**. Each release includes SHA-256 checksums for both downloads.
+Open the DMG, drag **Vulto.app** onto **Applications**, and eject the disk image. Launch Vulto from Applications. Older releases used ad-hoc signing and may require **Open Anyway** in **System Settings → Privacy & Security**. Each release includes SHA-256 checksums for both downloads.
 
 ### Install with Homebrew
 

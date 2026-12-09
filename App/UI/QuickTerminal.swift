@@ -114,14 +114,15 @@ final class QuickTerminalController {
     }
 
     func toggle() {
-        if wantsVisible {
+        let isVisibleHere = window?.isVisible == true && window?.isOnActiveSpace == true
+        if wantsVisible, isVisibleHere {
             hide()
             return
         }
 
         let target = window ?? createWindow()
         wantsVisible = true
-        show(target, fromEdge: !target.isVisible)
+        show(target, fromEdge: !isVisibleHere)
     }
 
     func hide() {

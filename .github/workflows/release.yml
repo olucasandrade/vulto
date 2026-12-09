@@ -36,7 +36,45 @@ jobs:
           echo "$RUNNER_TEMP/zig" >> "$GITHUB_PATH"
       - run: swift test
       - run: bash scripts/build-ghosttykit.sh --universal
+      - name: Configure Developer ID signing and notarization
+        env:
+          DEVELOPER_ID_P12: ${{ secrets.DEVELOPER_ID_P12 }}
+          DEVELOPER_ID_P12_PASSWORD: ${{ secrets.DEVELOPER_ID_P12_PASSWORD }}
+          APPLE_NOTARY_KEY: ${{ secrets.APPLE_NOTARY_KEY }}
+          APPLE_NOTARY_KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID }}
+          APPLE_NOTARY_ISSUER: ${{ secrets.APPLE_NOTARY_ISSUER }}
+        run: |
+          : "${DEVELOPER_ID_P12:?Missing DEVELOPER_ID_P12}"
+          : "${DEVELOPER_ID_P12_PASSWORD:?Missing DEVELOPER_ID_P12_PASSWORD}"
+          : "${APPLE_NOTARY_KEY:?Missing APPLE_NOTARY_KEY}"
+          : "${APPLE_NOTARY_KEY_ID:?Missing APPLE_NOTARY_KEY_ID}"
+          : "${APPLE_NOTARY_ISSUER:?Missing APPLE_NOTARY_ISSUER}"
+          umask 077
+          keychain="$RUNNER_TEMP/vulto-signing.keychain-db"
+          password=$(openssl rand -hex 32)
+          p12="$RUNNER_TEMP/vulto-signing.p12"
+          notary_key="$RUNNER_TEMP/vulto-notary.p8"
+          trap 'rm -f "$p12" "$notary_key"' EXIT
+          printf '%s' "$DEVELOPER_ID_P12" | base64 -D > "$p12"
+          printf '%s' "$APPLE_NOTARY_KEY" | base64 -D > "$notary_key"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          security import "$p12" -k "$keychain" -P "$DEVELOPER_ID_P12_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain"
+          security list-keychains -d user -s "$keychain"
+          xcrun notarytool store-credentials vulto-release --keychain "$keychain" --key "$notary_key" --key-id "$APPLE_NOTARY_KEY_ID" --issuer "$APPLE_NOTARY_ISSUER"
+          {
+            echo "VULTO_SIGNING_IDENTITY=Developer ID Application"
+            echo "VULTO_NOTARY_PROFILE=vulto-release"
+            echo "VULTO_SIGNING_KEYCHAIN=$keychain"
+          } >> "$GITHUB_ENV"
       - run: bash scripts/package-release.sh "$TAG" "$RUNNER_TEMP/assets"
+      - name: Remove release keychain
+        if: always()
+        run: |
+          keychain="$RUNNER_TEMP/vulto-signing.keychain-db"
+          if [[ -f "$keychain" ]]; then security delete-keychain "$keychain"; fi
       - name: Publish both disk images together
         run: |
           if ! gh release view "$TAG" >/dev/null 2>&1; then

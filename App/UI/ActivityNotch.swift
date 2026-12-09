@@ -71,8 +71,6 @@ struct ActivityNotchView: View {
                 HStack(spacing: 3) {
                     Image(systemName: statusSymbol)
                         .font(.system(size: 13, weight: .medium))
-                        .symbolEffect(.pulse.wholeSymbol, options: .repeating.speed(0.6),
-                                      isActive: !reduceMotion && id.status == .running)
                         .symbolEffect(.pulse.wholeSymbol, value: cue)
                         .task(id: id.status) {
                             if !reduceMotion, id.status != .running { cue += 1 }

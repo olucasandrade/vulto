@@ -9,6 +9,8 @@ import SwiftUI
 struct PaletteView: View {
     @Environment(WindowSession.self) private var session
     @State private var shortcuts = ShortcutSettings.shared
+    @State private var clipboard = ClipboardHistory.shared
+    @State private var updates = ReleaseUpdates.shared
 
     private var appearance: TerminalAppearance { session.terminalAppearance }
     private var foreground: Color { appearance.foreground }
@@ -70,6 +72,7 @@ struct PaletteView: View {
         let items: [PaletteItem]
         var history: HistoryResults?
         var isConversationSearch = false
+        var isClipboardHistory = false
         let select: (PaletteItem) -> Void
     }
 
@@ -106,7 +109,7 @@ struct PaletteView: View {
         (.splitRight, "right"), (.splitDown, "down"), (.home, "home"), (.root, "root"),
         (.commit, "commit"), (.ask, "ask"), (.settings, "settings"), (.finder, "finder"),
         (.copyBranch, "copy-branch"), (.hold, "hold"), (.server, "server"), (.scripts, "scripts"),
-        (.history, "history"), (.searchConversations, "conversations"), (.failedCommand, "failed"),
+        (.clipboardHistory, "clipboard"), (.checkUpdates, "updates"), (.history, "history"), (.searchConversations, "conversations"), (.failedCommand, "failed"),
     ]
 
     @AppStorage("showSessionSidebar") private var showSidebar = false
@@ -117,6 +120,7 @@ struct PaletteView: View {
             if action == .failedCommand, session.failedCommand == nil { return nil }
             let restoring = action == .hold && session.paletteOrigin?.terminal?.hasHeldCommand == true
             let title = switch action {
+            case .checkUpdates: updates.available.map { "Download Vulto \($0.version)" } ?? action.title
             case .sidebar: showSidebar ? "Hide Session Sidebar" : "Show Session Sidebar"
             case .hold: restoring ? "Restore Held Command" : "Hold My Command"
             case .tab where showSidebar && session.isWorkspaceSession: "New Session"
@@ -185,7 +189,24 @@ struct PaletteView: View {
                 Text(workflow?.emptyMessage ?? (browsingFolder != nil && session.paletteQuery.isEmpty ? "No subfolders" : "No matches"))
                     .foregroundStyle(muted).padding(6)
             }
-            if let selected = results.first(where: { $0.id == selectedID }) {
+            if workflow?.isClipboardHistory == true {
+                HStack {
+                    Text("\(shortcuts.label(.paletteActivate)) Paste or Copy")
+                    Spacer()
+                    Button("Copy") { useClipboardSelection(paste: false) }
+                        .disabled(selectedID == nil)
+                        .help(shortcuts.label(.clipboardCopy))
+                    Button("Delete") { deleteClipboardSelection() }
+                        .disabled(selectedID == nil)
+                        .help(shortcuts.label(.clipboardDelete))
+                    Button("Clear History") { clipboard.clear() }
+                        .disabled(clipboard.entries.isEmpty)
+                        .help(shortcuts.label(.clipboardClear))
+                }
+                .buttonStyle(TerminalActionStyle())
+                .font(.caption)
+                .foregroundStyle(muted)
+            } else if let selected = results.first(where: { $0.id == selectedID }) {
                 Rectangle().fill(appearance.rule).frame(height: 1)
                 Text(selected.kind == .directory
                     ? "\(shortcuts.label(.paletteActivate)) Open in Terminal  ·  \(shortcuts.label(.paletteParent)) Parent  ·  \(shortcuts.label(.paletteBrowse)) Browse"
@@ -233,6 +254,12 @@ struct PaletteView: View {
                 guard beginActivation(item) else { return }
                 activateAction(item)
             }
+        }
+        .onChange(of: clipboard.revision) { _, _ in
+            if workflow?.isClipboardHistory == true { sourceID = UUID() }
+        }
+        .onChange(of: updates.available?.version) { _, _ in
+            if workflow == nil { sourceID = UUID() }
         }
         .onChange(of: session.paletteFoldersOnly) { _, _ in
             cancelActivation()
@@ -331,6 +358,20 @@ struct PaletteView: View {
     private func refreshResults() async {
         let input = searchInput
         if let workflow {
+            if workflow.isClipboardHistory {
+                let terms = input.query.split(whereSeparator: \.isWhitespace)
+                let matches = clipboard.entries.filter { entry in
+                    terms.allSatisfy { term in
+                        entry.title.localizedCaseInsensitiveContains(term)
+                            || entry.kind.localizedCaseInsensitiveContains(term)
+                            || entry.searchText.localizedCaseInsensitiveContains(term)
+                    }
+                }
+                publish(matches.map {
+                    PaletteItem(id: $0.id.uuidString, title: $0.title, subtitle: $0.kind, kind: .action, payload: $0.id.uuidString)
+                }, for: input)
+                return
+            }
             let items = workflow.items
             let history = workflow.history
             let query = input.query.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -437,6 +478,13 @@ struct PaletteView: View {
             let selected = results.first { $0.id == selectedID && $0.kind == .directory }
             guard let path = browsingFolder ?? selected?.payload else { return false }
             if !event.isARepeat { browse(URL(fileURLWithPath: path, isDirectory: true).deletingLastPathComponent().path) }
+        case .clipboardCopy, .clipboardDelete, .clipboardClear:
+            guard workflow?.isClipboardHistory == true else { return false }
+            if !event.isARepeat {
+                if shortcuts.matches(.clipboardCopy, event) { useClipboardSelection(paste: false) }
+                else if shortcuts.matches(.clipboardDelete, event) { deleteClipboardSelection() }
+                else { clipboard.clear() }
+            }
         case .paletteActivate:
             if !event.isARepeat { activateSelected() }
         case .paletteOpenCurrentFolder:
@@ -598,6 +646,15 @@ struct PaletteView: View {
             openLocalServer()
         case "scripts":
             discoverProjectCommands()
+        case "clipboard":
+            clipboard.capture()
+            showWorkflow(.init(title: "Clipboard History", searchHint: "Search copied items", emptyMessage: "No matching clipboard items",
+                               rootQuery: session.paletteQuery, items: [], isClipboardHistory: true) { item in
+                useClipboardEntry(item.id, paste: true)
+            })
+        case "updates":
+            session.closePalette()
+            updates.activate()
         case "history":
             searchCommandHistory()
         case "conversations":
@@ -605,6 +662,35 @@ struct PaletteView: View {
         default:
             break
         }
+    }
+
+    private func useClipboardSelection(paste: Bool) {
+        guard appliedSearch == searchInput, let selectedID else { return }
+        useClipboardEntry(selectedID, paste: paste)
+    }
+
+    private func deleteClipboardSelection() {
+        guard appliedSearch == searchInput, let selectedID, let id = UUID(uuidString: selectedID) else { return }
+        clipboard.delete(id)
+    }
+
+    private func useClipboardEntry(_ id: String, paste: Bool) {
+        guard let entry = clipboard.entries.first(where: { $0.id.uuidString == id }) else { return }
+        guard clipboard.restore(entry) else {
+            error = "Could not restore this clipboard item."
+            return
+        }
+        #if !VULTO_SKIP_GHOSTTY
+        let terminal = session.paletteOrigin?.terminal as? GhosttyTerminalSurface
+        if paste, entry.items.count == 1, entry.items.first?[.string] != nil, entry.kind == "Text",
+           let terminal, session.terminal === terminal {
+            session.closePalette(restoreFocus: false)
+            terminal.focus()
+            terminal.paste(nil)
+            return
+        }
+        #endif
+        session.closePalette()
     }
 
     private func target(requiresPrompt: Bool = false) -> WorkflowTarget? {

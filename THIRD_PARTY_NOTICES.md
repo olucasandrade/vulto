@@ -69,8 +69,12 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## OpenCode
+
+Vulto releases include the official OpenCode v1.19.6 executable. Its MIT license ships in the bundle as OpenCode-LICENSE.txt. [OpenCode source](https://github.com/anomalyco/opencode/tree/v1.19.6)
+
 ## Not included
 
 - https://github.com/manaflow-ai/cmux is GPL-3.0. It is a reference for "a macOS app can host libghostty and read the Ghostty config." None of its source is in this repository. Do not copy it.
 - https://github.com/nightly-labs/OpenBot is noncommercial. None of its source is in this repository. Do not copy it.
-- OpenCode, Gemini CLI, Goose, Qwen Code, Cline, and Codex are external programs Vulto may spawn. Their licenses stay with those programs. Vulto does not vendor them.
+- Gemini CLI, Goose, Qwen Code, Cline, and Codex are external programs Vulto may spawn. Their licenses stay with those programs. Vulto does not vendor them.

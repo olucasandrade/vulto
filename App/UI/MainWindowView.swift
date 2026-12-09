@@ -8,6 +8,7 @@ struct MainWindowView: View {
     @Environment(WindowSession.self) private var session
     @Environment(\.isQuickTerminal) private var isQuickTerminal
     @State private var shortcuts = ShortcutSettings.shared
+    @State private var updates = ReleaseUpdates.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -201,6 +202,13 @@ struct MainWindowView: View {
                 .accessibilityLabel("Working directory")
                 .accessibilityValue(session.workingDirectory)
             Spacer(minLength: 0)
+            if let update = updates.available {
+                Button { updates.activate() } label: {
+                    commandLabel("Update", icon: "arrow.down.circle", shortcut: shortcuts.label(.checkUpdates))
+                }
+                .layoutPriority(1)
+                .help("Download Vulto \(update.version) (\(shortcuts.label(.checkUpdates)))")
+            }
             if session.panelVisible {
                 Button(action: session.togglePanel) {
                     commandLabel("Terminal", icon: "terminal", shortcut: shortcuts.label(.closeChat))

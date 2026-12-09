@@ -93,7 +93,8 @@ enum VultoShortcut: String, CaseIterable, Identifiable {
     case shrinkQuickTerminal, expandQuickTerminal
     case ask, agent, failedCommand, dismissFailure, terminalActions
     case switchSession, renameSession, sidebar, worktree, saveLayout, openLayout, previousSession, nextSession
-    case home, root, commit, finder, copyBranch, hold, server, scripts, history, searchConversations
+    case home, root, commit, finder, copyBranch, hold, server, scripts, history, searchConversations, clipboardHistory, checkUpdates
+    case clipboardCopy, clipboardDelete, clipboardClear
     case palettePrevious, paletteNext, paletteParent, paletteBrowse, paletteActivate, paletteInsert, paletteDismiss
     case paletteDirectories, paletteActions, paletteOpenCurrentFolder
     case send, stop, closeChat, modelPicker, chatWindow, yolo, retryChat, reviewChat, providerKey, deny, approve, attachReplySelection
@@ -109,7 +110,8 @@ enum VultoShortcut: String, CaseIterable, Identifiable {
     var scope: ShortcutScope {
         switch self {
         case .palettePrevious, .paletteNext, .paletteParent, .paletteBrowse, .paletteActivate, .paletteInsert,
-             .paletteDismiss, .paletteDirectories, .paletteActions, .paletteOpenCurrentFolder: .palette
+             .paletteDismiss, .paletteDirectories, .paletteActions, .paletteOpenCurrentFolder,
+             .clipboardCopy, .clipboardDelete, .clipboardClear: .palette
         case .send, .stop, .closeChat, .modelPicker, .chatWindow, .yolo, .retryChat, .reviewChat, .providerKey,
              .deny, .approve, .attachReplySelection: .chat
         case .modelSelect, .modelDismiss, .modelPrevious, .modelNext: .model
@@ -178,6 +180,11 @@ enum VultoShortcut: String, CaseIterable, Identifiable {
         case .hold: ("Hold or Restore Command", [.init("h", shifted)])
         case .server: ("Open Local Server", [.init("u", shifted)])
         case .scripts: ("Discover Project Commands", [.init("r", shifted)])
+        case .clipboardHistory: ("Clipboard History", [.init("v", shifted)])
+        case .checkUpdates: ("Check for Updates", [.init("u", control)])
+        case .clipboardCopy: ("Copy Clipboard History Entry", [.init("c", option)])
+        case .clipboardDelete: ("Delete Clipboard History Entry", [.init("\u{8}", command)])
+        case .clipboardClear: ("Clear Clipboard History", [.init("\u{8}", shifted)])
         case .history: ("Search Command History", [.init("r", command)])
         case .searchConversations: ("Search Agent Conversations", [.init("f", shifted)])
         case .palettePrevious: ("Previous Result", [.init("\u{f700}")])

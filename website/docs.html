@@ -53,7 +53,7 @@
           <ol>
             <li>Open Apple menu → About This Mac. If <strong>Chip</strong> shows an Apple M-series chip, choose Apple silicon (<code>arm64</code>). If <strong>Processor</strong> shows Intel, choose Intel (<code>x86_64</code>).</li>
             <li>Download the matching DMG and open it. Drag <strong>Vulto.app</strong> onto <strong>Applications</strong>, then eject the disk image. <a href="./releases.html">Browse releases and checksums</a>.</li>
-            <li>Open Vulto. The release uses ad-hoc signing. If macOS blocks the first launch and you trust the download, use <strong>Open Anyway</strong> under System Settings → Privacy &amp; Security. <a href="https://support.apple.com/en-us/102445">Apple’s instructions</a>.</li>
+            <li>Open Vulto. For an older ad-hoc signed release, if macOS blocks the first launch and you trust the download, use <strong>Open Anyway</strong> under System Settings → Privacy &amp; Security. <a href="https://support.apple.com/en-us/102445">Apple’s instructions</a>.</li>
           </ol>
           <p>To update a manual installation, quit Vulto, open the new DMG, and replace the copy in Applications.</p>
           <h3>Install with Homebrew</h3>
@@ -108,7 +108,7 @@ bash scripts/dev.sh</code></pre>
           <p>Press <kbd>⌘A</kbd> to open AI Chat next to your shell. Use the model picker in the chat header, or press <kbd>⌃M</kbd> with chat focused. Send with <kbd>⌘Return</kbd> and stop a response with <kbd>⌘.</kbd>.</p>
           <h3>Choose a connection</h3>
           <ul>
-            <li><strong>OpenCode free models.</strong> Choose an OpenCode free model in the picker. Vulto uses the OpenCode executable and can install it if it’s missing. Set a custom executable path in <strong>Settings → AI Connections</strong>.</li>
+            <li><strong>OpenCode free models.</strong> Choose a free model in the picker. Vulto ships with OpenCode, so you can start without a separate install, sign-in, or API key. OpenCode’s free usage limits apply. Set a custom executable path in <strong>Settings → AI Connections</strong>.</li>
             <li><strong>Installed agents.</strong> Sign in with the agent’s own CLI if it requires authentication, then select the agent in Vulto. For an ACP agent or adapter of your own, choose <strong>Add ACP Agent…</strong> under AI Connections and enter its executable and arguments. Vulto connects to Codex using its app server.</li>
             <li><strong>API providers.</strong> In AI Connections, use <strong>Set API Key…</strong> for OpenRouter, Groq, Gemini API, DeepSeek, or OpenCode paid. For an OpenAI-compatible server, use <strong>Configure Custom Endpoint…</strong>. Vulto stores API keys in the macOS Keychain.</li>
           </ul>

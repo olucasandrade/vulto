@@ -811,7 +811,9 @@ extension VultoShortcut {
             default: .saveLayout
             }
             session.presentDialog(.workspace(prompt))
-        case .switchSession, .openLayout, .home, .root, .commit, .finder, .copyBranch, .hold, .server, .scripts, .history, .searchConversations:
+        case .checkUpdates: ReleaseUpdates.shared.activate()
+        case .switchSession, .openLayout, .home, .root, .commit, .finder, .copyBranch, .hold, .server, .scripts,
+             .history, .searchConversations, .clipboardHistory:
             if !session.paletteVisible || session.paletteFoldersOnly { session.togglePalette() }
             session.pendingPaletteAction = self
         default: break
@@ -822,11 +824,16 @@ extension VultoShortcut {
 private struct VultoCommands: Commands {
     @AppStorage("showSessionSidebar") private var showSidebar = false
     @Environment(\.openWindow) private var openWindow
+    @State private var updates = ReleaseUpdates.shared
 
     var body: some Commands {
         CommandGroup(replacing: .appSettings) {
             SettingsLink { Text("Settings…") }
                 .vultoShortcut(.settings)
+        }
+        CommandGroup(after: .appInfo) {
+            Button(updates.available.map { "Download Vulto \($0.version)…" } ?? "Check for Updates…") { updates.activate() }
+                .vultoShortcut(.checkUpdates)
         }
         CommandGroup(replacing: .newItem) {
             Button(VultoShortcut.window.title) { openWindow(id: "terminal") }
@@ -849,7 +856,7 @@ private struct VultoCommands: Commands {
     private var menuActions: [VultoShortcut] {
         [.tab, .switchSession, .renameSession, .previousSession, .nextSession, .worktree, .saveLayout, .openLayout,
          .closeTerminal, .splitRight, .splitDown, .terminalActions, .agent, .ask, .failedCommand, .dismissFailure, .palette, .folderSearch,
-         .searchConversations]
+         .searchConversations, .clipboardHistory]
     }
 
     private func perform(_ shortcut: VultoShortcut) {
