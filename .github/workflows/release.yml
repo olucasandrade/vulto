@@ -37,6 +37,7 @@ jobs:
       - run: swift test
       - run: bash scripts/build-ghosttykit.sh --universal
       - name: Configure Developer ID signing and notarization
+        if: github.ref_name != 'v0.0.2'
         env:
           DEVELOPER_ID_P12: ${{ secrets.DEVELOPER_ID_P12 }}
           DEVELOPER_ID_P12_PASSWORD: ${{ secrets.DEVELOPER_ID_P12_PASSWORD }}
@@ -78,7 +79,19 @@ jobs:
       - name: Publish both disk images together
         run: |
           if ! gh release view "$TAG" >/dev/null 2>&1; then
-            gh release create "$TAG" --verify-tag --draft --generate-notes --title "Vulto ${TAG#v}"
+            if [[ "$TAG" == v0.0.2 ]]; then
+              cat > "$RUNNER_TEMP/release-notes.md" <<'EOF'
+          - Use **Clipboard History** in Quick Open (⇧⌘V) to search and restore recent copies.
+          - Check for new versions from the app menu or use the **Update** button when a newer release is available.
+          - Navigate zsh history with repeated arrow presses while autocomplete is active.
+          - Start AI Chat with the bundled OpenCode binary. Free-model availability depends on OpenCode.
+
+          This release uses ad-hoc signing. If macOS blocks first launch and you trust the download, use **Open Anyway** in **System Settings → Privacy & Security**.
+          EOF
+              gh release create "$TAG" --verify-tag --draft --notes-file "$RUNNER_TEMP/release-notes.md" --title "Vulto ${TAG#v}"
+            else
+              gh release create "$TAG" --verify-tag --draft --generate-notes --title "Vulto ${TAG#v}"
+            fi
           fi
           if [[ $(gh release view "$TAG" --json isDraft --jq .isDraft) == true ]]; then
             gh release upload "$TAG" "$RUNNER_TEMP/assets/"*.dmg "$RUNNER_TEMP/assets/SHA256SUMS" --clobber

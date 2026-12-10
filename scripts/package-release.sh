@@ -6,7 +6,7 @@ tag=${1:?usage: package-release.sh vMAJOR.MINOR.PATCH OUTPUT_DIRECTORY}
 version=${tag#v}
 signing_identity=${VULTO_SIGNING_IDENTITY:-}
 notary_profile=${VULTO_NOTARY_PROFILE:-}
-if [[ -n "$signing_identity" || -n "$notary_profile" || "${GITHUB_ACTIONS:-}" == true ]]; then
+if [[ -n "$signing_identity" || -n "$notary_profile" || ( "${GITHUB_ACTIONS:-}" == true && "$tag" != v0.0.2 ) ]]; then
   : "${signing_identity:?Set VULTO_SIGNING_IDENTITY to a Developer ID Application identity}"
   : "${notary_profile:?Set VULTO_NOTARY_PROFILE to a notarytool Keychain profile}"
 fi
