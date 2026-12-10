@@ -53,8 +53,11 @@
           <ol>
             <li>Open Apple menu → About This Mac. If <strong>Chip</strong> shows an Apple M-series chip, choose Apple silicon (<code>arm64</code>). If <strong>Processor</strong> shows Intel, choose Intel (<code>x86_64</code>).</li>
             <li>Download the matching DMG and open it. Drag <strong>Vulto.app</strong> onto <strong>Applications</strong>, then eject the disk image. <a href="./releases.html">Browse releases and checksums</a>.</li>
-            <li>Open Vulto. For an older ad-hoc signed release, if macOS blocks the first launch and you trust the download, use <strong>Open Anyway</strong> under System Settings → Privacy &amp; Security. <a href="https://support.apple.com/en-us/102445">Apple’s instructions</a>.</li>
+            <li>Open Vulto from Applications. If macOS blocks it, see the <a href="#macos-download-disclaimer">macOS download disclaimer</a>.</li>
           </ol>
+          <h3 id="macos-download-disclaimer">macOS download disclaimer</h3>
+          <p>Vulto 0.0.2 uses ad-hoc signing and was released without Apple notarization. On first launch, macOS may block the app and say that Apple could not verify it.</p>
+          <p>If you downloaded Vulto from this site or the official GitHub release and trust the download, try opening it from Applications first. Then go to <strong>System Settings → Privacy &amp; Security</strong>, choose <strong>Open Anyway</strong>, and confirm the prompt. <a href="https://support.apple.com/en-us/102445">Apple’s instructions</a>.</p>
           <p>To update a manual installation, quit Vulto, open the new DMG, and replace the copy in Applications.</p>
           <h3>Install with Homebrew</h3>
           <p>Homebrew selects the build for your Mac.</p>
