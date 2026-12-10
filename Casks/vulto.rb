@@ -2,8 +2,8 @@ cask "vulto" do
   arch arm: "arm64", intel: "x86_64"
 
   # Version and checksums are filled from the latest published release.
-  version "0.0.1"
-  sha256 arm: "78fd60afb3548fb28a18e401d1d4b235badb0f1d4f83f340f775cad405d0ae5d", intel: "329df3132c9445e8534f1527d8bec8d0a645ef8a2aafae56ed955519f43d15dd"
+  version "0.0.2"
+  sha256 arm: "19dfa24b4efeb7f54fa8fb8743ee8849d7b7ccad513b1a665e6515a5d10e3c09", intel: "9a5ec746aaab0d0c1ab5f477e99eb89852322314be45de365d719c4b738fca45"
 
   url "https://github.com/olucasandrade/vulto/releases/download/v#{version}/vulto-#{version}-#{arch}.dmg"
   name "Vulto"
