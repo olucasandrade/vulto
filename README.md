@@ -80,7 +80,15 @@ Download the DMG for your Mac from the [latest GitHub release](https://github.co
 | **Chip** shows an Apple M-series chip | `-arm64.dmg` |
 | **Processor** shows Intel | `-x86_64.dmg` |
 
-Open the DMG, drag **Vulto.app** onto **Applications**, and eject the disk image. Launch Vulto from Applications. Older releases used ad-hoc signing and may require **Open Anyway** in **System Settings → Privacy & Security**. Each release includes SHA-256 checksums for both downloads.
+Open the DMG, drag **Vulto.app** onto **Applications**, and eject the disk image. Launch Vulto from Applications. Ad-hoc signed releases such as v0.0.2 may trigger a macOS warning on first launch. Each release includes SHA-256 checksums for both downloads.
+
+If you trust the official download and have moved Vulto to **Applications**, you can remove its quarantine attribute by running this in Terminal, then open Vulto again.
+
+```sh
+xattr -dr com.apple.quarantine /Applications/Vulto.app
+```
+
+See the [macOS download disclaimer](https://vulto.sh/docs.html#macos-download-disclaimer) for the **Open Anyway** option.
 
 ### Install with Homebrew
 

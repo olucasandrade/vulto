@@ -58,6 +58,8 @@
           <h3 id="macos-download-disclaimer">macOS download disclaimer</h3>
           <p>Vulto 0.0.2 uses ad-hoc signing and was released without Apple notarization. On first launch, macOS may block the app and say that Apple could not verify it.</p>
           <p>If you downloaded Vulto from this site or the official GitHub release and trust the download, try opening it from Applications first. Then go to <strong>System Settings → Privacy &amp; Security</strong>, choose <strong>Open Anyway</strong>, and confirm the prompt. <a href="https://support.apple.com/en-us/102445">Apple’s instructions</a>.</p>
+          <p>If you prefer Terminal and trust the official download, move Vulto to <strong>Applications</strong> and run this command to remove its quarantine attribute. Then open Vulto again.</p>
+          <pre><code>xattr -dr com.apple.quarantine /Applications/Vulto.app</code></pre>
           <p>To update a manual installation, quit Vulto, open the new DMG, and replace the copy in Applications.</p>
           <h3>Install with Homebrew</h3>
           <p>Homebrew selects the build for your Mac.</p>
