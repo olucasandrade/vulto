@@ -4,6 +4,8 @@
 
 - [Website and installation](https://vulto.sh/)
 - [Documentation](https://vulto.sh/docs.html)
+- [Ghostty configuration and Vulto features](https://vulto.sh/docs.html#ghostty)
+- [AI Chat and providers](https://vulto.sh/docs.html#ai-chat)
 - [Releases](https://vulto.sh/releases.html)
 - [Source code](https://github.com/olucasandrade/vulto)
 
