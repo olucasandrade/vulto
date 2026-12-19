@@ -7,10 +7,15 @@
   <meta name="page-type" content="software">
   <meta name="site-kind" content="software">
   <meta name="description" content="Install Vulto and learn to use its terminal, AI Chat, autocomplete, Quick Open, sessions, and keyboard shortcuts.">
-  <meta property="og:title" content="Documentation · Vulto">
+  <title>Vulto Docs · Install, AI Chat and Shell Autocomplete</title>
+  <link rel="canonical" href="https://vulto.sh/docs.html">
+  <meta property="og:url" content="https://vulto.sh/docs.html">
+  <meta property="og:title" content="Vulto Docs · Install, AI Chat and Shell Autocomplete">
   <meta property="og:description" content="Install Vulto, connect an agent, and learn the terminal workflows and keyboard shortcuts.">
   <meta property="og:type" content="website">
-  <title>Documentation · Vulto</title>
+  <meta property="og:image" content="https://vulto.sh/og-image.jpg">
+  <meta property="og:image:alt" content="AI Chat beside a running shell in Vulto">
+  <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" type="image/png" href="/vulto-icon.png">
   <link rel="stylesheet" href="/src/style.css">
 </head>
@@ -31,6 +36,7 @@
         <p>On this page</p>
         <ul>
           <li><a href="#install">Getting started</a></li>
+          <li><a href="#ghostty">Vulto and Ghostty</a></li>
           <li><a href="#examples">Workflow examples</a></li>
           <li><a href="#terminal">Terminal and autocomplete</a></li>
           <li><a href="#ai-chat">AI Chat and providers</a></li>
@@ -80,6 +86,13 @@ bash scripts/dev.sh</code></pre>
           </div>
           <p id="toast" class="copy-status" role="status"></p>
           <p>Open <code>Vulto.xcodeproj</code> in Xcode, choose the Vulto scheme, and press <kbd>⌘R</kbd>. <a href="https://github.com/olucasandrade/vulto#build-from-source">Build notes on GitHub ↗</a>.</p>
+        </section>
+
+        <section id="ghostty">
+          <h2>What does Vulto add to Ghostty?</h2>
+          <p>Vulto is a separate Mac app built on Ghostty’s terminal engine. It can read your Ghostty fonts, colors, cursor settings and terminal keybindings. Vulto adds AI Chat next to your shell, inline command suggestions, and Quick Open for projects and commands.</p>
+          <p>The terminal and local zsh suggestions work without an account. OpenCode’s free models have usage limits and work without an API key. If you enable AI autocomplete, Vulto sends context such as the redacted command prefix and recent commands to your chosen provider. <a href="#terminal">See what inline suggestions use</a>.</p>
+          <p><a href="./#getting-started">Try Vulto on macOS</a> or <a href="https://github.com/olucasandrade/vulto">star the project on GitHub</a>.</p>
         </section>
 
         <section id="examples" aria-labelledby="examples-title">

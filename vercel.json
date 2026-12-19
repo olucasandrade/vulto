@@ -3,5 +3,18 @@
   "framework": null,
   "installCommand": "cd website && npm ci",
   "buildCommand": "cd website && npm run fetch:releases && npm run build",
-  "outputDirectory": "website/dist"
+  "outputDirectory": "website/dist",
+  "redirects": [
+    {
+      "source": "/:path*",
+      "has": [
+        {
+          "type": "host",
+          "value": "www.vulto.sh"
+        }
+      ],
+      "destination": "https://vulto.sh/:path*",
+      "permanent": true
+    }
+  ]
 }

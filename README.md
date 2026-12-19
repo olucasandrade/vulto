@@ -18,6 +18,8 @@ Vulto is an independent, non-commercial project. It reads your Ghostty configura
 
 [Read the user guide on the Vulto website](https://olucasandrade.github.io/vulto/docs.html) for installation, workflows, and keyboard shortcuts.
 
+[See what Vulto adds to Ghostty](https://vulto.sh/docs.html#ghostty) or [choose the download for your Mac](https://vulto.sh/releases.html).
+
 ## In the terminal
 
 - **AI Chat** opens beside your shell with ⌘A. The bundled OpenCode provides free models without a sign-in or API key, subject to OpenCode’s usage limits. You can also use an installed agent or bring a provider key stored in the macOS Keychain. **Open in a New Window** (⌥⌘N) moves the current chat into a dedicated window tied to its original terminal pane. Press Esc or use the chat’s minimize button to hide it. **Ask AI** brings it back.
