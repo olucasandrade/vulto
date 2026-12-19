@@ -91,7 +91,7 @@ bash scripts/dev.sh</code></pre>
         <section id="ghostty">
           <h2>What does Vulto add to Ghostty?</h2>
           <p>Vulto is a separate Mac app built on Ghostty’s terminal engine. It can read your Ghostty fonts, colors, cursor settings and terminal keybindings. Vulto adds AI Chat next to your shell, inline command suggestions, and Quick Open for projects and commands.</p>
-          <p>The terminal and local zsh suggestions work without an account. OpenCode’s free models have usage limits and work without an API key. If you enable AI autocomplete, Vulto sends context such as the redacted command prefix and recent commands to your chosen provider. <a href="#terminal">See what inline suggestions use</a>.</p>
+          <p>The terminal and local zsh suggestions work without an account. OpenCode’s free models have usage limits and work without an API key. AI autocomplete is on by default and can use OpenCode at an empty prompt without an API key. <a href="#terminal">See what autocomplete sends and how to turn off AI suggestions</a>.</p>
           <p><a href="./#getting-started">Try Vulto on macOS</a> or <a href="https://github.com/olucasandrade/vulto">star the project on GitHub</a>.</p>
         </section>
 
@@ -118,7 +118,8 @@ bash scripts/dev.sh</code></pre>
           <h2>Terminal and autocomplete</h2>
           <p>Press <kbd>⌘T</kbd> for a new tab, <kbd>⌘D</kbd> to split right, or <kbd>⇧⌘D</kbd> to split down. Open Quick Open with <kbd>⌘P</kbd> to find a project folder.</p>
           <p>With zsh, inline autocomplete can suggest commands from shell history and project context. Press <kbd>Tab</kbd> or <kbd>→</kbd> to accept a suggestion, <kbd>⌥→</kbd> to accept one argument, or <kbd>Esc</kbd> to dismiss it. Review the resulting command and press <kbd>Return</kbd> when ready.</p>
-          <p>In <strong>Settings → General</strong>, turn inline suggestions on or off. Enable <strong>Use AI for autocomplete</strong> to allow suggestions from a configured HTTP provider. Requests can include the redacted command prefix, directory, recent commands from that directory, and a short list of staged paths after staging.</p>
+          <p>AI autocomplete is enabled by default. Vulto uses a configured HTTP provider when one is available. At eligible empty prompts, it can use OpenCode when no configured HTTP provider has an API key. Requests can include the redacted command prefix, directory, recent commands from that directory, and a short list of staged paths after staging.</p>
+          <p>Turn off <strong>Use AI for autocomplete</strong> in <strong>Settings → General</strong> to keep local suggestions. Turn off <strong>Show inline suggestions</strong> to disable all suggestions.</p>
         </section>
 
         <section id="ai-chat">
@@ -220,7 +221,7 @@ bash scripts/dev.sh</code></pre>
           <ul>
             <li><strong>Vulto won’t open.</strong> Check your macOS version, confirm the download matches your Mac’s chip, and review the first-launch steps in <a href="#install">Getting started</a>.</li>
             <li><strong>An agent won’t connect.</strong> Check its executable and sign-in in your shell, then verify the executable path in AI Connections. For an API provider, check the saved API key and, for a custom connection, the endpoint URL.</li>
-            <li><strong>Inline suggestions are missing.</strong> Check that the current shell is zsh and <strong>Show inline suggestions</strong> is enabled. AI suggestions also require <strong>Use AI for autocomplete</strong> and a configured HTTP provider.</li>
+            <li><strong>Inline suggestions are missing.</strong> Check that the current shell is zsh and <strong>Show inline suggestions</strong> is enabled. For AI suggestions, check that <strong>Use AI for autocomplete</strong> is on and that your HTTP provider or the OpenCode fallback is available.</li>
             <li><strong>A shortcut does something else.</strong> Check the active binding in Settings → Shortcuts and the terminal’s Ghostty keybindings. For Quick Terminal, check for another app using the same global shortcut.</li>
           </ul>
           <p>Include your Vulto version, macOS version, chip, and steps to reproduce when reporting a problem. <a href="https://github.com/olucasandrade/vulto/issues">Open an issue on GitHub ↗</a>.</p>
