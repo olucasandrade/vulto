@@ -1,0 +1,30 @@
+{
+  "name": "VULTO",
+  "domain": "vulto.sh",
+  "colors": [
+    "#10101b",
+    "#242442",
+    "#aba2ff",
+    "#f8f7ff"
+  ],
+  "manifest": "scripts/share-cards.json",
+  "public": "public",
+  "cards": {
+    "home": {
+      "title": "Terminal for Mac",
+      "detail": "A running shell alongside AI Chat",
+      "mark": "shell-chat"
+    },
+    "docs": {
+      "title": "Set up Vulto",
+      "detail": "Command–P opens Quick Open",
+      "mark": "⌘"
+    },
+    "releases": {
+      "title": "Download Vulto",
+      "detail": "Apple silicon and Intel",
+      "mark": "↓",
+      "art": "public/vulto-icon.png"
+    }
+  }
+}
