@@ -41,27 +41,31 @@ def wrapped(draw, text, max_width, max_lines, largest, smallest, bold=False):
 def mark(draw, kind, box, accent, ink):
     x, y, r = box
     if kind == 'shell-chat':
-        draw.rounded_rectangle((x-133,y-91,x+133,y+91),16,outline=accent,width=4)
-        draw.line((x-133,y-53,x+133,y-53),fill=accent,width=3)
+        draw.rounded_rectangle((x-101,y-91,x+101,y+91),16,outline=accent,width=4)
+        draw.line((x-101,y-53,x+101,y-53),fill=accent,width=3)
         draw.line((x-7,y-53,x-7,y+91),fill=accent,width=3)
-        draw.text((x-112,y-19),'> ls',font=font(27,True),fill=accent)
-        draw.text((x+10,y-19),'AI Chat',font=font(25,True),fill=accent)
+        draw.text((x-85,y-19),'> ls',font=font(27,True),fill=accent)
+        draw.text((x+5,y-19),'AI Chat',font=font(20,True),fill=accent)
         for offset in (27,51):
-            draw.rounded_rectangle((x+12,y+offset,x+100,y+offset+6),3,fill=ink)
+            draw.rounded_rectangle((x+12,y+offset,x+78,y+offset+6),3,fill=ink)
         return
     if kind == 'flow':
-        draw.rounded_rectangle((x-99, y-72, x-12, y+72), 21, outline=accent, width=5)
+        draw.rounded_rectangle((x-83, y-72, x-12, y+72), 21, outline=accent, width=5)
         for offset in (-37, 0, 37):
-            draw.line((x-78, y+offset, x-34, y+offset), fill=accent, width=5)
+            draw.line((x-69, y+offset, x-34, y+offset), fill=accent, width=5)
         draw.line((x+3, y, x+71, y), fill=accent, width=6)
-        draw.polygon([(x+71, y-13), (x+92, y), (x+71, y+13)], fill=accent)
+        draw.polygon([(x+71, y-13), (x+81, y), (x+71, y+13)], fill=accent)
         return
     if kind == 'badge':
-        draw.polygon([(x-78,y-63),(x,y-89),(x+78,y-63),(x+66,y+49),(x,y+91),(x-66,y+49)], outline=accent, width=5)
+        draw.polygon([(x-69,y-63),(x,y-89),(x+78,y-63),(x+66,y+49),(x,y+91),(x-66,y+49)], outline=accent, width=5)
         draw.text((x,y-7),'SDPD',font=font(46,True),fill=accent,anchor='mm')
         return
     if kind == 'terminal':
         draw.text((x,y),'>_',font=font(111,True),fill=accent,anchor='mm')
+        return
+    if kind == '⌘':
+        draw.text((x,y-15),'CMD',font=font(40,True),fill=accent,anchor='mm')
+        draw.text((x,y+34),'+ P',font=font(34,True),fill=accent,anchor='mm')
         return
     if kind == 'search':
         draw.ellipse((x-58,y-65,x+28,y+21),outline=accent,width=9)
@@ -100,16 +104,16 @@ def render(card, theme):
     for x in range(766,1160,22):
         for y in range(49,582,22):
             draw.ellipse((x,y,x+2,y+2),fill=panel)
-    draw.rounded_rectangle((721,132,1084,500),82,fill=panel)
-    draw.rounded_rectangle((743,154,1062,478),67,outline=accent,width=2)
+    draw.rounded_rectangle((706,132,976,500),62,fill=panel)
+    draw.rounded_rectangle((723,149,959,483),48,outline=accent,width=2)
     if card.get('art'):
         source = Image.open(ROOT / card['art']).convert('RGBA')
         if card.get('crop'):
             source = source.crop(tuple(card['crop']))
-        art = ImageOps.contain(source, (294,244), Image.Resampling.LANCZOS)
-        image.paste(art,(903-art.width//2,316-art.height//2),art)
+        art = ImageOps.contain(source, (150,206), Image.Resampling.LANCZOS)
+        image.paste(art,(823-art.width//2,316-art.height//2),art)
     else:
-        mark(draw, card['mark'], (903,316,124), accent, text_color)
+        mark(draw, card['mark'], (823,316,124), accent, text_color)
 
     draw.rounded_rectangle((79,73,100,94),5,fill=accent)
     draw.text((118,84), card.get('label', theme['name']), font=font(28,True),fill=accent,anchor='lm')

@@ -17,8 +17,8 @@
     },
     "docs": {
       "title": "Set up Vulto",
-      "detail": "⌘P opens Quick Open",
-      "mark": "⌘P"
+      "detail": "Command–P opens Quick Open",
+      "mark": "⌘"
     },
     "releases": {
       "title": "Download Vulto",
